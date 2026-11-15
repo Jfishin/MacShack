@@ -530,8 +530,12 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
 }
 
 // Steam Play: `<tool>/run waitforexitandrun <game.exe> [args]` (Steam's environment: STEAM_COMPAT_INSTALL_PATH,
-// STEAM_COMPAT_DATA_PATH, STEAM_COMPAT_APP_ID, ...) runs the game in MacShack Play. Launch options in NotProton's
-// KEY=VALUE form are not passed on yet (the first Steam Play version).
+// STEAM_COMPAT_DATA_PATH, STEAM_COMPAT_APP_ID, ...) runs the game in MacShack Play. The game's settings are KEY=VALUE
+// tokens in its launch options (NotProton's store; Properties > Compatibility writes them, steam-compat-panel.js). As
+// NotProton's run script does with its own prefixes, the tokens with the engine's and MacShack's leave the game's
+// arguments and go to Play (play/PlayOptions.m); anything else stays an argument to the game.
+// ponytail: launch options that contain %command% put the tokens before the tool's path, where this does not look;
+// the panel never writes %command%. Look at argv[0...] too if someone needs both.
 static int startWindowsProgram(pid_t *pid, char *const argv[], char *const envp[]) {
     int argc = 0;
     while (argv && argv[argc]) argc++;
@@ -548,17 +552,19 @@ static int startWindowsProgram(pid_t *pid, char *const argv[], char *const envp[
     }
     NSDictionary<NSString *, NSString *> *env = environmentOf(envp);
     NSMutableArray<NSString *> *args = [NSMutableArray array];
-    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^[A-Za-z_][A-Za-z0-9_]*=" options:0 error:nil];
+    NSMutableArray<NSString *> *options = [NSMutableArray array];
+    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^(?:(?:MACSHACK|MADEIRA|DXMT|FEX|MTL)_[A-Za-z0-9_]*|WINEDEBUG)=\\S*$" options:0 error:nil];
     for (int i = 3; i < argc; i++) {
         NSString *a = @(argv[i]) ?: @"";
-        if ([option firstMatchInString:a options:0 range:NSMakeRange(0, a.length)]) say([@"Steam Play: launch option not passed on: " stringByAppendingString:a]);
+        if ([option firstMatchInString:a options:0 range:NSMakeRange(0, a.length)]) [options addObject:a];
         else [args addObject:viaSharedHome(a)];
     }
     // Paths as Play can read them: Steam's default library is spelled through MacShack's container (as for Mac games).
+    if (options.count) say([@"Steam Play: settings: " stringByAppendingString:[options componentsJoinedByString:@" "]]);
     NSDictionary<NSString *, NSString *> *query = @{@"exe": viaSharedHome(@(argv[2]) ?: @""),
         @"install": viaSharedHome(env[@"STEAM_COMPAT_INSTALL_PATH"] ?: @""), @"compat": viaSharedHome(env[@"STEAM_COMPAT_DATA_PATH"] ?: @""),
         @"appid": env[@"STEAM_COMPAT_APP_ID"] ?: env[@"SteamAppId"] ?: @"",
-        @"args": [args componentsJoinedByString:@" "],
+        @"args": [args componentsJoinedByString:@" "], @"options": [options componentsJoinedByString:@" "],
         // NotProton's launch, for the Steam API in Windows games (lsteamclient, the ntdll detour, Valve's DLLs in the prefix),
         // started by its steam.exe; Play prepares Valve's steamclient for it first.
         @"steam": @"1", @"shim": @"1"};

@@ -1,5 +1,6 @@
 #import <Foundation/Foundation.h>
 #import <mach/mach.h>
+#import <CoreGraphics/CoreGraphics.h>
 #if TARGET_OS_IPHONE
 #import <os/proc.h>
 #endif
@@ -42,6 +43,15 @@ kern_return_t ShackPlayConnect(const char *name, mach_port_t *session);
 kern_return_t ShackPlayCall(mach_port_t port, int32_t kind, uint64_t value, int timeoutMs, ShackPlayMessage *reply);
 const char *ShackPlayError(kern_return_t kr);   // bootstrap and Mach codes as text
 
+// A Windows game's screen of the device's own shape: `screenPoints` (either way up) as landscape at about `pixels`
+// pixels, both sides multiples of 8 (the rule Madeira 0.2.0's app uses). Play's default (PlayOptions.m) and the sizes
+// Properties > Compatibility offers (ShackSteamWeb.m).
+static inline CGSize ShackPlayScreenAt(CGSize screenPoints, double pixels) {
+    double aspect = MAX(screenPoints.width, screenPoints.height) / MAX(MIN(screenPoints.width, screenPoints.height), 1);
+    double h = round(sqrt(pixels / aspect) / 8) * 8;
+    return CGSizeMake(round(h * aspect / 8) * 8, h);
+}
+
 static inline NSString *ShackPlayGroup(NSString *macshackBundleID) { return [@"group." stringByAppendingString:macshackBundleID]; }
 static inline NSString *ShackPlayService(NSString *macshackBundleID) { return [ShackPlayGroup(macshackBundleID) stringByAppendingString:@".play"]; }
 
@@ -59,7 +69,8 @@ static inline NSString *ShackPlayUsage(void) {
 #endif
 
 // MacShack only (host/ShackPlay.m): opens MacShack Play in `mode` ("probe": the bridge checks (`--play-probe`), query
-// minutes; "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args; or jitMB, seconds,
+// minutes; "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args, options (its
+// settings, play/PlayOptions.h); or jitMB, seconds,
 // screen, hud; "steam": Valve's steamclient logs on to MacShack's Steam from Play, query appid, seconds; "core": the
 // checks for Mac games in Play (address space, HOME, links, audio), query seconds) with
 // MacShack's side of the bridge and silent audio that keeps MacShack (and Steam) running in the background while the

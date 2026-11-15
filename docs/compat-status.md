@@ -34,6 +34,21 @@ here than in Madeira's own app.
 On Madeira 0.2.0 (11-06): Victory Heat Rally plays through Steam (NotProton's steam.exe and lsteamclient), about 51 fps.
 The games brought up on 0.1.3 (Advent NEON, Pizzapocalypse 2, Remnant: From the Ashes, Team Dehdehbon) need retesting.
 
+Megabonk (11-13, iPad Pro M5): plays with a controller or the on-screen one; mouse look works. On a hardware keyboard its
+menus run to the last entry after the first key press, though Windows is told nothing is held (a test program in the
+same engine saw every key go down and up, no joystick, a controller at rest). The game reads input through Rewired,
+which looks for the keyboard as a device; the engine runs none of Wine's device services, and the game's log shows it
+failing to open them. Until that is solved, `MACSHACK_INPUT=off` in the game's launch options keeps the keyboard and
+mouse away from it.
+
+Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each run:
+
+| Game | Build | Seen | Lead |
+|---|---|---|---|
+| Voidigo | 32-bit | Black, never draws (11-14) | Its process ends while starting. Windows setup leaves out Madeira's 32-bit set (`i386-windows`, 173 MB: `host/WindowsKit.swift`), so no 32-bit game can start yet |
+| Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
+| Cavern of Dreams | Unity Mono, 64-bit | Ends with an access violation before its first frame, twice (11-13) | Unhandled in UnityPlayer.dll on the main thread. Toree 3D, also Unity Mono, plays, so it is not Mono as such |
+
 ## Details
 
 Dates are when a state was last observed; a later commit may have changed it, so retest before trusting a row. Rows

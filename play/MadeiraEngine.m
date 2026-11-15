@@ -1,5 +1,6 @@
 #import "MadeiraEngine.h"
 #import <Metal/Metal.h>
+#import <UIKit/UIKit.h>
 #import <dlfcn.h>
 #import <mach/mach.h>
 #import <mach-o/dyld.h>
@@ -149,14 +150,48 @@ static void (*g_touch[3])(int, int);
 static void (*g_padSet)(int, const ShackPadState *);
 static _Atomic uint64_t g_touches, g_pads;
 
+// The program's screen as it is now: a game that changes the display mode changes it (Megabonk ran 1112x648 on a
+// 1112x832 screen: positions scaled to the size it was started with landed 28% too low, and its menu followed them down).
+static void (*g_screenSize)(int *, int *);
+CGSize MadeiraEngineScreen(void) {
+    int w = 0, h = 0;
+    if (g_screenSize) g_screenSize(&w, &h);
+    if (w > 0 && h > 0) return CGSizeMake(w, h);
+    const char *ew = getenv("MADEIRA_SCREEN_W"), *eh = getenv("MADEIRA_SCREEN_H");
+    return ew && eh ? CGSizeMake(atoi(ew), atoi(eh)) : CGSizeZero;
+}
+
 void MadeiraEngineTouch(NSInteger phase, double x, double y) {
     if (phase < 0 || phase > 2 || !g_touch[phase]) return;
-    int w = getenv("MADEIRA_SCREEN_W") ? atoi(getenv("MADEIRA_SCREEN_W")) : 960;   // game coordinates, as Madeira's mapTouch
-    int h = getenv("MADEIRA_SCREEN_H") ? atoi(getenv("MADEIRA_SCREEN_H")) : 540;
+    CGSize screen = MadeiraEngineScreen();   // game coordinates, as Madeira's mapTouch
+    int w = screen.width ? (int)screen.width : 960, h = screen.height ? (int)screen.height : 540;
     g_touch[phase]((int)MIN(x * w, w - 1), (int)MIN(y * h, h - 1));
     g_touches++;
 }
 
+static void (*g_key)(int, int), (*g_pointer)(int, int, unsigned, unsigned);
+// Madeira's WiniosCursor.h: what the program's cursor is doing, reported once the app asks (winios_direct_cursor_enable).
+struct CursorState { int x, y, shown, w, h, hot_x, hot_y; unsigned image_serial, reports; };
+static void (*g_cursorGet)(struct CursorState *);
+static _Atomic uint64_t g_keys, g_pointers;
+static void cursorChanged(void) {}   // the engine's notice of a change: Play asks when it needs to know
+
+void MadeiraEngineKey(int vk, BOOL down) {
+    if (!g_key) return;
+    g_key(vk, down);
+    g_keys++;
+}
+void MadeiraEnginePointer(int x, int y, unsigned flags, unsigned data) {
+    if (!g_pointer) return;
+    g_pointer(x, y, flags, data);
+    g_pointers++;
+}
+BOOL MadeiraEngineCursorShown(void) {
+    if (!g_cursorGet) return YES;
+    struct CursorState state = {0};
+    g_cursorGet(&state);
+    return !state.reports || state.shown;
+}
 BOOL MadeiraEnginePad(NSInteger index, const ShackPadState *state) {
     static uint32_t packets[4];
     if (index < 0 || index > 3 || !g_padSet) return NO;
@@ -193,6 +228,14 @@ NSString *MadeiraEngineDirectory(void) {
     return group ? [group.path stringByAppendingPathComponent:@"Windows/engine"] : nil;
 }
 
+// Holds the panel at the rate a frame-rate mode needs (Madeira's ProMotionIntent): without a display link asking for
+// it, iOS keeps the panel at 60 Hz or lower.
+@interface ShackPanelRate : NSObject
+@end
+@implementation ShackPanelRate
+- (void)tick:(CADisplayLink *)link {}
+@end
+
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSMutableString *o = [NSMutableString string];
     NSString *dir = MadeiraEngineDirectory(), *dylib = [dir stringByAppendingPathComponent:@"MadeiraEngine.dylib"];   // WindowsKit.engineLibrary
@@ -222,6 +265,11 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     g_touch[1] = dlsym(engine, "winios_post_touch_move");
     g_touch[2] = dlsym(engine, "winios_post_touch_up");
     g_padSet = dlsym(engine, "winios_gamepad_set_state");
+    g_screenSize = dlsym(engine, "winios_screen_size");
+    g_key = dlsym(engine, "winios_post_key");
+    g_pointer = dlsym(engine, "winios_pointer");
+    void (*cursorEnable)(void (*)(void)) = [request[@"input"] isEqual:@"off"] ? NULL : dlsym(engine, "winios_direct_cursor_enable");
+    if (cursorEnable) { cursorEnable(cursorChanged); g_cursorGet = dlsym(engine, "winios_direct_cursor_get"); }
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
         return [o stringByAppendingString:@"engine: an entry point is missing\n"];
     if (gImageHeld) [o appendFormat:@"engine: %@\n", releaseImageOnItsMap((const void *)wineserverStart)];
@@ -265,7 +313,6 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("MADEIRA_GAME_WINDOWS", "0", 0);
     NSString *il2cpp = [[request[@"gameExe"] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"GameAssembly.dll"];
     if (il2cpp && [NSFileManager.defaultManager fileExistsAtPath:il2cpp]) setenv("MADEIRA_REAL_SUSPEND", "1", 0);
-    if (vsync) vsync([request[@"fpsMode"] intValue] ?: 1);
     if (quiet) *quiet = 1;
     trapHandler();   // a later brk (no debugger now) is skipped instead of killing us, as in Madeira's app
 
@@ -274,7 +321,24 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         layer.pixelFormat = MTLPixelFormatBGRA8Unorm;
         layer.framebufferOnly = NO;   // DXMT may blit into the drawable
         layer.drawableSize = CGSizeMake(screenW, screenH);
-        layer.contentsGravity = kCAGravityResizeAspect;
+        // Fit (the default), Fill (cropped) or Stretch: MacShackPlay.m's -pictureRect maps touches by the same gravity.
+        NSString *scaling = request[@"scaling"];
+        layer.contentsGravity = [scaling isEqual:@"fill"] ? kCAGravityResizeAspectFill : [scaling isEqual:@"stretch"] ? kCAGravityResize : kCAGravityResizeAspect;
+        // The frame-rate limit, Madeira's modes: 1 = 60 (the default), 0 = the display's maximum, 2 = uncapped, 3 = 30,
+        // 4 = 40. 30 needs DXMT's display pacing and 40 its 40 cap on a 120 Hz panel (the engine says which it has, after
+        // it is told the panel's rate); without them the game runs at 60, as in Madeira's app.
+        void (*panelRate)(int, int) = dlsym(engine, "madeira_set_display_max_fps");
+        int (*has30)(void) = dlsym(engine, "madeira_dxmt_has_display_pacing"), (*has40)(void) = dlsym(engine, "madeira_dxmt_has_40_cap");
+        int mode = request[@"fpsMode"] ? [request[@"fpsMode"] intValue] : 1, panel = (int)UIScreen.mainScreen.maximumFramesPerSecond;
+        int intent = mode == 1 || mode == 3 ? 60 : panel;
+        if (panelRate) panelRate(panel, intent);
+        if ((mode == 3 && !(panelRate && has30 && has30())) || (mode == 4 && !(has40 && has40() && panel >= 120)) || mode < 0 || mode > 4) { mode = 1; intent = 60; }
+        if (vsync) vsync(mode);
+        static CADisplayLink *rate;
+        rate = [CADisplayLink displayLinkWithTarget:[ShackPanelRate new] selector:@selector(tick:)];   // the link retains its target
+        rate.preferredFrameRateRange = CAFrameRateRangeMake(intent, intent, intent);
+        [rate addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
+        [o appendFormat:@"engine: frame-rate mode %d, panel %d Hz held at %d; scaling %@\n", mode, panel, intent, scaling ?: @"fit"];
         if ([request[@"hud"] boolValue]) layer.developerHUDProperties = @{@"mode": @"default", @"logging": @"default"};
         setLayer(layer);
     });
@@ -318,7 +382,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         usleep(250000);
     }
     uint64_t n = presents();
-    [o appendFormat:@"engine: input: %llu touch events, %llu pad updates\n", (unsigned long long)g_touches, (unsigned long long)g_pads];
+    [o appendFormat:@"engine: input: %llu touch events, %llu pad updates, %llu key changes, %llu pointer events\n", (unsigned long long)g_touches,
+        (unsigned long long)g_pads, (unsigned long long)g_keys, (unsigned long long)g_pointers];
     [o appendFormat:@"engine: %@; %llu presents%@\n",
         first ? [NSString stringWithFormat:@"first frame %.1f s after start", first - start] : @"NO frame in 120 s",
         n, first ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];

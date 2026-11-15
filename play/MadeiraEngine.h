@@ -7,7 +7,8 @@ NS_ASSUME_NONNULL_BEGIN
 // `request`: run (an exe in Madeira's arm64ec-windows such as cube-x64.exe, a Z:\ path, or with `game` the exe's path in
 // the game's folder), game + gameDir (a Steam game's folder name and where it is: linked into the prefix at
 // C:\Program Files (x86)\Steam\steamapps\common\<game>), steamAppID, prefix (default Documents/wine), args, screen
-// ("960x540"; games 1408x648), fpsMode, hud (Metal's HUD on the layer), jitMB (MacShack points its JIT helper at this
+// ("960x540"; games 1408x648 unless Play gives the device's, PlayOptions.h), scaling ("fill", "stretch"; default fit),
+// fpsMode (Madeira's: 1 = 60, the default; 0 display maximum, 2 uncapped, 3 = 30, 4 = 40), hud (Metal's HUD on the layer), jitMB (MacShack points its JIT helper at this
 // pid first; default 384, games 896), seconds (of frames; default 20, games until they exit). Returns a report when
 // the program exits, after `seconds` of frames, or after 2 min without a frame. Blocks; call off the main thread.
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer);
@@ -28,6 +29,17 @@ _Static_assert(sizeof(ShackPadState) == 20, "winios_gamepad layout");
 // state (NULL: disconnected). Dropped until the engine is loaded; MadeiraEnginePad says whether it was taken.
 void MadeiraEngineTouch(NSInteger phase, double x, double y);
 BOOL MadeiraEnginePad(NSInteger index, const ShackPadState *_Nullable state);
+
+// A hardware keyboard and mouse (play/PlayInput.m), as the engine takes them: a Windows virtual key going down or up;
+// a pointer event with Windows' MOUSEEVENTF_* flags (a relative move in pixels, or with ABSOLUTE the program's screen
+// position; a button; a wheel with its delta in `data`). Dropped until the engine is loaded.
+void MadeiraEngineKey(int virtualKey, BOOL down);
+void MadeiraEnginePointer(int x, int y, unsigned flags, unsigned data);
+// Whether the program shows a mouse cursor (NO: it hid it, as a game does for camera look). YES until a program has
+// said either way, and when the engine cannot tell.
+BOOL MadeiraEngineCursorShown(void);
+// The program's screen size now (a game may change the display mode); zero before a program runs.
+CGSize MadeiraEngineScreen(void);
 
 // Call first in main(): holds the low address space the engine's JIT pool needs until MadeiraEngineRun asks for the pool.
 void MadeiraEngineHoldPoolSpace(void);

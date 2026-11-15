@@ -193,6 +193,12 @@ installed.
 3. **Restart MacShack** (swipe it away in the app switcher and open it again). Steam now offers Windows games: install
    one to the "MacShack Play" library and press Play. It runs in MacShack Play, with Steam behind it in MacShack.
 
+A Windows game's settings are in Steam, as on a Mac with NotProton: the game's **Properties > Compatibility** has
+MacShack Play's section (resolution and scaling, frame rate limit, MetalFX upscaling, the Metal HUD, and the engine's
+compatibility switches, each with a note on what it does). They are kept in the game's launch options. With nothing
+chosen a game gets a size that fills this screen. A hardware keyboard, mouse or trackpad reaches the game as itself,
+not as a controller, and the on-screen controller hides while one is in use.
+
 **Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
 them too.

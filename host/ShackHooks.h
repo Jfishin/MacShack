@@ -26,6 +26,8 @@ BOOL ShackResolveCase(const char *path, char *out, size_t n);
 void *ShackHookForGuestSymbol(const char *name);
 // Asked after ShackHookForGuestSymbol's own replacements (the Steam client's answers for an Intel game it started).
 void ShackHooksSetGuestSymbolAnswer(void *(*answer)(const char *name));
+// Asked first for every file a guest opens to read (open, fopen): a descriptor to hand back instead, or -1.
+void ShackHooksSetOpenAnswer(int (*_Nullable answer)(const char *path));
 // The game ended (exit or main returned): posts ShackGuestExited on the main queue; the host returns to MacShack's own screen.
 void ShackGuestEnded(int code);
 // Really end MacShack (relaunch into another game, Force Quit); a plain exit() is a guest ending once hooks are in.

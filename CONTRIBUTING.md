@@ -178,6 +178,10 @@ on the Mac for 30 s each, from the Mac's Steam library (`STEAM_LIBRARY` names a 
 | Steam's popen answers (lsof, ps for Steam's Stop) | `clang shims/SteamClient/SteamProcess.c host/probe/test_steam_process.c -o /tmp/t && /tmp/t` (expect `steam process ok`) |
 | The engine's own folder and executable path in Play | header of `host/probe/test_engine_bundle.m` (expect `engine bundle ok`) |
 | Madeira's engine has every symbol Play uses | `sh host/probe/test_engine_symbols.sh <Madeira-0.2.0.ipa>` (expect `engine symbols ok`) |
+| A Windows game's default screen and its launch-option settings (`play/PlayOptions.m`) | `clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t` (expect `play options ok`) |
+| Steam's Compatibility page shown, with MacShack Play's panel, on the pinned client's script | header of `host/probe/test_steam_web.m` (expect `steam web ok`) |
+| The panel's settings as launch-option tokens | `node host/probe/test_compat_panel.js` (expect `compat panel ok`) |
+| A hardware keyboard's keys as Windows virtual keys | `clang play/PlayKeys.c host/probe/test_play_keys.m -framework Foundation -o /tmp/t && /tmp/t` (expect `play keys ok`) |
 | Madeira's app executable made a library that dyld loads (iOS simulator) | header of `host/probe/test_engine_library.m` (expect `engine library ok`) |
 | Steam Play patch sites for another Steam build (needs capstone) | `python3 prep/steam-onehost/steamplay_sites.py <steamclient.dylib>`, then update `kSites` in `host/ShackSteamPlay.m` |
 | The Windows kit zip (maintainers) | `windows-kit/release.sh` (see [windows-kit/README.md](windows-kit/README.md)), then pin the printed sha256 in `host/WindowsKit.swift` |

@@ -505,14 +505,25 @@ static void FileMiss(const char *call, const char *path, const char *fixed) {
 }
 #define CI_RETRY(name, call, fail) ({ __typeof__(call) _r = (call); if (_r == (fail) && (errno == ENOENT || errno == EPERM)) { char _p[PATH_MAX]; int _e = errno; \
     if (ShackResolveCase(p, _p, sizeof _p)) { FileMiss(name, p, _p); p = _p; _r = (call); } else { FileMiss(name, p, NULL); errno = _e; } } _r; })
-static int ci_open(const char *p, int f, ...) { va_list ap; va_start(ap, f); int m = (f & O_CREAT) ? va_arg(ap, int) : 0; va_end(ap); return CI_RETRY("open", o_open(p, f, m), -1); }
+// A file served changed instead of as it is on disk: `answer` gives a descriptor for a path opened to read, or -1 for
+// every other path (Steam's Compatibility page, ShackSteamWeb.m).
+static int (*gOpenAnswer)(const char *path);
+void ShackHooksSetOpenAnswer(int (*answer)(const char *path)) { gOpenAnswer = answer; }
+static int ci_open(const char *p, int f, ...) {
+    va_list ap; va_start(ap, f); int m = (f & O_CREAT) ? va_arg(ap, int) : 0; va_end(ap);
+    if (gOpenAnswer && (f & (O_ACCMODE | O_CREAT | O_TRUNC)) == O_RDONLY) { int fd = gOpenAnswer(p); if (fd >= 0) return fd; }
+    return CI_RETRY("open", o_open(p, f, m), -1);
+}
 static int ci_stat(const char *p, struct stat *b) { return CI_RETRY("stat", o_stat(p, b), -1); }
 static int ci_lstat(const char *p, struct stat *b) { return CI_RETRY("lstat", o_lstat(p, b), -1); }
 static int ci_access(const char *p, int m) { return CI_RETRY("access", o_access(p, m), -1); }
 static DIR *ci_opendir(const char *p) { return CI_RETRY("opendir", o_opendir(p), (DIR *)NULL); }
 // fopen opens inside libc, past the rebinding of open (Crimson Desert looks for Resources/Packages; the folder is "packages").
 static FILE *(*o_fopen)(const char *, const char *);
-static FILE *ci_fopen(const char *p, const char *m) { return CI_RETRY("fopen", o_fopen(p, m), (FILE *)NULL); }
+static FILE *ci_fopen(const char *p, const char *m) {
+    if (gOpenAnswer && m && m[0] == 'r' && !strchr(m, '+')) { int fd = gOpenAnswer(p); if (fd >= 0) return fdopen(fd, m); }
+    return CI_RETRY("fopen", o_fopen(p, m), (FILE *)NULL);
+}
 // Saving: a new slot directory, a temp file renamed over the save, the old one removed (remove() unlinks inside libc).
 static int (*o_mkdir)(const char *, mode_t), (*o_unlink)(const char *), (*o_rmdir)(const char *), (*o_remove)(const char *);
 static int ci_mkdir(const char *p, mode_t m) { return CI_RETRY("mkdir", o_mkdir(p, m), -1); }

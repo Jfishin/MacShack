@@ -1,6 +1,8 @@
 #import "MadeiraEngine.h"
 #import "MacShackPlay-Swift.h"
 #import "PlayActions.h"
+#import "PlayInput.h"
+#import "PlayOptions.h"
 #import "PlaySteam.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
@@ -198,7 +200,14 @@ static void startPads(void) {
             BOOL has = i < pads.count;
             ShackPadState s = has ? padState(pads[i].extendedGamepad) : (ShackPadState){0};
             if (has == had[i] && (!has || !memcmp(&s, &sent[i], sizeof s))) continue;
-            if (MadeiraEnginePad((NSInteger)i, has ? &s : NULL)) { had[i] = has; sent[i] = s; }   // kept until the engine takes it
+            if (!MadeiraEnginePad((NSInteger)i, has ? &s : NULL)) continue;   // kept until the engine takes it
+            // For play-input.txt: the buttons and which way each stick leans, when that changes (not every stick sample).
+            #define LEAN(v) ((v) > 16000 ? '+' : (v) < -16000 ? '-' : '0')
+            NSString *shape = !has ? @"disconnected" : [NSString stringWithFormat:@"buttons 0x%04X left %c%c right %c%c triggers %d %d (%@)", s.buttons,
+                LEAN(s.lx), LEAN(s.ly), LEAN(s.rx), LEAN(s.ry), s.left_trigger > 64, s.right_trigger > 64, NSStringFromClass(pads[i].class)];
+            static NSString *shapes[4];
+            if (![shape isEqualToString:shapes[i]]) { shapes[i] = shape; ShackPlayInputNote([NSString stringWithFormat:@"pad %lu: %@", (unsigned long)i, shape]); }
+            had[i] = has; sent[i] = s;
         }
     }];
     [NSRunLoop.mainRunLoop addTimer:timer forMode:NSRunLoopCommonModes];
@@ -206,7 +215,8 @@ static void startPads(void) {
 
 // MacShack's on-screen controller over the program while no physical pad is connected (host/TouchControls.swift): its pad
 // is a GCController (host/ShackTouchPad.m), so startPads hands it to the program like any pad. Touches outside the
-// controls stay the program's (mouse). Main queue.
+// controls stay the program's (mouse). It leaves too while the player is on a keyboard or mouse, and comes back with a
+// finger on the picture (PlayInput.m). Main queue.
 static void showTouchControls(UIView *over) {
     TouchControlsView *controls = [[TouchControlsView alloc] initWithFrame:over.bounds];
     controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
@@ -215,10 +225,12 @@ static void showTouchControls(UIView *over) {
         BOOL physical = [GCController.controllers indexOfObjectPassingTest:^BOOL(GCController *c, NSUInteger i, BOOL *stop) {
             return c.extendedGamepad && ![NSStringFromClass(c.class) isEqualToString:@"ShackTouchPadController"];
         }] != NSNotFound;
-        controls.hidden = physical;
+        // On keyboard and mouse the controls only hide: their pad stays connected, at rest. Unplugging it under a running
+        // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent.
+        controls.hidden = physical || ShackPlayHardwareInputInUse();
         ShackTouchPadSetConnected(!physical);   // posts its own connect: update runs again and changes nothing
     };
-    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification])
+    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
     update(nil);
 }
@@ -226,6 +238,7 @@ static void showTouchControls(UIView *over) {
 @interface ShackPlayView : UIView
 @property (strong) CADisplayLink *link;
 @property (strong) id<MTLCommandQueue> commands;
+@property (readonly) CGRect pictureRect;
 - (void)startClearing;
 @end
 
@@ -334,6 +347,8 @@ static BOOL plainName(NSString *name) {
 }
 
 // A Windows program with Madeira's engine, in front with Game Mode.
+static void setOption(const char *name, const char *value) { setenv(name, value, 1); }
+
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"MacShack Play: %@ (pid %d), MacShack is %@", query[@"exe"], getpid(), g_macshack);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
@@ -416,8 +431,23 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         request[@"wineDefaultShutdown"] = @YES;   // steam.exe exits once the game has (MadeiraEngine.m)
     }
     if (query[@"steam"].length) setenv("WINEDLLOVERRIDES", "steamclient=n;steamclient64=n;lsteamclient=b", 1);   // NotProton's
+    // A Steam game's settings (its launch options' KEY=VALUE tokens, Properties > Compatibility): the engine's own
+    // variables are set before Play's defaults in MadeiraEngineRun, which never replace one that is set.
+    if (request[@"game"]) {
+        ShackPlayApplyOptions(query[@"options"], request, compat.length ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
+        if (query[@"options"].length) note(@"settings: %@", query[@"options"]);
+    }
     __block CAMetalLayer *layer;
-    dispatch_sync(dispatch_get_main_queue(), ^{ layer = (CAMetalLayer *)g_view.layer; startPads(); });
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        layer = (CAMetalLayer *)g_view.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
+        startPads();
+        if (![request[@"input"] isEqual:@"off"]) ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
+        if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
+            CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size);
+            request[@"screen"] = [NSString stringWithFormat:@"%dx%d", (int)size.width, (int)size.height];
+        }
+    });
+    if (request[@"game"]) note(@"screen %@", request[@"screen"]);
     if (query[@"steam"].length)
         note(@"%@", stagePrefixSteam(request[@"prefix"] ?: [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]
                                                             stringByAppendingPathComponent:@"wine"]));
@@ -810,19 +840,31 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     [buffer commit];
 }
 
-// Touches in the program's image (aspect fit), 0...1, as Madeira's mapTouch.
-- (void)send:(NSInteger)phase touch:(UITouch *)touch {
-    CGSize b = self.bounds.size, f = ((CAMetalLayer *)self.layer).drawableSize;
-    if (!touch || !f.width || !f.height) return;
-    CGFloat scale = MIN(b.width / f.width, b.height / f.height);
-    CGRect r = CGRectMake((b.width - f.width * scale) / 2, (b.height - f.height * scale) / 2, f.width * scale, f.height * scale);
+// Where the program's image is in this view: fit, fill or stretch, as the layer's gravity places it (MadeiraEngine.m).
+- (CGRect)pictureRect {
+    CAMetalLayer *layer = (CAMetalLayer *)self.layer;
+    CGSize b = self.bounds.size, f = layer.drawableSize;
+    if (!f.width || !f.height) return CGRectZero;
+    CGFloat sx = b.width / f.width, sy = b.height / f.height;
+    if (![layer.contentsGravity isEqualToString:kCAGravityResize])
+        sx = sy = [layer.contentsGravity isEqualToString:kCAGravityResizeAspectFill] ? MAX(sx, sy) : MIN(sx, sy);
+    return CGRectMake((b.width - f.width * sx) / 2, (b.height - f.height * sy) / 2, f.width * sx, f.height * sy);
+}
+
+// Touches in the program's image, 0...1, as Madeira's mapTouch.
+- (void)send:(NSInteger)phase touch:(UITouch *)touch event:(UIEvent *)event {
+    // A mouse's or trackpad's click is the mouse (PlayInput.m), never a finger.
+    if (touch.type == UITouchTypeIndirectPointer) { ShackPlayInputPointerTouch(touch, event.buttonMask); return; }
+    ShackPlayHardwareInputUsed(NO);   // a finger: the on-screen controller comes back
+    CGRect r = self.pictureRect;
+    if (!touch || CGRectIsEmpty(r)) return;
     CGPoint p = [touch locationInView:self];
     MadeiraEngineTouch(phase, MIN(MAX((p.x - r.origin.x) / r.size.width, 0), 1), MIN(MAX((p.y - r.origin.y) / r.size.height, 0), 1));
 }
-- (void)touchesBegan:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:0 touch:t.anyObject]; }
-- (void)touchesMoved:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:1 touch:t.anyObject]; }
-- (void)touchesEnded:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:2 touch:t.anyObject]; }
-- (void)touchesCancelled:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:2 touch:t.anyObject]; }
+- (void)touchesBegan:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:0 touch:t.anyObject event:e]; }
+- (void)touchesMoved:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:1 touch:t.anyObject event:e]; }
+- (void)touchesEnded:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:2 touch:t.anyObject event:e]; }
+- (void)touchesCancelled:(NSSet<UITouch *> *)t withEvent:(UIEvent *)e { [self send:2 touch:t.anyObject event:e]; }
 @end
 
 @interface ShackPlaySceneDelegate : UIResponder <UIWindowSceneDelegate>
@@ -831,7 +873,17 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 @implementation ShackPlaySceneDelegate
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
     self.window = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
-    UIViewController *controller = [UIViewController new];
+    // The Metal HUD (a game's MTL_HUD_ENABLED=1 setting, or hud=1): Metal settles it for the process when its first
+    // Metal layer is made, which is this view's below, so it is read from the link here. Set later it only showed on
+    // the launch after (iPad, 11-13). Harmless from any app, so not checked against MacShack as start() does.
+    BOOL hud = NO;
+    for (UIOpenURLContext *context in options.URLContexts) {
+        NSString *query = context.URL.query.stringByRemovingPercentEncoding ?: @"";
+        hud |= [query containsString:@"MTL_HUD_ENABLED=1"] || [query containsString:@"hud=1"];
+    }
+    if (hud) setenv("MTL_HUD_ENABLED", "1", 1);
+    [NSUserDefaults.standardUserDefaults setBool:hud forKey:@"MetalForceHudEnabled"];
+    UIViewController *controller = [ShackPlayController new];   // locks the pointer for a program that hides its cursor
     g_view = [[ShackPlayView alloc] initWithFrame:self.window.bounds];
     g_view.backgroundColor = UIColor.blackColor;
     controller.view = g_view;
