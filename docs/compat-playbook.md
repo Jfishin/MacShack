@@ -90,6 +90,9 @@ game afterwards (`devicectl device process terminate`) when it spins. For a larg
    ```sh
    python3 prep/shackprep.py gaps2 "/path/to/Game.app" --shims build/Build/Products/Release-iphoneos/MacShack.app/Frameworks
    ```
+   A game Steam installed on the device, with no copy on the Mac: when it stops at load on a missing symbol, MacShack
+   Play keeps its executable in its own `Documents/Logs/not-started` (one, replaced by the next); copy it off with
+   `devicectl` and point `gaps2` at the folder.
    Target: `hard 0`. Every hard gap is a symbol some game binary imports that no shim or iOS framework provides.
    `prep/compat_audit/compat_audit.py` goes further: it also lists the Objective-C selectors a game sends that neither
    iOS nor the shims answer (hard, or soft where a shim logs and returns 0), checks Metal API iOS lacks, and guesses the

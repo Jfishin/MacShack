@@ -380,14 +380,20 @@ static NSUInteger PatchREDPoolReservations(NSMutableData *data) {
     }
     NSSet *unsupported = [NSSet setWithArray:@[@"CoreWLAN", @"DiscRecording", @"InstallerPlugins", @"ScreenSaver", @"SecurityInterface"]];
     NSDictionary *map = LinkMap();
+    NSMutableSet<NSString *> *searchPaths = [NSMutableSet set];
     for (NSUInteger i = 0; i < commands.count; i++) {
         NSData *c = commands[i]; uint32_t cmd = U32(c.bytes);
         if (cmd == LC_RPATH) {
-            NSString *old = CommandString(c, 8, 12, error);
+            NSString *old = CommandString(c, 8, 12, error), *now = old;
             if ([old isEqualToString:@"@executable_path"] || [old hasPrefix:@"@executable_path/"])
-                commands[i] = NamedCommand(cmd, c, LoaderPath(old, executableDirectory, inputPath), 12);
+                now = LoaderPath(old, executableDirectory, inputPath);
             else if (ShiftedLoaderPath(old, loaderPathShift) != old)
-                commands[i] = NamedCommand(cmd, c, ShiftedLoaderPath(old, loaderPathShift), 12);
+                now = ShiftedLoaderPath(old, loaderPathShift);
+            // One command per search path: iOS's dyld refuses an image that names one twice ("duplicate LC_RPATH"),
+            // which a library can do as shipped (Dungeon Munchies 2's libSDL2) or once @executable_path is rewritten.
+            if (now && [searchPaths containsObject:now]) { [commands removeObjectAtIndex:i--]; continue; }
+            if (now) [searchPaths addObject:now];
+            if (now != old) commands[i] = NamedCommand(cmd, c, now, 12);
         } else if (DylibLoad(cmd)) {
             NSString *old = CommandString(c, 8, 24, error), *new = old;
             if ([old hasPrefix:@"@executable_path/"]) new = LoaderPath(old, executableDirectory, inputPath);

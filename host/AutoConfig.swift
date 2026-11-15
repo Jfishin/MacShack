@@ -18,6 +18,8 @@ enum AutoConfig {
         // LÖVE (Intel): its shaders are desktop GLSL that ES 3 refuses one form after another (int operands, uniform
         // initializers); metalgldrv compiles them as written.
         "com.domantgames.gravitycircuit": ["--shack-env=SHACK_GL=metalgldrv"],
+        // MonoGame DesktopGL on .NET (native): OpenGL through SDL2, on ShackGL's CGL
+        "tw.majaja.dungeonmunchies2": ["--shack-env=SHACK_OPENGL=1"],
         "com.linceworks.aragami": ["-force-glcore"],   // Intel Unity 2017 with GL shaders only: no -force-metal (ShackLoader)
         // Feral (Intel, AArchX): OpenGL; its engine asks pthread_main_np, so the app thread is the UIKit main thread;
         // -no-feral-options skips the pre-game options window, an HTML page in the legacy WebView iOS does not have.

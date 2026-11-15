@@ -1,4 +1,5 @@
 #import "ShackInstaller.h"
+#import "ShackDotNet.h"
 #import "ShackSigner.h"
 #import "ShackPrep.h"
 #import <CommonCrypto/CommonDigest.h>
@@ -297,6 +298,7 @@ static NSString *PrepareGeneration(NSString *name, NSString *exe, NSString *sour
     }
     if (scanError) { if (error) *error = scanError; return nil; }
     if (![files containsObject:mainRelative]) return InstallFail(error, @"The main executable was not found during the bundle scan.");
+    if (!mono) mono = ShackIsDotNetApp([source stringByAppendingPathComponent:mainRelative]);   // CoreCLR on the JIT pool, as a game's own Mono
     NSDictionary *signing = [ShackSigner signingContextWithError:error];
     NSString *hostBuild = signing ? HostBuild(error) : nil;
     if (!signing || !hostBuild) return nil;

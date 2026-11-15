@@ -1,4 +1,5 @@
 #import "ShackGameLaunch.h"
+#import "ShackDotNet.h"
 #import "ShackHome.h"
 #import "ShackHooks.h"
 #import "ShackMetal.h"
@@ -249,7 +250,7 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     // Before ShackHooksInstall: it creates the Metal device, and a GPU trace needs MTL_CAPTURE_ENABLED set before that.
     BOOL watchArg = NO; int jitMB = 0, traceSec = 0;
     NSArray *args = ShackLaunchArgs(launch, &watchArg, &jitMB, &traceSec);
-    if (!jitMB) jitMB = translate ? ShackTranslatedJITMB(appPath) : 128;
+    if (!jitMB) jitMB = translate ? ShackTranslatedJITMB(appPath) : ShackIsDotNetApp(exePath) ? 1024 : 128;
     NSLog(@"[MacShack] args %@", [args componentsJoinedByString:@" "]);
     if (traceSec) {
         setenv("MTL_CAPTURE_ENABLED", "1", 1);

@@ -768,7 +768,20 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         // settings, so a SHACK_APP_THREAD=main game (Unreal, .args) keeps UIKit's. Not in MacShack: Steam runs there.
         setenv("SHACK_APP_THREAD", "guest", 0);
         if (ShackStartGuest(ready[@"codePath"], ready[@"exePath"], ready[@"args"], nil, NULL, &e)) return;
-        dispatch_async(g_queue, ^{ note(@"not started: %@", e.localizedDescription); reportExit(126); backToMacShack(); });
+        dispatch_async(g_queue, ^{
+            note(@"not started: %@", e.localizedDescription);
+            // dyld names only the first symbol a game lacks. Its executable is kept in Documents/Logs/not-started (one,
+            // replaced by the next) so `prep/shackprep.py gaps2` on a Mac can list them all (compat-playbook.md).
+            if ([e.localizedDescription containsString:@"Symbol not found"]) {
+                NSString *dir = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject stringByAppendingPathComponent:@"Logs/not-started"];
+                [NSFileManager.defaultManager removeItemAtPath:dir error:nil];
+                [NSFileManager.defaultManager createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+                NSError *copy = nil;
+                [NSFileManager.defaultManager copyItemAtPath:ready[@"exePath"] toPath:[dir stringByAppendingPathComponent:[ready[@"exePath"] lastPathComponent]] error:&copy];
+                note(@"executable kept for gaps2: %@", copy.localizedDescription ?: @"Documents/Logs/not-started");
+            }
+            reportExit(126); backToMacShack();
+        });
     });
     NSUInteger seconds = (NSUInteger)query[@"seconds"].integerValue;
     if (!seconds) return;

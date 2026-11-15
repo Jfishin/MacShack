@@ -15,16 +15,16 @@ int h_sigaction(int sig, const struct sigaction *a, struct sigaction *o) {
     struct sigaction p = guest[sig]; if (a) guest[sig] = *a; if (o) *o = p; return 0;
 }
 void *h_mmap(void *a, size_t l, int p, int f, int fd, off_t o) {
-    void *pool = (p & PROT_EXEC) && fd == -1 ? ShackTrapJITAlloc(l) : NULL;
+    void *pool = ShackTrapJITMmap(a, l, p, f, fd, o);
     if (pool) return pool;
     return mmap(a, l, p & ~PROT_EXEC, f & ~MAP_JIT, fd, o);
 }
 int h_munmap(void *a, size_t l) { return ShackTrapJITOwns(a) ? 0 : munmap(a, l); }
 // The phone's answer: success, but no execute permission outside the debugger-prepared pool (whose own protection
 // never changes). Without this, a Mono that TrapJIT missed makes its own pages executable here and seems to work.
-int h_mprotect(void *a, size_t l, int p) { return ShackTrapJITOwns(a) ? 0 : mprotect(a, l, p & ~PROT_EXEC); }
+int h_mprotect(void *a, size_t l, int p) { int r; return ShackTrapJITMprotect(a, l, p, &r) ? r : mprotect(a, l, p & ~PROT_EXEC); }
 __attribute__((constructor)) static void init(void) {
-    size_t size = 256 << 20;
+    size_t size = (size_t)(getenv("TJ_POOL_MB") ? atoi(getenv("TJ_POOL_MB")) : 256) << 20;   // the phone's --shack-jit-mb
     void *w = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
     vm_address_t x = 0; vm_prot_t cur, max;
     vm_remap(mach_task_self(), &x, size, 0, VM_FLAGS_ANYWHERE, mach_task_self(), (vm_address_t)w, FALSE, &cur, &max, VM_INHERIT_NONE);

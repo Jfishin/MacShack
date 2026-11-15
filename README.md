@@ -64,7 +64,7 @@ your device.
 - **Shims.** Mac games call macOS frameworks that iOS lacks. MacShack ships a stand-in for each one, built on the real
   iOS framework: AppKit on UIKit, IOKit's gamepad API on GameController, desktop OpenGL on OpenGL ES, Core Audio and
   more.
-- **JIT.** Games that compile code while they run (Unity's Mono, Intel and Windows games) need executable memory, which
+- **JIT.** Games that compile code while they run (Unity's Mono, .NET, Intel and Windows games) need executable memory, which
   iOS grants only through a debugger. MacShack's built-in helper (StikJIT) attaches at launch and prepares that memory.
   Unity Mono details: [prep/unity-mono/README.md](prep/unity-mono/README.md).
 - **Intel games.** AArchX translates x86-64 code to ARM inside MacShack Play and routes the game's system calls to the

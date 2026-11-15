@@ -127,6 +127,17 @@ class NativePrepTests(unittest.TestCase):
         self.compile(self.exe, lib)
         self.assertEquivalent()
 
+    def test_duplicate_rpaths_are_dropped(self):
+        # iOS's dyld refuses "duplicate LC_RPATH"; a library can ship one, or get one when @executable_path is rewritten
+        lib = self.root / 'dup' / 'libdup.dylib'
+        lib.parent.mkdir(exist_ok=True)
+        self.compile(lib, '-dynamiclib', '-Wl,-rpath,@loader_path/Frameworks', '-Wl,-rpath,@executable_path/Frameworks')
+        out = self.root / 'dup' / 'out.dylib'
+        run(self.cli, lib, out, lib.parent, 0)
+        listing = run('otool', '-l', out).decode()
+        self.assertEqual(listing.count('cmd LC_RPATH'), 1)
+        self.assertIn('path @loader_path/Frameworks ', listing)
+
     def test_rpath_before_the_executable_folder_exists(self):
         # The installer prepares a game's Frameworks before its MacOS folder exists (TetherGeist in MacShack Play's
         # App Group, /private/var/...): the rewritten path must not depend on which folders exist yet.

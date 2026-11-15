@@ -603,9 +603,23 @@ static void *shack_CFBundleGetDataPointerForName(CFBundleRef bundle, CFStringRef
 static char gGLHandleTag;
 #define GL_HANDLE ((void *)&gGLHandleTag)
 static void *(*o_dlsym)(void *, const char *);
-static void *shack_dlsym(void *h, const char *name) { return h == GL_HANDLE ? gGLGetProc(name) : o_dlsym(h, name); }
+static void *shack_dlopen(const char *p, int mode);
+static void *shack_dlsym(void *h, const char *name);
 static int (*o_dlclose)(void *);
 static int shack_dlclose(void *h) { return h == GL_HANDLE ? 0 : o_dlclose(h); }
+static void *shack_dlsym(void *h, const char *name) {
+    if (h == GL_HANDLE) return gGLGetProc(name);
+    // A game that asks for the loader's own functions by name gets the ones its imports are bound to: .NET and Mono
+    // resolve a DllImport of dlopen this way, and the system's dlopen cannot load the game's library, only its prepared
+    // copy (MonoGame's "Failed to load library: libSDL2.dylib", Dungeon Munchies 2).
+    // ponytail: the loader's three; answer the other hooked names the same way when a game looks one up.
+    if (name && name[0] == 'd' && name[1] == 'l' && isGuestCaller(__builtin_return_address(0))) {
+        if (!strcmp(name, "dlopen")) return shack_dlopen;
+        if (!strcmp(name, "dlsym")) return shack_dlsym;
+        if (!strcmp(name, "dlclose")) return shack_dlclose;
+    }
+    return o_dlsym(h, name);
+}
 
 // The game sees its images where its data is, as it sees its bundle and executable: Library/Guests/<Name>/<gen>/X is
 // reported as Documents/Games/<Name>.app/X (the untouched originals) when that file exists, by _dyld_get_image_name and
@@ -688,7 +702,8 @@ void *ShackDlopen(const char *p, int mode, void *caller) {
         fprintf(stderr, "[MacShack] dlopen %s -> prepared code\n", real + n + 1);
         p = alt;
     }
-    if ((h = o_dlopen(p, mode)) || !shim) return h;
+    if (!(h = o_dlopen(p, mode)) && p == alt) fprintf(stderr, "[MacShack] dlopen of the prepared code failed: %s\n", dlerror() ?: "no reason given");
+    if (h || !shim) return h;
     if ((h = o_dlopen(shim.fileSystemRepresentation, mode))) fprintf(stderr, "[MacShack] dlopen %s from the game -> %s\n", p, shim.lastPathComponent.UTF8String);
     return h;
 }
@@ -701,7 +716,7 @@ static void *shack_dlopen(const char *p, int mode) { return ShackDlopen(p, mode,
 // the memory still faults without the separate JIT enablement layer.
 static void *(*orig_mmap)(void *, size_t, int, int, int, off_t);
 static void *shack_mmap(void *addr, size_t len, int prot, int flags, int fd, off_t off) {
-    void *pool = (prot & PROT_EXEC) && fd == -1 ? ShackTrapJITAlloc(len) : NULL;   // stock Mono: code comes from the JIT pool
+    void *pool = ShackTrapJITMmap(addr, len, prot, flags, fd, off);   // stock Mono, CoreCLR: code comes from the JIT pool
     if (pool) return pool;
     if (flags & MAP_JIT) { flags &= ~MAP_JIT; prot &= ~PROT_EXEC; return orig_mmap(addr, len, prot, flags, fd, off); }
     return ShackSwapMmap(addr, len, prot, flags, fd, off, __builtin_return_address(0), orig_mmap);   // ShackSwap.c
@@ -957,6 +972,8 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
             {"IOObjectRelease", shack_IOObjectRelease, (void **)&orig_IOObjectRelease},
             {"IOObjectRetain", shack_IOObjectRetain, (void **)&orig_IOObjectRetain},
             {"open", ci_open, (void **)&o_open}, {"stat", ci_stat, (void **)&o_stat}, {"lstat", ci_lstat, (void **)&o_lstat},
+            // .NET's file opens: the same call under its other name (Dungeon Munchies 2 asks for Skybox.png, the file is skybox.png)
+            {"open$NOCANCEL", ci_open, NULL},
             {"access", ci_access, (void **)&o_access}, {"opendir", ci_opendir, (void **)&o_opendir}, {"fopen", ci_fopen, (void **)&o_fopen},
             {"mkdir", ci_mkdir, (void **)&o_mkdir}, {"unlink", ci_unlink, (void **)&o_unlink}, {"rmdir", ci_rmdir, (void **)&o_rmdir},
             {"remove", ci_remove, (void **)&o_remove}, {"rename", ci_rename, (void **)&o_rename},
