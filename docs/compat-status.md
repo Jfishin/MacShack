@@ -106,6 +106,20 @@ falling to the high 30s as the phone heats up; the render thread's CPU is the li
 [prep/metalgldrv/README.md](../prep/metalgldrv/README.md)), and `host/AutoConfig.swift` gives the game the settings it
 needs. Without the driver the game runs on ShackGL's ES layer, which reaches the menu.
 
+## Mac games tried from Big Picture on the iPad Pro M5
+
+From each game's log, 2026-11-10 to 11-14: what was seen, what was fixed, and for the ones still not running, where to
+start.
+
+| Game | Build | Seen | Lead |
+|---|---|---|---|
+| Dungeon Munchies 2 | native, .NET 10 single-file (CoreCLR in the executable), MonoGame on SDL2 and OpenGL | Plays (11-14): title at about 50 fps, a game starts. Not played far | The first .NET game: CoreCLR runs on the JIT pool (`ShackTrapJIT.c`, notes in `prep/unity-mono/trapjit/README.md`), prepared as a JIT game with a 1 GB pool. Also needed: `open$NOCANCEL` (.NET's file open) in the case fallback (`Skybox.png` for `skybox.png`), macOS-only Security calls and `__clear_cache`, a game's `dlsym` of `dlopen` answered with MacShack's, duplicate `LC_RPATH`s dropped in prep (its libSDL2), `SHACK_OPENGL=1` (`AutoConfig.known`) |
+| Parking Garage Rally Circuit | native, Godot 4.5 | Plays from Big Picture (11-14) | Steam's launch entry passes `--rendering-driver opengl3`; a Steam launch now gets the known fix (`AutoConfig.known`) over Steam's arguments |
+| Moonstone Island | native, NW.js 0.86 (Chromium 123) | Not prepared: "macOS-only framework has no shim mapping: SecurityInterface" (11-14) | An NW.js game: no NW.js game runs yet (CrossCode below). SecurityInterface is only the first thing missing |
+| Muck | Intel, Unity 2019.4.19 | Shelved (11-14). Started on Metal and drew with wrong graphics, the same on the Mac under AArchX, and ended after 25 s on `cabs`; after the `cabs` fix it did not open on the iPad (not looked at) | Two AArchX fixes: `dlsym(RTLD_DEFAULT)` found only the first name asked of a framework loaded on demand (Unity got NULL for `MTLCreateSystemDefaultDevice`: `check_dlsym_ondemand.c`), and `cabs` was an unbridged stub (`check_cabs.c`). Open: the graphics. The log fills with Unity's "Drawing with MeshTopology.Points ... does not have PSIZE output"; `-force-glcore` in Steam's launch options is the cheap thing to compare |
+| Gravity Circuit | Intel, LÖVE | Works (11-14), on metalgldrv. Before: on ShackGL's ES 3 its shaders did not compile; on metalgldrv it crashed calling a NULL `glDebugMessageCallback` | Runs on metalgldrv by default (`AutoConfig.known`). Two fixes: SDL's own NSOpenGLContext subclass is backed by a driver context (`ShackGLDrv.m`), and an Intel game on the driver is shown OpenGL 4.1 without newer extensions, all AArchX can call (`ShackTranslatedArgs`). |
+| CrossCode | Intel, NW.js | One thread at 96%, no frame (11-10) | Same state as other NW.js games: see `nwjs.log` |
+
 ## Open across games
 
 Unity black boot until rotation; Steam Input outside the Steam client; audio interruption restart after a call or
