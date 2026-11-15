@@ -487,6 +487,7 @@ static void gameEnded(int status, NSString *exe) {   // the bridge's queue: Play
 
 // Runs the game in app (a bundle in Steam's library) in MacShack Play with Steam's arguments (after argv[0]) and
 // environment. 0, or the errno Steam reports: a game that cannot be prepared for Play does not run, and MacShack says why.
+NSArray<NSString *> *ShackAutoConfigKnownArgs(NSString *app);   // AutoConfig.swift: the known launch arguments for the game
 static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDictionary<NSString *, NSString *> *environment) {
     if (gGame.state == 1) { say(@"a game is running; Steam starts another only after it ends"); return EAGAIN; }
     // One spelling for the game's paths: Steam's library sits behind Application Support's link into the shared home,
@@ -514,7 +515,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSDictionary *launch = @{@"app": app, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"args": args,
         @"translate": @(arch != nil), @"requiresJIT": @(jit || arch), @"fpsCap": @(ShackGameFrameCap(name, arch != nil)),
         @"renderScale": @(ShackGameRenderScale(name, arch != nil)), @"metalHUD": @([NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]),
-        @"swapMB": @0, @"steam": @YES, @"steamPid": @(kGamePid), @"env": env};
+        @"swapMB": @0, @"steam": @YES, @"steamPid": @(kGamePid), @"env": env, @"fixArgs": ShackAutoConfigKnownArgs(app) ?: @[]};
     say([@"Steam for the game in Play: " stringByAppendingString:ShackSteamPreparePlayFiles([NSURL fileURLWithPath:group], play)]);   // after a Steam update too
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
     [NSFileManager.defaultManager createDirectoryAtPath:notes withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -559,8 +560,8 @@ static int startWindowsProgram(pid_t *pid, char *const argv[], char *const envp[
         if ([option firstMatchInString:a options:0 range:NSMakeRange(0, a.length)]) [options addObject:a];
         else [args addObject:viaSharedHome(a)];
     }
-    // Paths as Play can read them: Steam's default library is spelled through MacShack's container (as for Mac games).
     if (options.count) say([@"Steam Play: settings: " stringByAppendingString:[options componentsJoinedByString:@" "]]);
+    // Paths as Play can read them: Steam's default library is spelled through MacShack's container (as for Mac games).
     NSDictionary<NSString *, NSString *> *query = @{@"exe": viaSharedHome(@(argv[2]) ?: @""),
         @"install": viaSharedHome(env[@"STEAM_COMPAT_INSTALL_PATH"] ?: @""), @"compat": viaSharedHome(env[@"STEAM_COMPAT_DATA_PATH"] ?: @""),
         @"appid": env[@"STEAM_COMPAT_APP_ID"] ?: env[@"SteamAppId"] ?: @"",

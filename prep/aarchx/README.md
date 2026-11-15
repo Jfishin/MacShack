@@ -77,8 +77,8 @@ clang -arch x86_64 -dynamiclib -install_name /usr/lib/libgcc_s.1.dylib -nostdlib
   -Wl,-reexport_library,$G/libunwind.1.dylib /tmp/stdcxx.c -o $G/libgcc_s.1.dylib
 bash tests/run_dynamic_tests.sh && bash tests/run_native_tests.sh   # 134/134, 87/87
 # MacShack checks: pthread_exit runs guest cleanup handlers; a non-PIE executable slides (scan rebase)
-for t in check_cleanup.c check_nopie.m check_packmul.c check_l0loop.c check_builtins.c check_ssemisc.c check_dlsym_deps.c check_cfuuid.c check_printf_l.c check_mmx.c check_shiftcl.c check_stacksize.c check_sidegap.c; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation -framework IOKit \
-  -framework CoreFoundation -msse4.1 -Wl,-no_pie ../../prep/aarchx/$t -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done   # ran=11, nopie ok, packmul ok 48000, l0loop ok, builtins ok, ssemisc ok 90000, dlsym deps ok, cfuuid ok, printf_l ok, mmx ok 2dab7468d93168e0 (same as -no-jit), shiftcl ok ea85a0352a21c4f6, stacksize ok, sidegap ok 3300000
+for t in check_cleanup.c check_nopie.m check_packmul.c check_l0loop.c check_builtins.c check_ssemisc.c check_dlsym_deps.c check_dlsym_ondemand.c check_cabs.c check_cfuuid.c check_printf_l.c check_mmx.c check_shiftcl.c check_stacksize.c check_sidegap.c; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation -framework IOKit \
+  -framework CoreFoundation -msse4.1 -Wl,-no_pie ../../prep/aarchx/$t -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done   # ran=11, nopie ok, packmul ok 48000, l0loop ok, builtins ok, ssemisc ok 90000, dlsym deps ok, dlsym ondemand ok, cabs ok 5.0, cfuuid ok, printf_l ok, mmx ok 2dab7468d93168e0 (same as -no-jit), shiftcl ok ea85a0352a21c4f6, stacksize ok, sidegap ok 3300000
 clang -arch x86_64 -mmacosx-version-min=10.9 ../../prep/aarchx/check_curl.c -lcurl -o /tmp/curl.x && ./ocerz -native /tmp/curl.x   # curl offline ok
 # the same with OCERZ_JIT_POOL_MB=1024 (and the test suites above): the dual-mapped arena the phone uses
 ```

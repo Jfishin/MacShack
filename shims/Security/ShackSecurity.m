@@ -35,3 +35,14 @@ OSStatus SecItemImport(CFDataRef data, CFStringRef ext, void *format, void *type
     return Unimplemented((void **)items);
 }
 OSStatus SecItemExport(CFTypeRef items, uint32_t format, uint32_t flags, const void *params, CFDataRef *data) { return Unimplemented((void **)data); }
+
+// Security Transforms and the login session, macOS only (.NET's crypto in a single-file app: Dungeon Munchies 2). No
+// transform is ever made, so signing or verifying through them fails as an error would; .NET uses SecKey calls first.
+const CFStringRef kSecTransformInputAttributeName = CFSTR("INPUT");
+const CFStringRef kSecInputIsAttributeName = CFSTR("InputIs");
+const CFStringRef kSecInputIsDigest = CFSTR("Digest");
+CFTypeRef SecSignTransformCreate(SecKeyRef key, CFErrorRef *error) { if (error) *error = NULL; return NULL; }
+CFTypeRef SecVerifyTransformCreate(SecKeyRef key, CFDataRef signature, CFErrorRef *error) { if (error) *error = NULL; return NULL; }
+Boolean SecTransformSetAttribute(CFTypeRef transform, CFStringRef key, CFTypeRef value, CFErrorRef *error) { if (error) *error = NULL; return false; }
+CFTypeRef SecTransformExecute(CFTypeRef transform, CFErrorRef *error) { if (error) *error = NULL; return NULL; }
+OSStatus SessionGetInfo(uint32_t session, uint32_t *sessionID, uint32_t *attributes) { return errSecUnimplemented; }

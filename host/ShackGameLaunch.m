@@ -74,6 +74,16 @@ NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> 
     BOOL renderer = NO;
     for (NSString *a in args) renderer |= [a hasPrefix:@"-force-"] && ([a hasSuffix:@"metal"] || [a hasSuffix:@"glcore"] || [a hasSuffix:@"opengl"]);
     setenv("SHACK_OPENGL", "1", 0);
+    // On metalgldrv (SHACK_GL, from the game's known fix or .args) an Intel game is shown what a Mac shows it, OpenGL 4.1
+    // and no ARB/KHR/vendor extensions: AArchX can only call the functions macOS's OpenGL.framework declares, and a
+    // game that reads "4.6" or GL_KHR_debug calls a newer one through a pointer that is NULL (LÖVE's
+    // glDebugMessageCallback: Gravity Circuit). A game that names its own version (Batman: 2.1) keeps its own list.
+    const char *gl = getenv("SHACK_GL");
+    if (gl && !strcmp(gl, "metalgldrv") && !getenv("METALGLDRV_VERSION_STRING")) {
+        setenv("METALGLDRV_VERSION_STRING", "4.1 Metal - 90.5", 1);
+        setenv("METALGLDRV_GLSL_VERSION_STRING", "4.10", 0);
+        setenv("METALGLDRV_HIDE_EXTENSIONS", "GL_ARB_* GL_KHR_* GL_AMD_* GL_ATI_* GL_NV_* GL_NVX_* GL_INTEL_* GL_MESA_* GL_OES_*", 0);
+    }
     return unity && !renderer ? [args arrayByAddingObject:@"-force-metal"] : args;
 }
 
@@ -155,6 +165,7 @@ BOOL ShackStartGuest(NSString *exePath, NSString *argv0, NSArray<NSString *> *ar
 // default 128) and --shack-gputrace[=S] (allows GPU traces: on request via Documents/Logs/gputrace.request, and after S seconds if given) are MacShack-only tokens,
 // stripped before the args reach the guest. --shack-env=NAME=VALUE sets an environment variable for the game
 // (SHACK_OPENGL=1: desktop OpenGL on ES for GLFW guests, shims/AppKit/ShackGL.m).
+static NSArray<NSString *> *ShackParseArgs(NSArray<NSString *> *lines, BOOL *watchOut, int *jitMBOut, int *traceSecOut);
 NSArray<NSString *> *ShackGuestArgs(NSString *path, BOOL *watchOut, int *jitMBOut, int *traceSecOut) {
     NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     if (!text) {
@@ -163,9 +174,13 @@ NSArray<NSString *> *ShackGuestArgs(NSString *path, BOOL *watchOut, int *jitMBOu
         text = [NSFileManager.defaultManager fileExistsAtPath:data] ? @"-stdout\n-FullStdOutLogOutput\n-nosplash\n" : @"";
         [text writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
     }
+    return ShackParseArgs([text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet], watchOut, jitMBOut, traceSecOut);
+}
+
+static NSArray<NSString *> *ShackParseArgs(NSArray<NSString *> *lines, BOOL *watchOut, int *jitMBOut, int *traceSecOut) {
     NSMutableArray *a = [NSMutableArray array];
     BOOL watch = NO;
-    for (NSString *l in [text componentsSeparatedByCharactersInSet:NSCharacterSet.newlineCharacterSet]) {
+    for (NSString *l in lines) {
         NSString *t = [l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         if (!t.length) continue;
         if ([t isEqualToString:@"--shack-watch"]) { watch = YES; continue; }
@@ -191,7 +206,18 @@ NSArray<NSString *> *ShackLaunchArgs(NSDictionary *launch, BOOL *watchOut, int *
     if (![given isKindOfClass:NSArray.class]) return ShackGuestArgs(launch[@"argsFile"], watchOut, jitMBOut, traceSecOut);
     *watchOut = NO; *traceSecOut = 0;
     if (jitMBOut) *jitMBOut = 0;
-    return given;
+    // A game Steam started: Steam's arguments, then MacShack's known fix for the game (AutoConfig.known, the launch
+    // note's fixArgs). An option the fix names replaces Steam's (`--rendering-driver opengl3`: Parking Garage Rally Circuit).
+    NSArray<NSString *> *fix = [launch[@"fixArgs"] isKindOfClass:NSArray.class] ? ShackParseArgs(launch[@"fixArgs"], watchOut, jitMBOut, traceSecOut) : @[];
+    if (!fix.count) return given;
+    NSMutableArray<NSString *> *args = [NSMutableArray array];
+    for (NSUInteger i = 0; i < given.count; i++) {
+        if (![given[i] hasPrefix:@"-"] || ![fix containsObject:given[i]]) { [args addObject:given[i]]; continue; }
+        if (i + 1 < given.count && ![given[i + 1] hasPrefix:@"-"]) i++;   // the option's value goes with it
+    }
+    [args addObjectsFromArray:fix];
+    NSLog(@"[MacShack] known fix for this game: %@", [fix componentsJoinedByString:@" "]);
+    return args;
 }
 
 NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {

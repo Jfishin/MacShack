@@ -198,3 +198,7 @@ ShackCurlMsg *curl_multi_info_read(ShackCurlMulti *m, int *left) {
     if (left) *left = m->count;
     return &m->msg;
 }
+
+// compiler-rt's cache flush, which macOS's libSystem exports and iOS's does not (.NET's runtime: Dungeon Munchies 2).
+#include <libkern/OSCacheControl.h>
+void __clear_cache(void *start, void *end) { sys_icache_invalidate(start, (size_t)((char *)end - (char *)start)); }

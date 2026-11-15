@@ -44,7 +44,10 @@ import Foundation
         let garageArgs = root.appendingPathComponent("Garage.args")
         try! "-stdout\n-FullStdOutLogOutput\n-nosplash\n".write(to: garageArgs, atomically: true, encoding: .utf8)
         AutoConfig.prepare(game: garage, store: store)
-        check(text(garageArgs) == "--rendering-method\nforward_plus\n", "default .args replaced by known fix")
+        check(text(garageArgs) == "--rendering-driver\nmetal\n--rendering-method\nforward_plus\n", "default .args replaced by known fix")
+
+        // A game Steam starts gets the known fix through the launch note (ShackSteamClient.m), an unknown one nothing.
+        check(ShackAutoConfigKnownArgs(garage.path as NSString) as? [String] == ["--rendering-driver", "metal", "--rendering-method", "forward_plus"], "known fix for a Steam launch")
 
         // Unknown game with defaults: untouched, nothing remembered.
         let plain = app(root, "Plain", id: "com.example.plain")

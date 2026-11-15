@@ -10,6 +10,7 @@
 #import <OpenGLES/ES3/gl.h>
 
 NSString *ShackGLESSource(NSString *src, GLenum type);
+NSString *ShackGLFloatOperands(NSString *src, const char *log);
 void ShackGLShaderSource(GLuint shader, GLsizei count, const GLchar *const *strings, const GLint *lengths) {}   // ShackGL.m's; unused here
 
 int main(int argc, char **argv) {
@@ -31,6 +32,12 @@ int main(int argc, char **argv) {
             glCompileShader(sh);
             GLint good = 0;
             glGetShaderiv(sh, GL_COMPILE_STATUS, &good);
+            if (!good) {   // as the shim's glCompileShader: once more with the int operands the compiler names converted
+                char log[4096] = "";
+                glGetShaderInfoLog(sh, sizeof log, NULL, log);
+                NSString *fixed = ShackGLFloatOperands(es, log);
+                if (fixed) { const char *f = fixed.UTF8String; glShaderSource(sh, 1, &f, NULL); glCompileShader(sh); glGetShaderiv(sh, GL_COMPILE_STATUS, &good); }
+            }
             if (good) ok++;
             else {
                 char log[2048] = "";

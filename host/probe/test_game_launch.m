@@ -38,6 +38,12 @@ int main(void) {
               !watch && !jit && !trace && ![fm fileExistsAtPath:never], "Steam's arguments as they are");
         [@"-windowed\n" writeToFile:plain atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         check([ShackLaunchArgs(@{@"argsFile": plain}, &watch, &jit, &trace) isEqual:@[@"-windowed"]], "else the game's .args");
+        // Steam's arguments with MacShack's known fix for the game: the fix's options replace Steam's, its tokens are read.
+        NSArray *fixed = ShackLaunchArgs(@{@"args": @[@"--rendering-driver", @"opengl3", @"--verbose", @"-x"],
+                                          @"fixArgs": @[@"--rendering-driver", @"metal", @"--rendering-method", @"forward_plus", @"--shack-jit-mb=64"]}, &watch, &jit, &trace);
+        check([fixed isEqual:(@[@"--verbose", @"-x", @"--rendering-driver", @"metal", @"--rendering-method", @"forward_plus"])] && jit == 64,
+              "a known fix replaces Steam's option and its value");
+        check([ShackLaunchArgs(@{@"args": @[@"-x"], @"fixArgs": @[]}, &watch, &jit, &trace) isEqual:@[@"-x"]], "no fix: Steam's arguments as given");
         // The pad: an SDL2 whose mappings know the 360 pad by the old id and no Xbox Wireless one gets the 360 pad.
         NSString *old = [dir stringByAppendingPathComponent:@"Titan.app"], *sdl = @"Contents/Frameworks/SDL2.framework/Versions/A";
         [fm createDirectoryAtPath:[old stringByAppendingPathComponent:sdl] withIntermediateDirectories:YES attributes:nil error:NULL];

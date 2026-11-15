@@ -19,3 +19,29 @@ int32_t SecCertificateAddToKeychain(void *cert, void *keychain) { return kShackE
 int32_t AuthorizationCreate(const void *rights, const void *env, UInt32 flags, void **auth) { if (auth) *auth = NULL; return kShackAuthInternal; }
 int32_t AuthorizationCopyRights(void *auth, const void *rights, const void *env, UInt32 flags, void **authorized) { return kShackAuthInternal; }
 int32_t AuthorizationFree(void *auth, UInt32 flags) { return 0; }
+
+// The rest of the public keychain-file API, so a game that links it loads (Dungeon Munchies 2: SecKeychainCopyDefault).
+// ponytail: one answer for all, "unimplemented", with the object a call hands back set to NULL where its place is known;
+// give a call its own answer above when a game is seen to need one.
+#define KC_NONE(name) int32_t name(void) { return kShackErrSecUnimplemented; }
+#define KC_OUT1(name) int32_t name(void **out) { if (out) *out = NULL; return kShackErrSecUnimplemented; }
+#define KC_OUT2(name) int32_t name(void *first, void **out) { if (out) *out = NULL; return kShackErrSecUnimplemented; }
+KC_OUT1(SecKeychainCopyDefault) KC_OUT1(SecKeychainCopySearchList)
+KC_OUT2(SecKeychainCopyDomainDefault) KC_OUT2(SecKeychainCopyDomainSearchList) KC_OUT2(SecKeychainCopyAccess)
+KC_OUT2(SecKeychainItemCopyAccess) KC_OUT2(SecKeychainItemCopyKeychain) KC_OUT2(SecKeychainItemCreatePersistentReference)
+KC_OUT2(SecKeychainItemCopyFromPersistentReference)
+int32_t SecKeychainFindInternetPassword(void) { return kShackErrSecItemNotFound; }
+KC_NONE(SecKeychainAddCallback) KC_NONE(SecKeychainAddInternetPassword) KC_NONE(SecKeychainAttributeInfoForItemID)
+KC_NONE(SecKeychainCopySettings) KC_NONE(SecKeychainCreate) KC_NONE(SecKeychainDelete) KC_NONE(SecKeychainFreeAttributeInfo)
+KC_NONE(SecKeychainGetCSPHandle) KC_NONE(SecKeychainGetDLDBHandle) KC_NONE(SecKeychainGetPath)
+KC_NONE(SecKeychainGetPreferenceDomain) KC_NONE(SecKeychainGetStatus) KC_NONE(SecKeychainGetUserInteractionAllowed)
+KC_NONE(SecKeychainGetVersion) KC_NONE(SecKeychainItemCreateCopy) KC_NONE(SecKeychainItemCreateFromContent)
+KC_NONE(SecKeychainItemGetDLDBHandle) KC_NONE(SecKeychainItemGetUniqueRecordID) KC_NONE(SecKeychainItemModifyAttributesAndData)
+KC_NONE(SecKeychainItemSetAccess) KC_NONE(SecKeychainItemExport) KC_NONE(SecKeychainItemImport) KC_NONE(SecKeychainLock)
+KC_NONE(SecKeychainLockAll) KC_NONE(SecKeychainRemoveCallback) KC_NONE(SecKeychainSetAccess) KC_NONE(SecKeychainSetDefault)
+KC_NONE(SecKeychainSetDomainDefault) KC_NONE(SecKeychainSetDomainSearchList) KC_NONE(SecKeychainSetPreferenceDomain)
+KC_NONE(SecKeychainSetSearchList) KC_NONE(SecKeychainSetSettings) KC_NONE(SecKeychainSetUserInteractionAllowed)
+KC_NONE(SecKeychainUnlock)
+unsigned long SecKeychainGetTypeID(void) { return 0; }
+unsigned long SecKeychainItemGetTypeID(void) { return 0; }
+unsigned long SecKeychainSearchGetTypeID(void) { return 0; }

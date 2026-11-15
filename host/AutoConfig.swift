@@ -7,13 +7,17 @@ enum AutoConfig {
     // Hand-found fixes, by CFBundleIdentifier.
     static let known: [String: [String]] = [
         "com.johnpywell.fountains": ["--rendering-driver", "opengl3_angle", "--accessibility", "disabled"],   // Godot 4.5 Compatibility
-        "com.walaber.garagerally": ["--rendering-method", "forward_plus"],   // Godot 4 Mobile deadlock on 6 cores
+        // Godot 4 Mobile deadlock on 6 cores; Metal named, since Steam's own launch entry asks for native OpenGL
+        "com.walaber.garagerally": ["--rendering-driver", "metal", "--rendering-method", "forward_plus"],
         // arm64 Solar2D/CoronaCards: OpenGL only, through ShackGL's CGL; and everything on UIKit's main thread, as on a Mac
         // (its Lua state is not thread safe: controller and notification callbacks arrive on the main thread, its own timer
         // on the app thread, and the two crashed in lua_getinfo together).
         "com.tragsoft.coromon": ["--shack-env=SHACK_OPENGL=1", "--shack-env=SHACK_APP_THREAD=main"],
         // BlackSpace needs the publisher trust bridge, a 540p desktop, and a single stage for native Metal 4 timestamps.
         "com.pearlabyss.CrimsonDesert.steam": ["--shack-env=SHACK_MAC_CODESIGN=1", "--shack-env=SHACK_CTYPE=UTF-8", "--shack-env=SHACK_DISPLAY_SIZE=960x540", "--shack-env=SHACK_METAL4_TIMESTAMP_STAGE=1", "Width=960", "Height=540"],
+        // LÖVE (Intel): its shaders are desktop GLSL that ES 3 refuses one form after another (int operands, uniform
+        // initializers); metalgldrv compiles them as written.
+        "com.domantgames.gravitycircuit": ["--shack-env=SHACK_GL=metalgldrv"],
         "com.linceworks.aragami": ["-force-glcore"],   // Intel Unity 2017 with GL shaders only: no -force-metal (ShackLoader)
         // Feral (Intel, AArchX): OpenGL; its engine asks pthread_main_np, so the app thread is the UIKit main thread;
         // -no-feral-options skips the pre-game options window, an HTML page in the legacy WebView iOS does not have.
@@ -77,4 +81,11 @@ enum AutoConfig {
         let lines = currentArgs(game: game) + rules.flatMap(\.args)
         try? (lines.joined(separator: "\n") + "\n").write(to: argsURL(game: game), atomically: true, encoding: .utf8)
     }
+}
+
+// For a game Steam starts (host/ShackSteamClient.m): the known fix for its bundle, which the launch applies over
+// Steam's own arguments (ShackLaunchArgs). A Local Games launch gets it through the .args file instead.
+@_cdecl("ShackAutoConfigKnownArgs")
+func ShackAutoConfigKnownArgs(_ app: NSString) -> NSArray? {
+    AutoConfig.bundleID(game: URL(fileURLWithPath: app as String)).flatMap { AutoConfig.known[$0] } as NSArray?
 }

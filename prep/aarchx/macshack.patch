@@ -287,152 +287,6 @@ index d8888fb6..b6678f88 100644
      return 1;
  }
  
-diff --git a/src/bridge.c b/src/bridge.c
-index 85d00a67..04e48585 100644
---- a/src/bridge.c
-+++ b/src/bridge.c
-@@ -2618,6 +2618,115 @@ static int br_getsectbyname(struct OcerzVM *vm, OcerzCPU *cpu)
-     return br_answer(vm, cpu, seg && sect ? br_main_segment_or_section(seg, sect) : 0);
- }
- 
-+/*
-+ * MacShack: an offline libcurl. iOS ships none, and Feral's engine runs an HTTP thread that polls curl_multi_wait /
-+ * curl_multi_perform / curl_multi_info_read for the life of the process while the launcher waits on its first requests.
-+ * Here every easy handle added to a multi handle is reported finished with CURLE_COULDNT_RESOLVE_HOST at the next
-+ * curl_multi_info_read, curl_multi_wait sleeps like the real one would with nothing to do, and everything else succeeds.
-+ * ponytail: no network for guests; a real one would sit on NSURLSession.
-+ */
-+#include <pthread.h>
-+typedef struct { pthread_mutex_t lock; uint64_t queue[64]; int n; uint64_t msg[3]; } FakeCurlMulti;   /* msg = CURLMsg */
-+
-+static int br_curl_zero(struct OcerzVM *vm, OcerzCPU *cpu) { return br_answer(vm, cpu, 0); }
-+static int br_curl_easy_init(struct OcerzVM *vm, OcerzCPU *cpu) { return br_answer(vm, cpu, (uint64_t)(uintptr_t)calloc(1, 64)); }
-+static int br_curl_easy_getinfo(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    uint32_t info = (uint32_t)cpu->gpr[OCERZ_RSI];
-+    if (cpu->gpr[OCERZ_RDX] && (info & 0xf00000) != 0x500000)   /* every result but curl_socket_t is 8 bytes wide */
-+        memset(ocerz_g2h(cpu->gpr[OCERZ_RDX]), 0, 8);
-+    return br_answer(vm, cpu, 0);
-+}
-+static int br_curl_multi_init(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    FakeCurlMulti *m = calloc(1, sizeof *m);
-+    pthread_mutex_init(&m->lock, NULL);
-+    return br_answer(vm, cpu, (uint64_t)(uintptr_t)m);
-+}
-+static int br_curl_multi_add_handle(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    FakeCurlMulti *m = (FakeCurlMulti *)(uintptr_t)cpu->gpr[OCERZ_RDI];
-+    pthread_mutex_lock(&m->lock);
-+    if (m->n < 64)
-+        m->queue[m->n++] = cpu->gpr[OCERZ_RSI];
-+    pthread_mutex_unlock(&m->lock);
-+    return br_answer(vm, cpu, 0);
-+}
-+static int br_curl_multi_remove_handle(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    FakeCurlMulti *m = (FakeCurlMulti *)(uintptr_t)cpu->gpr[OCERZ_RDI];
-+    pthread_mutex_lock(&m->lock);
-+    for (int i = 0; i < m->n; i++)
-+        if (m->queue[i] == cpu->gpr[OCERZ_RSI]) {
-+            memmove(&m->queue[i], &m->queue[i + 1], (size_t)(m->n - i - 1) * sizeof m->queue[0]);
-+            m->n--;
-+            break;
-+        }
-+    pthread_mutex_unlock(&m->lock);
-+    return br_answer(vm, cpu, 0);
-+}
-+static int br_curl_multi_perform(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    if (cpu->gpr[OCERZ_RSI])
-+        *(int *)ocerz_g2h(cpu->gpr[OCERZ_RSI]) = 0;   /* running_handles */
-+    return br_answer(vm, cpu, 0);
-+}
-+static int br_curl_multi_wait(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    FakeCurlMulti *m = (FakeCurlMulti *)(uintptr_t)cpu->gpr[OCERZ_RDI];
-+    int timeout = (int)cpu->gpr[OCERZ_RCX];
-+    pthread_mutex_lock(&m->lock);
-+    int pending = m->n;
-+    pthread_mutex_unlock(&m->lock);
-+    if (!pending && timeout > 0)
-+        usleep((useconds_t)(timeout > 100 ? 100 : timeout) * 1000);
-+    if (cpu->gpr[OCERZ_R8])
-+        *(int *)ocerz_g2h(cpu->gpr[OCERZ_R8]) = 0;   /* numfds */
-+    return br_answer(vm, cpu, 0);
-+}
-+static int br_curl_multi_info_read(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    FakeCurlMulti *m = (FakeCurlMulti *)(uintptr_t)cpu->gpr[OCERZ_RDI];
-+    uint64_t out = 0;
-+    pthread_mutex_lock(&m->lock);
-+    if (m->n > 0) {
-+        m->msg[0] = 1;                         /* CURLMSG_DONE */
-+        m->msg[1] = m->queue[0];               /* easy_handle */
-+        m->msg[2] = 6;                         /* data.result: CURLE_COULDNT_RESOLVE_HOST */
-+        memmove(&m->queue[0], &m->queue[1], (size_t)(m->n - 1) * sizeof m->queue[0]);
-+        m->n--;
-+        out = (uint64_t)(uintptr_t)m->msg;
-+    }
-+    if (cpu->gpr[OCERZ_RSI])
-+        *(int *)ocerz_g2h(cpu->gpr[OCERZ_RSI]) = m->n;   /* msgs_in_queue */
-+    pthread_mutex_unlock(&m->lock);
-+    return br_answer(vm, cpu, out);
-+}
-+static int br_curl_slist_append(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    uint64_t *node = calloc(2, sizeof *node);   /* struct curl_slist { char *data; struct curl_slist *next; } */
-+    const char *s = cpu->gpr[OCERZ_RSI] ? (const char *)ocerz_g2h(cpu->gpr[OCERZ_RSI]) : "";
-+    node[0] = (uint64_t)(uintptr_t)strdup(s);
-+    uint64_t head = cpu->gpr[OCERZ_RDI];
-+    if (!head)
-+        return br_answer(vm, cpu, (uint64_t)(uintptr_t)node);
-+    uint64_t *tail = (uint64_t *)(uintptr_t)head;
-+    while (tail[1])
-+        tail = (uint64_t *)(uintptr_t)tail[1];
-+    tail[1] = (uint64_t)(uintptr_t)node;
-+    return br_answer(vm, cpu, head);
-+}
-+static int br_curl_slist_free_all(struct OcerzVM *vm, OcerzCPU *cpu)
-+{
-+    for (uint64_t *n = (uint64_t *)(uintptr_t)cpu->gpr[OCERZ_RDI]; n;) {
-+        uint64_t *next = (uint64_t *)(uintptr_t)n[1];
-+        free((void *)(uintptr_t)n[0]);
-+        free(n);
-+        n = next;
-+    }
-+    return br_answer(vm, cpu, 0);
-+}
-+
- static int br_dyld_build_field(struct OcerzVM *vm, OcerzCPU *cpu, uint64_t mh, int field)
- {
-     uint32_t v[3] = { 0, 0, 0 };
-@@ -2808,6 +2917,17 @@ static const BrHandler g_br_handlers[] = {
-     { "dyld_image_containing",       br_dyld_image_containing },
-     { "getsegbyname",              br_getsegbyname },
-     { "getsectbyname",             br_getsectbyname },
-+    { "curl_zero",                 br_curl_zero }, /* MacShack */
-+    { "curl_easy_init",            br_curl_easy_init },
-+    { "curl_easy_getinfo",         br_curl_easy_getinfo },
-+    { "curl_multi_init",           br_curl_multi_init },
-+    { "curl_multi_add_handle",     br_curl_multi_add_handle },
-+    { "curl_multi_remove_handle",  br_curl_multi_remove_handle },
-+    { "curl_multi_perform",        br_curl_multi_perform },
-+    { "curl_multi_wait",           br_curl_multi_wait },
-+    { "curl_multi_info_read",      br_curl_multi_info_read },
-+    { "curl_slist_append",         br_curl_slist_append },
-+    { "curl_slist_free_all",       br_curl_slist_free_all },
-     { "io_create_plugin_interface", br_io_create_plugin_interface },
-     { "dyld_prog_image_header",      br_dyld_prog_image_header },
-     { "dyld_program_sdk_version",    br_dyld_program_sdk_version },
-@@ -2998,6 +3118,7 @@ static const BrHandler g_br_handlers[] = {
-     { "pthread_setspecific", ocerz_sys_pthread_setspecific },
-     { "pthread_getspecific", ocerz_sys_pthread_getspecific },
-     { "pthread_create",      ocerz_sys_pthread_create },
-+    { "pthread_attr_setstacksize", ocerz_sys_pthread_attr_setstacksize }, /* MacShack */
-     { "pthread_exit",        ocerz_sys_pthread_exit },
-     { "pthread_testcancel",  ocerz_sys_pthread_testcancel },
-     { "Block_copy",                ocerz_block_special_copy },
 diff --git a/src/cache.c b/src/cache.c
 index c356e617..c2e90964 100644
 --- a/src/cache.c
@@ -447,7 +301,7 @@ index c356e617..c2e90964 100644
  #include <string.h>
  #include <errno.h>
 diff --git a/src/dyld.c b/src/dyld.c
-index 039958e3..3f4b9276 100644
+index 039958e3..f6e2dd41 100644
 --- a/src/dyld.c
 +++ b/src/dyld.c
 @@ -569,6 +569,7 @@
@@ -480,7 +334,23 @@ index 039958e3..3f4b9276 100644
              have_dysym = 1;
          }
          lc += rd32(lc + 4);
-@@ -6071,7 +6076,11 @@ static void wine_preload_skip_pinned(DynImage *img)
+@@ -5125,7 +5130,14 @@ static uint64_t native_dlsym_inner(uint64_t handle, const char *name, uint64_t c
+            demand, as for an import no linked library exports. */
+         if (!found && ocerz_mode == OCERZ_MODE_NATIVE && g_run_cache && g_main_dimg_valid) {
+             pthread_mutex_lock(&g_load_lock);
+-            v = virt_ondemand_resolve_ex(g_run_cache, &g_main_dimg, usym, &found, NULL);
++            /* A library loaded on demand by an earlier lookup is not in the
++               list searched above and is skipped by the on-demand load, being
++               loaded: its second name was never found (Unity 2019.4 asks for
++               MTLCopyAllDevices, then MTLCreateSystemDefaultDevice, and gave
++               up on graphics).  The loaded virtual images answer first. */
++            v = virt_flat_resolve_ex(usym, NULL, &found, NULL);
++            if (!found)
++                v = virt_ondemand_resolve_ex(g_run_cache, &g_main_dimg, usym, &found, NULL);
+             pthread_mutex_unlock(&g_load_lock);
+         }
+     } else if (handle == NDL_MAIN_ONLY) {
+@@ -6071,7 +6083,11 @@ static void wine_preload_skip_pinned(DynImage *img)
  
  int ocerz_dyld_run(struct OcerzVM *vm, const char *path, int argc, char **argv, char **envp)
  {
@@ -4564,7 +4434,7 @@ index 37ee97e9..631bfddf 100644
          printf("test_a64emit: all encodings validated\n");
      else
 diff --git a/tools/sdkgen/overrides b/tools/sdkgen/overrides
-index e7e125ea..1c756bfc 100644
+index e7e125ea..9fecc180 100644
 --- a/tools/sdkgen/overrides
 +++ b/tools/sdkgen/overrides
 @@ -708,6 +708,7 @@ stub _wordexp override
@@ -4575,7 +4445,25 @@ index e7e125ea..1c756bfc 100644
  special _pthread_key_create pthread_key_create
  special _pthread_key_delete pthread_key_delete
  special _pthread_key_init_np pthread_key_init_np
-@@ -1633,3 +1634,25 @@ fn ___powisf2 __powisf2 f(fi)
+@@ -1626,6 +1627,17 @@ fn ___mulsc3 __mulsc3 {ff}(ffff)
+ fn ___powidf2 __powidf2 d(di)
+ fn ___powisf2 __powisf2 f(fi)
+ 
++# The complex functions that take one _Complex and answer a real: the scan
++# writes "stub ... complex" for them, and a stub called ends the program (Muck:
++# Mono calls cabs).  The argument's two parts are passed as two doubles or two
++# floats are, on both architectures, so the native function takes them as they
++# come.
++
++fn _cabs cabs d(dd)
++fn _cabsf cabsf f(ff)
++fn _carg carg d(dd)
++fn _cargf cargf f(ff)
++
+ # locale_charset is libcharset's, which sdkgen folds into libiconv, since
+ # binaries built against older SDKs import it by libiconv's ordinal.
+ # localcharset.h is not in the libiconv pass.
+@@ -1633,3 +1645,25 @@ fn ___powisf2 __powisf2 f(fi)
  library /usr/lib/libiconv.2.dylib
  
  fn _locale_charset locale_charset p()

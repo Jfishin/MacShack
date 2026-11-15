@@ -374,8 +374,46 @@ static NSMapTable *gContexts;   // CGL context -> its NSOpenGLContext (weak)
 // +allocWithZone: hands back an owned (+1) object (ARC: the replacements say so, or the guest's release frees it twice).
 typedef id (*AllocIMP)(id, SEL, NSZone *) __attribute__((ns_returns_retained));
 static IMP gContextAlloc, gFormatAlloc, gCurrent, gClearCurrent;
+// A game's own subclass of NSOpenGLContext (SDL's SDLOpenGLContext: LÖVE, Gravity Circuit) cannot be swapped for
+// ShackDrvNSContext at +alloc: the object has to be the game's class. It stays one, and what it inherits from
+// NSOpenGLContext goes to a ShackDrvNSContext it owns: the two initializers make that context, and the other
+// NSOpenGLContext methods forward to it (their implementations become the runtime's forwarder, once, the first time
+// such a subclass is made with the driver on). Without this the object ran on the ES 3 class while the game's gl* calls
+// went to the driver, and SDL reported "Could not initialize OpenGL".
+static const char kBacking;
+static ShackDrvNSContext *backing(id context) {
+    return [context isKindOfClass:ShackDrvNSContext.class] ? context : objc_getAssociatedObject(context, &kBacking);
+}
+static id adopt(id self, ShackDrvNSContext *real) {
+    if (!real) return nil;
+    objc_setAssociatedObject(self, &kBacking, real, OBJC_ASSOCIATION_RETAIN);
+    @synchronized(ShackDrvNSContext.class) { [gContexts setObject:self forKey:(__bridge id)real.CGLContextObj]; }   // +currentContext answers the game's object
+    return self;
+}
+static id sub_initWithFormat(id self, SEL _cmd, NSOpenGLPixelFormat *format, NSOpenGLContext *share) {
+    return adopt(self, [[ShackDrvNSContext alloc] initWithFormat:format shareContext:backing(share)]);
+}
+static id sub_initWithCGL(id self, SEL _cmd, void *ctx) {
+    return adopt(self, [[ShackDrvNSContext alloc] initWithCGLContextObj:ctx]);
+}
+static id sub_forwardingTarget(id self, SEL _cmd, SEL sel) { return objc_getAssociatedObject(self, &kBacking); }
+static void forwardSubclasses(void) {
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        Class c = NSOpenGLContext.class;
+        class_replaceMethod(c, @selector(initWithFormat:shareContext:), (IMP)sub_initWithFormat, "@@:@@");
+        class_replaceMethod(c, @selector(initWithCGLContextObj:), (IMP)sub_initWithCGL, "@@:^v");
+        class_replaceMethod(c, @selector(forwardingTargetForSelector:), (IMP)sub_forwardingTarget, "@@::");
+        for (NSString *name in @[@"CGLContextObj", @"pixelFormat", @"view", @"setView:", @"clearDrawable", @"makeCurrentContext",
+                                 @"flushBuffer", @"update", @"setValues:forParameter:", @"getValues:forParameter:"]) {
+            Method m = class_getInstanceMethod(ShackDrvNSContext.class, NSSelectorFromString(name));
+            class_replaceMethod(c, NSSelectorFromString(name), _objc_msgForward, method_getTypeEncoding(m));
+        }
+    });
+}
 static id context_alloc(id self, SEL _cmd, NSZone *zone) __attribute__((ns_returns_retained)) {
     if (self == NSOpenGLContext.class && driver()) return [ShackDrvNSContext allocWithZone:zone];
+    if (self != ShackDrvNSContext.class && driver()) forwardSubclasses();
     return ((AllocIMP)gContextAlloc)(self, _cmd, zone);
 }
 static id format_alloc(id self, SEL _cmd, NSZone *zone) __attribute__((ns_returns_retained)) {

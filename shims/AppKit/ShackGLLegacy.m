@@ -139,6 +139,45 @@ NSString *ShackGLESSource(NSString *src, GLenum type) {
     return eol.location == NSNotFound ? es
         : [es stringByReplacingCharactersInRange:NSMakeRange(NSMaxRange(eol), 0) withString:@"#extension GL_APPLE_clip_distance : require\n"];
 }
+// `uniform float density = 25.0;`: desktop GLSL starts the uniform at that value; ES 3.00 refuses the initializer
+// ("Initializer not allowed": a Gravity Circuit shader, through LÖVE). The initializer leaves the source, and a float or
+// int one is set on every program that has the uniform, once it links (setUniformDefaults).
+// ponytail: kept by name for all shaders, so two shaders that start one name at different values both get the later
+// one, and a vector's initializer is dropped (it starts at zero). Key by shader and parse constructors if a game shows it.
+static NSMutableDictionary<NSString *, NSString *> *gUniformDefaults;   // name -> "f 25.0" or "i 3"
+static NSString *withoutUniformDefaults(NSString *src) {
+    if (![src containsString:@"uniform"]) return src;
+    static NSRegularExpression *re;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{
+        re = [NSRegularExpression regularExpressionWithPattern:@"\\b(uniform\\s+(?:(?:lowp|mediump|highp)\\s+)?(\\w+)\\s+(\\w+))\\s*=\\s*([^;]+);" options:0 error:nil];
+        gUniformDefaults = [NSMutableDictionary dictionary];
+    });
+    for (NSTextCheckingResult *m in [re matchesInString:src options:0 range:NSMakeRange(0, src.length)]) {
+        NSString *type = [src substringWithRange:[m rangeAtIndex:2]], *value = [src substringWithRange:[m rangeAtIndex:4]];
+        BOOL isFloat = [type isEqualToString:@"float"];
+        NSScanner *scan = [NSScanner scannerWithString:value];
+        double number = 0;
+        if ((isFloat || [type isEqualToString:@"int"]) && [scan scanDouble:&number])
+            @synchronized (gUniformDefaults) { gUniformDefaults[[src substringWithRange:[m rangeAtIndex:3]]] = [NSString stringWithFormat:@"%c %f", isFloat ? 'f' : 'i', number]; }
+    }
+    return [re stringByReplacingMatchesInString:src options:0 range:NSMakeRange(0, src.length) withTemplate:@"$1;"];
+}
+static void setUniformDefaults(GLuint prog) {
+    NSDictionary<NSString *, NSString *> *defaults;
+    @synchronized (gUniformDefaults) { defaults = [gUniformDefaults copy]; }
+    if (!defaults.count) return;
+    GLint current = 0;
+    glGetIntegerv(GL_CURRENT_PROGRAM, &current);
+    glUseProgram(prog);
+    for (NSString *name in defaults) {
+        GLint at = glGetUniformLocation(prog, name.UTF8String);
+        if (at < 0) continue;
+        double number = [defaults[name] substringFromIndex:2].doubleValue;
+        if ([defaults[name] hasPrefix:@"f"]) glUniform1f(at, (GLfloat)number); else glUniform1i(at, (GLint)number);
+    }
+    glUseProgram((GLuint)current);
+}
 static NSString *esSource(NSString *src, GLenum type) {
     // Feral's IndirectX (D3D9 shaders as GLSL, each headed "// ps_3_0" or "// vs_3_0"; Batman) compares float registers
     // with integer literals (r1.x != 0 ? ...), which desktop GLSL converts and ES 3.00 refuses, in its GLSL 1.20 and
@@ -150,6 +189,13 @@ static NSString *esSource(NSString *src, GLenum type) {
             @"\\b(r[0-9]+|rTemp)(\\.[xyzw]+)\\s*(!=|==|>=|<=|<|>)\\s*(-?[0-9]+)(?![0-9.eE])" options:0 error:nil];
         src = [re stringByReplacingMatchesInString:src options:0 range:NSMakeRange(0, src.length) withTemplate:@"$1$2 $3 $4.0"];
     }
+    // `float x = 25;`: desktop GLSL converts the integer, ES 3.00 refuses it ("Incompatible types in initialization":
+    // a Gravity Circuit shader, through LÖVE). Only a whole integer literal that is the entire initializer.
+    static NSRegularExpression *intInit;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ intInit = [NSRegularExpression regularExpressionWithPattern:@"\\b(float\\s+[A-Za-z_]\\w*\\s*=\\s*-?[0-9]+)(?=\\s*[;,])" options:0 error:nil]; });
+    src = [intInit stringByReplacingMatchesInString:src options:0 range:NSMakeRange(0, src.length) withTemplate:@"$1.0"];
+    src = withoutUniformDefaults(src);
     NSString *legacy = legacySource(src, type);
     if (legacy) return legacy;
     // GLSL 3.30 and GLSL ES 3.00 share what raylib's shaders use; ES needs its own version line and precisions.
@@ -254,6 +300,7 @@ static void shack_glLinkProgram(GLuint prog) {
     for (int i = 0; i < 2; i++) if (join[i]) { glDetachShader(prog, join[i]); glDeleteShader(join[i]); glAttachShader(prog, base[i]); }
     GLint ok = 0; glGetProgramiv(prog, GL_LINK_STATUS, &ok);
     if (!ok) { char log[1024] = ""; glGetProgramInfoLog(prog, sizeof log, NULL, log); NSLog(@"[ShackGL] link failed: %s", log); }
+    else setUniformDefaults(prog);
 }
 
 // ---- drawing through client arrays ----
@@ -544,9 +591,49 @@ static void shack_glDetachObjectARB(void *p, void *s) { shack_glDetachShader((GL
 static void shack_glDeleteObjectARB(void *o) { GLuint h = (GLuint)(uintptr_t)o; if (glIsShader(h)) glDeleteShader(h); else glDeleteProgram(h); }
 static void shack_glUseProgramObjectARB(void *p) { glUseProgram((GLuint)(uintptr_t)p); }
 static void shack_glLinkProgramARB(void *p) { shack_glLinkProgram((GLuint)(uintptr_t)p); }
+// `int(a == b) * someVec4`: desktop GLSL converts the int operand, ES 3.00 refuses ("'*' does not operate on 'int' and
+// 'vec4'": a Gravity Circuit shader). The compiler names each such line; on those lines an int(...) conversion becomes
+// float(...), except one that starts an array index. nil when the log names no such line.
+// ponytail: only int(...) conversions, not integer literals or int variables (which line they sit on is known, which
+// operand they are is not); the caller keeps the result only if it compiles. A real GLSL front end if games outgrow it.
+NSString *ShackGLFloatOperands(NSString *src, const char *log) {
+    NSRegularExpression *error = [NSRegularExpression regularExpressionWithPattern:
+        @"ERROR: 0:(\\d+): '.{1,2}' does not operate on '(\\w+)' and '(\\w+)'" options:0 error:nil];
+    NSString *text = @(log) ?: @"";
+    NSMutableIndexSet *bad = [NSMutableIndexSet indexSet];
+    for (NSTextCheckingResult *m in [error matchesInString:text options:0 range:NSMakeRange(0, text.length)]) {
+        NSString *a = [text substringWithRange:[m rangeAtIndex:2]], *b = [text substringWithRange:[m rangeAtIndex:3]];
+        if ([a isEqualToString:@"int"] != [b isEqualToString:@"int"]) [bad addIndex:(NSUInteger)[text substringWithRange:[m rangeAtIndex:1]].integerValue];
+    }
+    if (!bad.count) return nil;
+    NSRegularExpression *conversion = [NSRegularExpression regularExpressionWithPattern:@"(?<![\\[\\w])int(\\s*\\()" options:0 error:nil];
+    NSMutableArray<NSString *> *lines = [[src componentsSeparatedByString:@"\n"] mutableCopy];
+    NSInteger number = 1;   // ES 3.00: the line after `#line N` is line N
+    for (NSUInteger i = 0; i < lines.count; i++, number++) {
+        NSString *line = lines[i], *trimmed = [line stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
+        if ([trimmed hasPrefix:@"#line"]) { number = [trimmed substringFromIndex:5].integerValue - 1; continue; }
+        if (number >= 0 && [bad containsIndex:(NSUInteger)number])
+            lines[i] = [conversion stringByReplacingMatchesInString:line options:0 range:NSMakeRange(0, line.length) withTemplate:@"float$1"];
+    }
+    return [lines componentsJoinedByString:@"\n"];
+}
 static void shack_glCompileShader(GLuint sh) {
     glCompileShader(sh);
     GLint ok = 1; glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+    if (!ok) {   // once more with int operands converted; the first source and its errors stay if that does not compile
+        GLint len = 0; glGetShaderiv(sh, GL_SHADER_SOURCE_LENGTH, &len);
+        char *src = calloc((size_t)len + 1, 1), log[4096] = "";
+        glGetShaderSource(sh, len + 1, NULL, src); glGetShaderInfoLog(sh, sizeof log, NULL, log);
+        NSString *first = @(src) ?: @"", *fixed = ShackGLFloatOperands(first, log);
+        free(src);
+        for (int pass = 0; fixed && pass < 2 && !ok; pass++) {
+            const char *s = (pass ? first : fixed).UTF8String;
+            glShaderSource(sh, 1, &s, NULL); glCompileShader(sh);
+            glGetShaderiv(sh, GL_COMPILE_STATUS, &ok);
+            if (ok && !pass) NSLog(@"[ShackGL] shader %u: int operands converted to float (desktop GLSL does it itself)", sh);
+            if (pass) ok = 0;   // the original is back, failed as before
+        }
+    }
     static atomic_int logged;
     if (ok || atomic_fetch_add(&logged, 1) >= 6) return;
     GLint len = 0; glGetShaderiv(sh, GL_SHADER_SOURCE_LENGTH, &len);
