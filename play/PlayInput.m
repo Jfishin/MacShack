@@ -156,7 +156,30 @@ static void attachMouse(GCMouse *mouse) {
 - (void)tick:(NSTimer *)timer {
     if (!gActive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
     BOOL lock = gActive && GCMouse.mice.count && !MadeiraEngineCursorShown();
-    if (lock == gLocked) return;
+    if (lock == gLocked) {
+        // Asked for, not given 1 s later: with the iPad on Windowed Apps, iOS locks the pointer only after the app
+        // switcher and back, and camera look stops at the screen's edge (Cavern of Dreams, Furi, Toree 3D, Queen's
+        // Domain; 11-28). Nothing Play does gets it sooner (asking again, its controller or window again, a geometry
+        // request; a scene activation is refused). Full Screen Apps locks at once. So the player is told, once a run.
+        static unsigned waits;
+        static BOOL told;
+        if (!lock || gView.window.windowScene.pointerLockState.locked) { waits = 0; return; }
+        if (told || ++waits < 4) return;
+        told = YES;
+        ShackPlayInputNote(@"pointer not locked 1 s after asking: the iPad is likely on Windowed Apps");
+        UILabel *note = [UILabel new];
+        note.text = @"  Mouse look needs Full Screen Apps (Settings > Multitasking & Gestures). For now: the app switcher and back.  ";
+        note.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+        note.textColor = UIColor.whiteColor;
+        note.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75];
+        note.layer.cornerRadius = 10;
+        note.clipsToBounds = YES;
+        [note sizeToFit];
+        note.center = CGPointMake(CGRectGetMidX(gView.bounds), 60);
+        [gView addSubview:note];
+        [UIView animateWithDuration:0.5 delay:8 options:0 animations:^{ note.alpha = 0; } completion:^(BOOL done) { [note removeFromSuperview]; }];
+        return;
+    }
     gLocked = lock;
     setButtons(0);   // the other path owns the buttons from here
     gCarryX = gCarryY = 0;

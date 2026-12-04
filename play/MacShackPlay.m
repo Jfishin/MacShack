@@ -221,14 +221,23 @@ static void showTouchControls(UIView *over) {
     TouchControlsView *controls = [[TouchControlsView alloc] initWithFrame:over.bounds];
     controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
     [over addSubview:controls];
+    // The controls start hidden and their pad unplugged, until a finger is on the picture or 1.5 s pass with no keyboard
+    // or mouse (they showed for a moment at every start, 11-28; GameController reports a keyboard only after this runs).
+    // From then on they behave as below.
+    __block BOOL touched = NO;
+    ShackPlayHardwareInputUsed(YES);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
+        if (!touched && !GCKeyboard.coalescedKeyboard && !GCMouse.mice.count) ShackPlayHardwareInputUsed(NO);   // touch only
+    });
     void (^update)(NSNotification *) = ^(NSNotification *n) {
         BOOL physical = [GCController.controllers indexOfObjectPassingTest:^BOOL(GCController *c, NSUInteger i, BOOL *stop) {
             return c.extendedGamepad && ![NSStringFromClass(c.class) isEqualToString:@"ShackTouchPadController"];
         }] != NSNotFound;
+        if (!ShackPlayHardwareInputInUse()) touched = YES;
         // On keyboard and mouse the controls only hide: their pad stays connected, at rest. Unplugging it under a running
         // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent.
         controls.hidden = physical || ShackPlayHardwareInputInUse();
-        ShackTouchPadSetConnected(!physical);   // posts its own connect: update runs again and changes nothing
+        ShackTouchPadSetConnected(!physical && touched);   // posts its own connect: update runs again and changes nothing
     };
     for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
@@ -349,8 +358,30 @@ static BOOL plainName(NSString *name) {
 // A Windows program with Madeira's engine, in front with Game Mode.
 static void setOption(const char *name, const char *value) { setenv(name, value, 1); }
 
+// A developer's copy into Steam's library, which devicectl cannot reach: each file under Play's Documents/copy-in/
+// (copy-in/<game folder>/<path>) replaces that file under steamapps/common before the game starts, once; the file it
+// replaces is kept beside it as <name>.orig (the first time only). Used to run a game with an instrumented DLL.
+static void copyIn(NSString *install) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *in = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"copy-in"];
+    NSString *common = install.stringByDeletingLastPathComponent;
+    if (!install.length || ![fm fileExistsAtPath:in]) return;
+    for (NSString *rel in [fm enumeratorAtPath:in].allObjects) {
+        NSString *from = [in stringByAppendingPathComponent:rel], *to = [common stringByAppendingPathComponent:rel];
+        BOOL dir = NO;
+        if (![fm fileExistsAtPath:from isDirectory:&dir] || dir || [rel containsString:@".."]) continue;
+        NSString *orig = [to stringByAppendingString:@".orig"];
+        NSError *e = nil;
+        if ([fm fileExistsAtPath:to] && ![fm fileExistsAtPath:orig]) [fm moveItemAtPath:to toPath:orig error:&e];
+        else [fm removeItemAtPath:to error:nil];
+        BOOL ok = !e && [fm moveItemAtPath:from toPath:to error:&e];
+        note(@"copy-in: %@ -> steamapps/common/%@: %@", rel, rel, ok ? @"done" : e.localizedDescription);
+    }
+}
+
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"MacShack Play: %@ (pid %d), MacShack is %@", query[@"exe"], getpid(), g_macshack);
+    copyIn(query[@"install"]);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
     NSString *exe = query[@"exe"] ?: @"cube-x64.exe", *resultName = query[@"result"];
     if ((resultName.length && !plainName(resultName)) || (![exe hasPrefix:@"/"] && !plainName(exe))) {

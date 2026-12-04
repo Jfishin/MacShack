@@ -5,6 +5,8 @@
 #import <mach/mach.h>
 #import <mach-o/dyld.h>
 #import <os/proc.h>
+#import <os/lock.h>
+#import <stdatomic.h>
 #import "ShackJIT.h"
 #import "EngineBundle.h"
 #import "ShackPlay.h"
@@ -50,6 +52,34 @@ static BOOL FixedImageRange(NSString *path, vm_address_t *base, vm_size_t *size)
 // a VirtualAlloc there) finds it taken and goes elsewhere.
 static mach_vm_address_t gImageHeld;
 static mach_vm_size_t gImageSize;
+
+// The space just below 0x180000000, held for the engine's libraries. A 64-bit Windows DLL links at 0x180000000 by
+// default (steam_api64.dll, xinput1_4.dll), where iOS's shared cache is, so the engine puts each just below it, the same
+// way (tryfixed), when the game loads it. That space is also the lowest free memory in Play, where iOS puts everything
+// new: by the time Outer Wilds loaded steam_api64.dll, DXMT's 32 MB Metal buffers had filled it ("[holes<64G] free=1
+// MB"), the engine found no place at all ("[va-scan] FAILED", STATUS_NO_MEMORY), the game had no Steam API and drew
+// nothing (iPad, 11-14: every start from Big Picture, half of the starts from a Mac). Held from launch, the space is
+// out of iOS's reach, and a piece goes back the moment the engine asks to map exactly there (imageMap), page by page:
+// a page already given is the engine's own mapping and is left alone.
+enum { kLowPage = 0x4000, kLowMax = 128 << 20 };
+static mach_vm_address_t gLowHeld;
+static mach_vm_size_t gLowSize;
+static uint8_t gLowGiven[kLowMax / kLowPage];
+static os_unfair_lock gLowLock = OS_UNFAIR_LOCK_INIT;
+static _Atomic unsigned gLowPieces;
+static void giveLow(mach_vm_address_t address, mach_vm_size_t size) {
+    mach_vm_address_t from = address & ~(mach_vm_address_t)(kLowPage - 1), to = (address + size + kLowPage - 1) & ~(mach_vm_address_t)(kLowPage - 1);
+    if (!gLowHeld || from < gLowHeld || to > gLowHeld + gLowSize || from >= to) return;
+    os_unfair_lock_lock(&gLowLock);
+    BOOL whole = YES;
+    for (mach_vm_address_t a = from; a < to; a += kLowPage) whole &= !gLowGiven[(a - gLowHeld) / kLowPage];
+    if (whole) {
+        for (mach_vm_address_t a = from; a < to; a += kLowPage) gLowGiven[(a - gLowHeld) / kLowPage] = 1;
+        vm_deallocate(mach_task_self(), from, to - from);
+        gLowPieces++;
+    }
+    os_unfair_lock_unlock(&gLowLock);
+}
 static kern_return_t (*gMachVmMap)(vm_map_t, mach_vm_address_t *, mach_vm_size_t, mach_vm_offset_t, int, mem_entry_name_port_t,
                                    memory_object_offset_t, boolean_t, vm_prot_t, vm_prot_t, vm_inherit_t);
 static kern_return_t imageMap(vm_map_t task, mach_vm_address_t *address, mach_vm_size_t size, mach_vm_offset_t mask, int flags,
@@ -59,21 +89,24 @@ static kern_return_t imageMap(vm_map_t task, mach_vm_address_t *address, mach_vm
     if (held && *address == held && !(flags & VM_FLAGS_ANYWHERE) && size >= gImageSize && size < gImageSize + (1u << 20) &&
         __sync_bool_compare_and_swap(&gImageHeld, held, 0))
         vm_deallocate(mach_task_self(), held, gImageSize);
+    if (gLowHeld && !(flags & VM_FLAGS_ANYWHERE)) giveLow(*address, size);
     return gMachVmMap(task, address, size, mask, flags, object, offset, copy, cur, max, inheritance);
 }
 
 static NSString *releaseImageOnItsMap(const void *engineSymbol) {
     Dl_info info;
-    for (uint32_t i = 0; gImageHeld && dladdr(engineSymbol, &info) && i < _dyld_image_count(); i++) {   // fishhook wants the slide
+    for (uint32_t i = 0; (gImageHeld || gLowHeld) && dladdr(engineSymbol, &info) && i < _dyld_image_count(); i++) {   // fishhook wants the slide
         if ((const void *)_dyld_get_image_header(i) != info.dli_fbase) continue;
         struct rebinding rebinding = {"mach_vm_map", (void *)imageMap, (void **)&gMachVmMap};
         rebind_symbols_image((void *)info.dli_fbase, _dyld_get_image_vmaddr_slide(i), &rebinding, 1);
         break;
     }
-    if (gMachVmMap) return @"the game's image range stays held until the engine maps the game there";
+    NSString *low = gLowHeld ? [NSString stringWithFormat:@"%llu MB below 0x180000000 held for the engine's libraries", gLowSize >> 20] : @"nothing held below 0x180000000";
+    if (gMachVmMap) return gImageHeld ? [@"the game's image range stays held until the engine maps the game there; " stringByAppendingString:low] : low;
     if (gImageHeld) vm_deallocate(mach_task_self(), gImageHeld, gImageSize);
-    gImageHeld = 0;
-    return @"the engine has no mach_vm_map import: the game's image range is given back now";
+    if (gLowHeld) vm_deallocate(mach_task_self(), gLowHeld, gLowSize);
+    gImageHeld = 0; gLowHeld = 0;
+    return @"the engine has no mach_vm_map import: the held ranges are given back now";
 }
 
 static vm_address_t gHeld;
@@ -86,6 +119,11 @@ void MadeiraEngineHoldPoolSpace(void) {
             vm_address_t at = a;   // FIXED: fails, never moves or replaces, where something already is
             if (vm_allocate(mach_task_self(), &at, size, VM_FLAGS_FIXED) == KERN_SUCCESS) { gHeld = at; gHeldSize = size; break; }
         }
+    // The libraries' space (above), after the pool's so the pool has first pick: the top of the hole, as much as is free.
+    for (vm_size_t size = kLowMax; size >= (16u << 20) && !gLowHeld; size >>= 1) {
+        vm_address_t at = 0x180000000 - size;
+        if (vm_allocate(mach_task_self(), &at, size, VM_FLAGS_FIXED) == KERN_SUCCESS) { gLowHeld = at; gLowSize = size; }
+    }
     // A fence page just below, kept for good (already taken is fine too): a free gap there, under the pins' 16 MB, would
     // join the space when it is given back, and RX would start below 0x119000000 (seen on the iPad: rx 0x1180e0000).
     vm_address_t fence = gHeld - vm_page_size;
@@ -112,7 +150,8 @@ void MadeiraEngineHoldPoolSpace(void) {
 
 void MadeiraEngineReleasePoolSpace(void) {   // the fence page stays: it is one page
     if (gHeld) vm_deallocate(mach_task_self(), gHeld, gHeldSize);
-    gHeld = 0;
+    if (gLowHeld) vm_deallocate(mach_task_self(), gLowHeld, gLowSize);   // a Mac game: no engine will ask for it
+    gHeld = 0; gLowHeld = 0;
 }
 
 static NSString *preparePool(size_t mb, vm_address_t image, vm_size_t imageSize) {
@@ -203,12 +242,23 @@ BOOL MadeiraEnginePad(NSInteger index, const ShackPadState *state) {
     return YES;
 }
 
-static NSString *logTail(NSString *path, NSUInteger bytes) {
-    NSData *d = [NSData dataWithContentsOfFile:path];
-    if (!d) return @"(no log)";
-    NSUInteger from = d.length > bytes ? d.length - bytes : 0;
-    return [[NSString alloc] initWithData:[d subdataWithRange:NSMakeRange(from, d.length - from)] encoding:NSUTF8StringEncoding]
-           ?: @"(log not UTF-8)";
+static NSString *logTail(NSString *path, NSUInteger bytes) {   // the end of the file only: the engine's log runs to megabytes a minute
+    NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:path];
+    if (!file) return @"(no log)";
+    unsigned long long size = [file seekToEndOfFile];
+    [file seekToFileOffset:size > bytes ? size - bytes : 0];
+    NSData *d = [file readDataToEndOfFile];
+    return [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:d encoding:NSISOLatin1StringEncoding];
+}
+
+// The engine appends to Documents/madeira-log.txt and Madeira's own app starts a new one at each launch, keeping the
+// last as madeira-log.prev.txt. Play does the same per run once the log is large: it had reached 137 MB (iPad, 11-14).
+static void rotateEngineLog(NSString *docs) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *log = [docs stringByAppendingPathComponent:@"madeira-log.txt"], *prev = [docs stringByAppendingPathComponent:@"madeira-log.prev.txt"];
+    if ([[fm attributesOfItemAtPath:log error:nil] fileSize] < (16 << 20)) return;
+    [fm removeItemAtPath:prev error:nil];
+    [fm moveItemAtPath:log toPath:prev error:nil];
 }
 
 // A Steam game folder seen where Steam games live in a prefix (and where Madeira's own library puts them):
@@ -236,9 +286,53 @@ NSString *MadeiraEngineDirectory(void) {
 - (void)tick:(CADisplayLink *)link {}
 @end
 
+// Denormal flushing left on by native code is cleared when x86 code resumes. Native ARM code the game's threads run
+// (Wine's unix side, Metal, Steam, the C runtime's _controlfp) can leave FPCR's FZ or FIZ set, and Wine's unix-call
+// gateway does not save FPCR. FEX keeps its own MXCSR, so the game reads 0x1f80 (no flushing) while the CPU flushes, and
+// writing MXCSR does not clear it. Unity's Mathf.Approximately(0, 0) is then false (Mathf.Epsilon * 8 flushes to 0) and
+// the menus of IL2CPP games run down on their own once a key is pressed (Go Mecha Ball, Megabonk, SHINOBI; 11-29, a
+// logging GameAssembly.dll: "M 0 1f80 0 0", 1.4e-45 * 8 = 0). FEX's enter_jit, where every return or jump from native
+// code to x86 code passes, now clears FZ and FIZ first (a cave in the zero padding at the end of .text). A game that
+// asks MXCSR for FTZ/DAZ itself gets it back only until its next call into native code; Apple's cores take denormals at
+// full speed. Madeira 0.2.0's xtajit64.dll only; any other build is left alone. enter_jit's first three instructions
+// (mrs x17, TPIDRRO_EL0 / and #~7 / ldr [x17, #0x898]) stay as they are: the engine finds that pattern and changes 0x898
+// to the thread-slot offset it measures (11-29: a hook inside it read 0 and every program faulted at start). x23 is
+// scratch (no x86 register lives there, and FEX's own way in already overwrites it).
+static NSString *patchDenormalFlush(NSString *engine) {
+    static const struct { NSUInteger at; uint32_t was, now, dev[2]; } words[] = {   // dev: 11-29's two faulting versions
+        {0x117cf4, 0xd53bd071, 0xd53bd071, {0x1403d7c3, 0xd53bd071}},   // enter_jit: mrs x17, TPIDRRO_EL0
+        {0x117cf8, 0x927df231, 0x927df231, {0x927df231, 0x1403d7c2}},   //            and x17, x17, #~7
+        {0x117d04, 0x52800030, 0x1403d7bf, {0x52800030, 0x52800030}},   //   +0x10:   mov w16, #1 -> b cave
+        {0x20dc00, 0, 0xd53b4410, {0xd53b4410, 0x927df231}},            // cave: mrs x16, FPCR
+        {0x20dc04, 0, 0x927ffa17, {0x927ffa11, 0xd53b4410}},            //       and x23, x16, #~1          (FIZ)
+        {0x20dc08, 0, 0x9267faf7, {0x9267fa31, 0x927ffa17}},            //       and x23, x23, #~(1 << 24)  (FZ)
+        {0x20dc0c, 0, 0xca170210, {0xca110210, 0x9267faf7}},            //       eor x16, x16, x23           (flags untouched)
+        {0x20dc10, 0, 0xb4000050, {0xb4000050, 0xca170210}},            //       cbz x16, +8
+        {0x20dc14, 0, 0xd51b4417, {0xd51b4411, 0xb4000050}},            //       msr FPCR, x23
+        {0x20dc18, 0, 0x52800030, {0xd53bd071, 0xd51b4417}},            //       mov w16, #1
+        {0x20dc1c, 0, 0x17fc283b, {0x17fc2837, 0x17fc2838}},            //       b enter_jit + 0x14
+    };
+    const size_t n = sizeof words / sizeof *words;
+    NSString *path = [engine stringByAppendingPathComponent:@"arm64ec-windows/xtajit64.dll"];
+    NSMutableData *d = [NSMutableData dataWithContentsOfFile:path];
+    if (d.length < words[n - 1].at + 4) return @"xtajit64.dll missing";
+    uint32_t *w = d.mutableBytes;
+    BOOL original = YES, patched = YES, dev0 = YES, dev1 = YES;
+    for (size_t i = 0; i < n; i++) {
+        uint32_t v = w[words[i].at / 4];
+        original &= v == words[i].was; patched &= v == words[i].now; dev0 &= v == words[i].dev[0]; dev1 &= v == words[i].dev[1];
+    }
+    original |= dev0 || dev1;
+    if (patched) return @"already";
+    if (!original) return @"not the expected xtajit64.dll: left alone";
+    for (size_t i = 0; i < n; i++) w[words[i].at / 4] = words[i].now;
+    return [d writeToFile:path atomically:YES] ? @"patched" : @"not writable";
+}
+
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSMutableString *o = [NSMutableString string];
     NSString *dir = MadeiraEngineDirectory(), *dylib = [dir stringByAppendingPathComponent:@"MadeiraEngine.dylib"];   // WindowsKit.engineLibrary
+    if (dir) [o appendFormat:@"engine: denormal flush cleared on return to x86 code (xtajit64.dll): %@\n", patchDenormalFlush(dir)];
     if (!dylib || ![NSFileManager.defaultManager fileExistsAtPath:dylib])   // before the pool: no address space pinned, no debugger waited for
         return [o stringByAppendingString:@"engine: Windows games are not set up (MacShack > Settings > Windows games)\n"];
     NSString *exe = request[@"run"], *game = request[@"game"];
@@ -272,7 +366,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     if (cursorEnable) { cursorEnable(cursorChanged); g_cursorGet = dlsym(engine, "winios_direct_cursor_get"); }
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
         return [o stringByAppendingString:@"engine: an entry point is missing\n"];
-    if (gImageHeld) [o appendFormat:@"engine: %@\n", releaseImageOnItsMap((const void *)wineserverStart)];
+    if (gImageHeld || gLowHeld) [o appendFormat:@"engine: %@\n", releaseImageOnItsMap((const void *)wineserverStart)];
     ShackEngineBundleRedirect((const void *)wineserverStart, dir);   // the engine's own files: Windows/engine, not Play's bundle
     [o appendFormat:@"engine: loaded %@\n", dylib.lastPathComponent];
     // Unix halves of Play's own builtins (Windows/engine/aarch64-unix: lsteamclient, from windows-kit). This engine binds a
@@ -311,6 +405,13 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     setenv("MADEIRA_GAME_WINDOWS", "0", 0);
+    // DXGI's monitor is the one user32 names, and its mode list is user32's: DXMT's own defaults (for 64-bit programs) are
+    // a private monitor handle and three modes. Unity matches the window's monitor against DXGI's outputs to list
+    // resolutions; unmatched, Outer Wilds got none, took 0 x 0 as its default, applied it and crashed making a 0 x 0
+    // render texture (11-14). Madeira's own app turns the pair on with a PC graphics card ("Report an NVIDIA GPU").
+    // `DXMT_WSI_MONITOR_IDENTITY=0` in a game's launch options puts either back.
+    setenv("DXMT_WSI_MONITOR_IDENTITY", "1", 0);
+    setenv("DXMT_WSI_MODE_TABLE", "1", 0);
     NSString *il2cpp = [[request[@"gameExe"] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"GameAssembly.dll"];
     if (il2cpp && [NSFileManager.defaultManager fileExistsAtPath:il2cpp]) setenv("MADEIRA_REAL_SUSPEND", "1", 0);
     if (quiet) *quiet = 1;
@@ -357,6 +458,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         [line writeToFile:[docs stringByAppendingPathComponent:@"engine-status.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
     dispatch_resume(status);
+    rotateEngineLog(NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]);   // before the engine opens it
     [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix
     if (game) [o appendFormat:@"engine: %@\n", linkGame(prefix, game, request[@"gameDir"])];
     // Before the Windows process, as Madeira's app: the server ready (10 ms polls, 2 s at most: 0.2.0's
@@ -382,6 +484,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         usleep(250000);
     }
     uint64_t n = presents();
+    if (gLowSize) [o appendFormat:@"engine: %u pieces of the libraries' space were given to the engine\n", (unsigned)gLowPieces];
     [o appendFormat:@"engine: input: %llu touch events, %llu pad updates, %llu key changes, %llu pointer events\n", (unsigned long long)g_touches,
         (unsigned long long)g_pads, (unsigned long long)g_keys, (unsigned long long)g_pointers];
     [o appendFormat:@"engine: %@; %llu presents%@\n",

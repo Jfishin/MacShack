@@ -34,18 +34,31 @@ here than in Madeira's own app.
 On Madeira 0.2.0 (11-06): Victory Heat Rally plays through Steam (NotProton's steam.exe and lsteamclient), about 51 fps.
 The games brought up on 0.1.3 (Advent NEON, Pizzapocalypse 2, Remnant: From the Ashes, Team Dehdehbon) need retesting.
 
-Megabonk (11-13, iPad Pro M5): plays with a controller or the on-screen one; mouse look works. On a hardware keyboard its
-menus run to the last entry after the first key press, though Windows is told nothing is held (a test program in the
-same engine saw every key go down and up, no joystick, a controller at rest). The game reads input through Rewired,
-which looks for the keyboard as a device; the engine runs none of Wine's device services, and the game's log shows it
-failing to open them. Until that is solved, `MACSHACK_INPUT=off` in the game's launch options keeps the keyboard and
-mouse away from it.
+Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
+needs the iPad on Full Screen Apps.
+
+The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29.
+Native code the game's threads call into (Wine's unix side, Metal, Steam) can leave the CPU flushing denormals to zero,
+and FEX never cleared it: the game's MXCSR read 0x1f80 (no flushing) while `Mathf.Epsilon * 8` came out 0, so Unity's
+`Mathf.Approximately(0, 0)` was false and the menu read "no input" as Down. Play now patches FEX's `xtajit64.dll` to clear
+the flush whenever native code returns to x86 code (`patchDenormalFlush`, `MadeiraEngine.m`; test program
+`prep/probes/fzprobe.c`). Go Mecha Ball's menus take W and S but not the arrow keys, which reach every Windows input
+path as they do on a PC: likely the game's own key map.
+
+SHINOBI: Art of Vengeance (11-28, iPad Pro M5, Unity 2021.3 IL2CPP): plays with launch options
+`FEX_TSOENABLED=0 FEX_MULTIBLOCK=1 -force-gfx-direct`. Loading is slow: about 3 minutes to the audio engine and more to
+the main menu, nearly all of it first-time translation of the game's code (the engine keeps no translations between
+runs). With FEX's strict ordering on (the default) it only crawled; with it off and Unity's render thread on, the render
+thread read the main thread's command queue half-written ("Gfx command not handled", then an access violation in
+UnityPlayer.dll); `-force-gfx-direct` renders on the main thread instead. Its keyboard menu drift should be fixed by the
+denormal patch above (not retested).
 
 Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each run:
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
 | Voidigo | 32-bit | Black, never draws (11-14) | Its process ends while starting. Windows setup leaves out Madeira's 32-bit set (`i386-windows`, 173 MB: `host/WindowsKit.swift`), so no 32-bit game can start yet |
+| Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
 | Cavern of Dreams | Unity Mono, 64-bit | Ends with an access violation before its first frame, twice (11-13) | Unhandled in UnityPlayer.dll on the main thread. Toree 3D, also Unity Mono, plays, so it is not Mono as such |
 

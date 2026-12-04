@@ -377,6 +377,16 @@ final class AppModel {
             launchSteamClient(arguments: Array(args[(i + 1)...]))
             return
         }
+        // `--copy-out <path under Steam's steamapps/common>`: that file to Documents/Logs/copied, where devicectl reaches
+        // it; Steam's library itself is in the App Group, which it does not (a game's own library, to read on a Mac).
+        if let path = value("--copy-out") {
+            let fm = FileManager.default, out = Self.documents.appendingPathComponent("Logs/copied")
+            let library = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Steam/steamapps/common")
+            try? fm.removeItem(at: out)
+            try? fm.createDirectory(at: out, withIntermediateDirectories: true)
+            do { try fm.copyItem(at: library.appendingPathComponent(path), to: out.appendingPathComponent((path as NSString).lastPathComponent)) }
+            catch { try? "\(error)".write(to: out.appendingPathComponent("error.txt"), atomically: true, encoding: .utf8) }
+        }
         if args.contains("--on-device-sign-probe") { autoLaunched = true; runSigningProof(); return }
         if let i = args.firstIndex(of: "--prepare"), i + 1 < args.count,
            let url = (staged + games).first(where: { $0.deletingPathExtension().lastPathComponent == args[i + 1] }) {

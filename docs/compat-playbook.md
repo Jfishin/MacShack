@@ -93,6 +93,8 @@ game afterwards (`devicectl device process terminate`) when it spins. For a larg
    A game Steam installed on the device, with no copy on the Mac: when it stops at load on a missing symbol, MacShack
    Play keeps its executable in its own `Documents/Logs/not-started` (one, replaced by the next); copy it off with
    `devicectl` and point `gaps2` at the folder.
+   Any other file of a Steam game (a Windows game's `Assembly-CSharp.dll`, to read with `ikdasm`): start MacShack with
+   `--copy-out "<path under steamapps/common>"` and copy `Documents/Logs/copied` off.
    Target: `hard 0`. Every hard gap is a symbol some game binary imports that no shim or iOS framework provides.
    `prep/compat_audit/compat_audit.py` goes further: it also lists the Objective-C selectors a game sends that neither
    iOS nor the shims answer (hard, or soft where a shim logs and returns 0), checks Metal API iOS lacks, and guesses the
