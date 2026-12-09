@@ -67,6 +67,9 @@ double ShackSteamUIRenderScale(void) {
     // What Steam.app's bootstrapper hands steam_osx; without them steam_osx sets them and re-execs itself (no exec on iOS).
     setenv("STEAM_CLIENT_CONFIG_FILE", [macos stringByAppendingPathComponent:@"steam.cfg"].fileSystemRepresentation, 1);
     setenv("STEAM_APP_BUNDLE_PATH", bundle.fileSystemRepresentation, 1);
+    // Steam's SDL3 reads each pad through ShackHID's virtual Xbox pad (HIDAPI); its GameController (MFi) backend found the
+    // same pad again under its own name, two controllers in Steam Input with one set of buttons (12-09). HIDAPI alone.
+    setenv("SDL_JOYSTICK_MFI", "0", 1);
     chdir(macos.fileSystemRepresentation);
     ShackRedirectOutput([logs stringByAppendingPathComponent:@"steam_osx.log"]);
     NSLog(@"[MacShack] launching the Steam client: code=%@ data=%@", code, bundle);

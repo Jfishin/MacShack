@@ -26,7 +26,9 @@ Big Picture, sign-in, downloads, cloud saves and controllers, the way they work 
   the device.
 - **Controllers:** any Bluetooth controller, or MacShack's on-screen Xbox-style pad.
 - **Per-game tuning:** frame-rate cap, render scale, resolution, memory swap and launch options. Hold the Dynamic Island
-  during a game (on iPad, the middle of the screen's side edge) for MacShack's menu.
+  during a game (on iPad, the middle of the screen's side edge) for MacShack's menu. A Mac game started from Steam also
+  takes them in its Steam launch options, for that run: `SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720
+  MTL_HUD_ENABLED=1 %command%` (frame cap, 0 = uncapped; render scale; resolution; the Metal HUD).
 
 MacShack contains no games and no Valve software. You bring the games you own, and Steam is downloaded from Valve on
 your device.

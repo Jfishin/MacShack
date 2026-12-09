@@ -512,9 +512,14 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSMutableDictionary<NSString *, NSString *> *env = [NSMutableDictionary dictionary];
     for (NSString *key in environment)
         if ([key hasPrefix:@"Steam"] || [key hasPrefix:@"STEAM"]) env[key] = viaSharedHome(environment[key]);
+    // MacShack's options in the game's Steam launch options, for that run, over the game tile's:
+    // `SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1 %command%` (frame cap, 0 = uncapped; render
+    // scale; a forced resolution, letterboxed; the Metal HUD).
+    NSString *fps = environment[@"SHACK_FPS"], *scale = environment[@"SHACK_SCALE"], *res = environment[@"SHACK_RES"]
+        ?: [NSUserDefaults.standardUserDefaults stringForKey:[@"displaySize." stringByAppendingString:name]] ?: @"";
     NSDictionary *launch = @{@"app": app, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"args": args,
-        @"translate": @(arch != nil), @"requiresJIT": @(jit || arch), @"fpsCap": @(ShackGameFrameCap(name, arch != nil)),
-        @"renderScale": @(ShackGameRenderScale(name, arch != nil)), @"metalHUD": @([NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]),
+        @"translate": @(arch != nil), @"requiresJIT": @(jit || arch), @"fpsCap": @(fps.length ? fps.intValue : ShackGameFrameCap(name, arch != nil)),
+        @"renderScale": @(scale.doubleValue > 0 ? scale.doubleValue : ShackGameRenderScale(name, arch != nil)), @"displaySize": res, @"metalHUD": @([NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]),
         @"swapMB": @0, @"steam": @YES, @"steamPid": @(kGamePid), @"env": env, @"fixArgs": ShackAutoConfigKnownArgs(app) ?: @[]};
     say([@"Steam for the game in Play: " stringByAppendingString:ShackSteamPreparePlayFiles([NSURL fileURLWithPath:group], play)]);   // after a Steam update too
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
