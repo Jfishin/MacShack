@@ -4,13 +4,14 @@ import UIKit
 
 // MacShack Play's island menu over a Mac game, as MacShack's (host/GameOverlay.swift): a button over the Dynamic
 // Island's spot opens a Liquid Glass panel (Keyboard, Controller, Quit); the on-screen controller shows while no
-// physical pad is connected. ponytail: frame rate and resolution stay in MacShack's panel until game settings live in
-// the App Group; then one overlay serves both apps.
+// physical pad is connected, and the frame cap (kept for the game by MacShack when it ends). ponytail: resolution stays
+// in MacShack's game tile: it needs a restart anyway.
 @Observable
 @MainActor
 final class PlayOverlayModel {
     var name = ""
     var showPanel = false
+    var cap = 0
     var quitting = false
     var controllerWanted = !UserDefaults.standard.bool(forKey: "touchControlsHidden")
     var physicalPad = false
@@ -26,6 +27,10 @@ final class PlayOverlayModel {
     }
     var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil }
 
+    func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
+    // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
+    var capChoices: [Int] { let hz = UIScreen.main.maximumFramesPerSecond; return [hz / 2, hz / 3, hz / 4, 0] }
+    func setCap(_ fps: Int) { cap = fps; PlaySetFrameCap(Int32(fps)) }
     func quit() { quitting = true; PlayRequestGameQuit() }
     // The game drew its first frame: the splash stays 6 s in all and 2.5 s past this, then fades (as MacShack's).
     func firstFrame() {
@@ -91,8 +96,8 @@ struct PlayOverlayView: View {
             Color.white.opacity(0.001)
                 .frame(width: model.islandRect.width, height: model.islandRect.height)
                 .position(x: model.islandRect.midX, y: model.islandRect.midY)
-                .onTapGesture { model.showPanel = true }
-                .onLongPressGesture(minimumDuration: 0.3) { model.showPanel = true }
+                .onTapGesture { model.openPanel() }
+                .onLongPressGesture(minimumDuration: 0.3) { model.openPanel() }
             if model.showPanel {
                 ZStack {
                     Color.black.opacity(0.3).ignoresSafeArea()
@@ -110,6 +115,16 @@ struct PlayOverlayView: View {
                                 }.buttonStyle(.glass)
                                 Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
                                     .buttonStyle(.glassProminent)
+                            }
+                            HStack(spacing: 8) {   // every choice at once, as plain buttons (a menu never set one: 12-08)
+                                ForEach(model.capChoices, id: \.self) { fps in
+                                    let label = fps == 0 ? "Uncapped" : "\(fps) fps"
+                                    if fps == model.cap {
+                                        Button(label) { model.setCap(fps) }.buttonStyle(.glassProminent)
+                                    } else {
+                                        Button(label) { model.setCap(fps) }.buttonStyle(.glass)
+                                    }
+                                }
                             }
                             Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                         }

@@ -53,6 +53,17 @@ thread read the main thread's command queue half-written ("Gfx command not handl
 UnityPlayer.dll); `-force-gfx-direct` renders on the main thread instead. Its keyboard menu drift should be fixed by the
 denormal patch above (not retested).
 
+Waltz and Jam demo (12-04, iPad Pro M5, Unity 6000.0 IL2CPP): plays with a 3-byte patch to its `GameAssembly.dll`
+(`MMDebug.get_DebugLogsEnabled` returns false: `xor eax,eax; ret` at RVA 0x26a1380, put in through Play's
+`Documents/copy-in`; the original is kept as `GameAssembly.dll.orig`, and a Steam verify or update undoes it). Without
+it gameplay is black with audio and no pause menu: `GameManager.CoStartGame` → `CheckPoint.Respawn` → Feel's
+`MMDebug.DebugLogTime` does `new StackTrace().GetFrame(1)...` and throws, which ends the start-of-game coroutine
+(found with `WINEDEBUG=+seh,+unwind`, which Play now keeps over the engine's own, and Il2CppDumper). The cause is in the
+engine, shelved: `RtlCaptureStackBackTrace` from x64 code never reaches x64 frames. It unwinds into FEX's generated code
+in Madeira's iOS JIT pool with ARM64 rules (the pool likely counts as ARM64EC code as a whole) and repeats one frame
+128 times. Any game that reads its own stack is affected (Unity's log stack traces are missing too). Fixing it means
+the engine's EC-code check or its stack walk: a patch like `patchDenormalFlush`, a rebuilt piece, or a report upstream.
+
 Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each run:
 
 | Game | Build | Seen | Lead |
@@ -90,6 +101,7 @@ differ now, so retest those from Big Picture.
 | Crimson Desert | Pearl Abyss BlackSpace, Metal 4, Swift/AppKit | Plays its own save at 960x540 with MetalFX (9-30) | AutoConfig supplies its arguments (`SHACK_MAC_CODESIGN`, a virtual display). Applying settings can hit a GPU InvalidInput error. The touch controller is not seen by it: use a Bluetooth controller |
 | Cyberpunk 2077 (Epic Mac build 2.3.1) | REDengine 4, Metal, MetalFX | Plays its built-in benchmark with an Xbox pad (10-07), ~30 fps GPU-bound, ~5 GB free | Copy the game's whole Mac folder into Staging (the 10 non-English voice packs can stay behind) and Prepare. Prepare quarters its ~139 GB of pool reservations (the phone has ~55 GB of address space); libcurl is stubbed (offline: news, rewards); Epic sign-in fails and the game carries on. Steam/GOG builds untested |
 | Hades II | The Forge, SDL2 | Plays (10-08) | An earlier build was stopped for memory after about 20 s (BC7 textures, heaps) |
+| Skate Story | Unity 6000.0, Metal | Plays from Big Picture on the iPhone 17 Pro Max (12-08), just under 60 fps at its lowest settings, GPU-bound (15-17 ms a frame at 956x440) | Unity's `Shader Hidden/fGPUDecalWriteShader ... not supported on this GPU` is the game's own: Decalery's GPU decal shader needs geometry shaders, which Metal has on no device (the same on a Mac). The main menu's black flicker (12-08 frame capture, replayed on the iPad): the scene has the red sphere and the logo, then Unity's post-processing `Hidden/PostProcessing/ScreenSpaceReflections` pass 4 (its composite, a full-screen draw in `CommandBuffer.BeforeImageEffectsOpaque`) writes the sphere's inside black. Fix: turn off Screenspace Reflections in the game's graphics settings (or `"screenspaceReflections":0` in its `SkateStoryMachineSettings.json`, put in through Play's `Documents/copy-in-home`, 12-08). Why SSR goes black on this GPU is not known |
 | Sly Cooper (Mac port) | raylib / GLFW | Dropped | Needs a JIT its own libs use; 37 ticks/s without it |
 
 ### Intel x86_64 (AArchX)

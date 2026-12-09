@@ -20,6 +20,10 @@ if ! PATH="$P" command -v cmake >/dev/null || ! PATH="$P" command -v ninja >/dev
 fi
 # Xcode's build settings in the environment (SDKROOT, deployment targets, ...) are not CMake's: a clean environment.
 run() { env -i HOME="$HOME" PATH="$P" ${DEVELOPER_DIR:+DEVELOPER_DIR="$DEVELOPER_DIR"} "$@"; }
+# CMake keeps the SDK path it found at configure time; after an Xcode update that SDK is gone (12-04: iPhoneOS26.4.sdk,
+# "'string' file not found"), so a build folder configured against another SDK starts over.
+sdkpath=$(run xcrun --sdk "$sdk" --show-sdk-path)
+grep -qsF "$sdkpath" "$B"/CMakeFiles/*/CMakeCXXCompiler.cmake || rm -rf "$B"
 [ -f "$B/build.ninja" ] || run cmake -G Ninja -S "$M" -B "$B" -DCMAKE_TOOLCHAIN_FILE="$M/cmake/ios.cmake" \
     -DCMAKE_OSX_SYSROOT="$sdk" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DMGL_BUILD_TESTS=OFF
 run ninja -C "$B" metalgldrv

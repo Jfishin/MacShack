@@ -334,7 +334,7 @@ final class AppModel {
             for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"), ("--play-screen", "screen")] {
                 if let v = value(flag) { query[key] = v }
             }
-            if args.contains("--play-hud") || UserDefaults.standard.bool(forKey: "metalHUD") { query["hud"] = "1" }
+            if args.contains("--play-hud") { query["hud"] = "1" }   // the Metal HUD setting: ShackPlayStart
             play = ("run", query)
         }
         if let play {

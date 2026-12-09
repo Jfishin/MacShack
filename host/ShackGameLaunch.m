@@ -207,9 +207,15 @@ NSArray<NSString *> *ShackLaunchArgs(NSDictionary *launch, BOOL *watchOut, int *
     if (![given isKindOfClass:NSArray.class]) return ShackGuestArgs(launch[@"argsFile"], watchOut, jitMBOut, traceSecOut);
     *watchOut = NO; *traceSecOut = 0;
     if (jitMBOut) *jitMBOut = 0;
+    // MacShack's own options (`--shack-gputrace=<s>`, `--shack-env=K=V`, ...) work in Steam's launch options too.
+    BOOL watchGiven = NO;
+    given = ShackParseArgs(given, &watchGiven, jitMBOut, traceSecOut);
+    *watchOut = watchGiven;
     // A game Steam started: Steam's arguments, then MacShack's known fix for the game (AutoConfig.known, the launch
     // note's fixArgs). An option the fix names replaces Steam's (`--rendering-driver opengl3`: Parking Garage Rally Circuit).
-    NSArray<NSString *> *fix = [launch[@"fixArgs"] isKindOfClass:NSArray.class] ? ShackParseArgs(launch[@"fixArgs"], watchOut, jitMBOut, traceSecOut) : @[];
+    BOOL watchFix = NO;
+    NSArray<NSString *> *fix = [launch[@"fixArgs"] isKindOfClass:NSArray.class] ? ShackParseArgs(launch[@"fixArgs"], &watchFix, jitMBOut, traceSecOut) : @[];
+    *watchOut = watchGiven || watchFix;
     if (!fix.count) return given;
     NSMutableArray<NSString *> *args = [NSMutableArray array];
     for (NSUInteger i = 0; i < given.count; i++) {

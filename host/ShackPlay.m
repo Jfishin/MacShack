@@ -260,6 +260,20 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
             dispatch_resume(timer);
         });
     });
+    // A Mac game's frame cap picked in Play's island menu (PlayFrameCap): kept as the game's own when it ends.
+    NSString *game = [mode isEqualToString:@"mac"] ? query[@"name"] : nil;
+    if (game) {
+        void (^inner)(int) = ended;
+        ended = ^(int status) {
+            NSURL *file = [g_group URLByAppendingPathComponent:@"Launch/fpsCap.txt"];
+            NSString *cap = file ? [NSString stringWithContentsOfURL:file encoding:NSUTF8StringEncoding error:NULL] : nil;
+            if (cap.length) {
+                [NSUserDefaults.standardUserDefaults setInteger:cap.intValue forKey:[@"fpsCap." stringByAppendingString:game]];
+                note(@"%@'s frame cap from Play's island menu: %d", game, cap.intValue);
+            }
+            if (inner) inner(status);
+        };
+    }
     dispatch_async(g_queue, ^{
         if (g_running) {
             ShackGameNotStarted(@"A game is still running in MacShack Play. Quit it there first.");
@@ -268,6 +282,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         }
         g_mode = mode;
         g_running = YES;
+        if (g_group) [NSFileManager.defaultManager removeItemAtURL:[g_group URLByAppendingPathComponent:@"Launch/fpsCap.txt"] error:NULL];
         g_ended = ended;
         atomic_store(&g_quit, false);
         atomic_store(&g_jitFailed, false);
@@ -293,6 +308,8 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         url.host = mode;
         NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray array];
         [query enumerateKeysAndObjectsUsingBlock:^(NSString *k, NSString *v, BOOL *stop) { [items addObject:[NSURLQueryItem queryItemWithName:k value:v]]; }];
+        // The Metal HUD: Play settles it when its window opens, from this link (the launch note is read too late).
+        if (!query[@"hud"] && [NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]) [items addObject:[NSURLQueryItem queryItemWithName:@"hud" value:@"1"]];
         url.queryItems = items;
         openPlay(url.URL, 100, start);
     });

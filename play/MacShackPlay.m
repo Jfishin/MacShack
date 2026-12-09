@@ -8,6 +8,7 @@
 #import "ShackHome.h"
 #import "ShackHooks.h"
 #import "ShackJIT.h"
+#import "ShackMetal.h"
 #import "ShackPlay.h"
 #import "ShackTouchPad.h"
 #import "ShackTranslated.h"
@@ -358,14 +359,58 @@ static BOOL plainName(NSString *name) {
 // A Windows program with Madeira's engine, in front with Game Mode.
 static void setOption(const char *name, const char *value) { setenv(name, value, 1); }
 
-// A developer's copy into Steam's library, which devicectl cannot reach: each file under Play's Documents/copy-in/
-// (copy-in/<game folder>/<path>) replaces that file under steamapps/common before the game starts, once; the file it
-// replaces is kept beside it as <name>.orig (the first time only). Used to run a game with an instrumented DLL.
-static void copyIn(NSString *install) {
+// A GPU trace on request, for a Windows game that draws wrong: with MTL_CAPTURE_ENABLED=1 in its launch options, an empty
+// Documents/Logs/gputrace.request (devicectl copy to) captures about 300 ms of the game's Metal work, several frames, to
+// Documents/Logs/frame-<n>.gputrace, opened in Xcode on the Mac. DXMT's own DXMT_CAPTURE_FRAME needs the frame counted in
+// advance. Needs MetalCaptureEnabled in play/Info.plist, off by default: with it every game shows iOS's "GPU capture
+// enabled" notice. ponytail: a fixed 300 ms window; frame-exact needs a hook on the drawable, as ShackMetal.m has for Mac games.
+static void watchGPUTrace(CAMetalLayer *layer) {
+    if (!getenv("MTL_CAPTURE_ENABLED")) return;
+    NSString *logs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"];
+    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(t, DISPATCH_TIME_NOW, NSEC_PER_SEC / 2, NSEC_PER_SEC / 10);
+    // Also one every 60 s (GPUTRACE_EVERY=<seconds>, 0 for none): devicectl cannot reach the
+    // device while some games run (12-04, Waltz and Jam), so the request file cannot be sent mid-game.
+    double every = getenv("GPUTRACE_EVERY") ? atof(getenv("GPUTRACE_EVERY")) : 60;
+    __block CFAbsoluteTime next = CFAbsoluteTimeGetCurrent() + every;
+    dispatch_source_set_event_handler(t, ^{
+        BOOL due = every > 0 && CFAbsoluteTimeGetCurrent() >= next;
+        if (due) next = CFAbsoluteTimeGetCurrent() + every;
+        if (![NSFileManager.defaultManager removeItemAtPath:[logs stringByAppendingPathComponent:@"gputrace.request"] error:NULL] && !due) return;
+        // DXMT may take its device from MTLCopyAllDevices, a different object from the system default under the capture
+        // layer (11-29: capturing the default recorded nothing); the three are logged.
+        id<MTLDevice> all = MTLCopyAllDevices().firstObject, fallback = MTLCreateSystemDefaultDevice(), device = layer.device ?: all;
+        note(@"GPU trace: layer %p, all[0] %p, default %p", layer.device, all, fallback);
+        // Each capture in its own file, the newest finished one kept: a gameplay capture can hang and never finish
+        // (12-04, Waltz and Jam at 5.7 GB), and replacing the last one up front lost the good one with it.
+        static int n; static NSString *kept;
+        NSString *path = [logs stringByAppendingPathComponent:[NSString stringWithFormat:@"frame-%d.gputrace", ++n]];
+        MTLCaptureDescriptor *d = [MTLCaptureDescriptor new];
+        d.captureObject = device; d.destination = MTLCaptureDestinationGPUTraceDocument; d.outputURL = [NSURL fileURLWithPath:path];
+        NSError *e = nil;
+        if (![MTLCaptureManager.sharedCaptureManager startCaptureWithDescriptor:d error:&e]) {
+            note(@"GPU trace did not start: %@", e.localizedDescription);
+            return;
+        }
+        note(@"GPU trace started");
+        [NSThread sleepForTimeInterval:0.3];
+        [MTLCaptureManager.sharedCaptureManager stopCapture];
+        note(@"GPU trace written to Documents/Logs/%@", path.lastPathComponent);
+        if (kept) [NSFileManager.defaultManager removeItemAtPath:kept error:NULL];
+        kept = path;
+    });
+    dispatch_resume(t);
+    static dispatch_source_t keep; keep = t;
+}
+
+// A developer's copy into the App Group, which devicectl cannot reach: each file under Play's Documents/<folder>
+// replaces that file under root before the game starts, once; the file it replaces is kept beside it as <name>.orig
+// (the first time only). copy-in/<game folder>/<path>: Steam's library, for a Windows game (an instrumented DLL).
+// copy-in-home/<path>: the shared home, for a Mac game (its settings in Library/Application Support/<company>/<game>).
+static void copyIn(NSString *folder, NSString *common) {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *in = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"copy-in"];
-    NSString *common = install.stringByDeletingLastPathComponent;
-    if (!install.length || ![fm fileExistsAtPath:in]) return;
+    NSString *in = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:folder];
+    if (!common.length || ![fm fileExistsAtPath:in]) return;
     for (NSString *rel in [fm enumeratorAtPath:in].allObjects) {
         NSString *from = [in stringByAppendingPathComponent:rel], *to = [common stringByAppendingPathComponent:rel];
         BOOL dir = NO;
@@ -375,13 +420,13 @@ static void copyIn(NSString *install) {
         if ([fm fileExistsAtPath:to] && ![fm fileExistsAtPath:orig]) [fm moveItemAtPath:to toPath:orig error:&e];
         else [fm removeItemAtPath:to error:nil];
         BOOL ok = !e && [fm moveItemAtPath:from toPath:to error:&e];
-        note(@"copy-in: %@ -> steamapps/common/%@: %@", rel, rel, ok ? @"done" : e.localizedDescription);
+        note(@"%@: %@ -> %@: %@", folder, rel, to, ok ? @"done" : e.localizedDescription);
     }
 }
 
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"MacShack Play: %@ (pid %d), MacShack is %@", query[@"exe"], getpid(), g_macshack);
-    copyIn(query[@"install"]);
+    copyIn(@"copy-in", [query[@"install"] stringByDeletingLastPathComponent]);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
     NSString *exe = query[@"exe"] ?: @"cube-x64.exe", *resultName = query[@"result"];
     if ((resultName.length && !plainName(resultName)) || (![exe hasPrefix:@"/"] && !plainName(exe))) {
@@ -485,6 +530,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     NSString *result = query[@"result"].length ? [[request[@"prefix"] ?: [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]
                         stringByAppendingPathComponent:@"wine"] stringByAppendingPathComponent:@"drive_c"] stringByAppendingPathComponent:query[@"result"]] : nil;
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
+    watchGPUTrace(layer);
     note(@"%@", MadeiraEngineRun(request, layer));
     if (result) note(@"C:\\%@:\n%@", query[@"result"], [NSString stringWithContentsOfFile:result encoding:NSUTF8StringEncoding error:NULL] ?: @"(not written)");
     reportExit(0);
@@ -687,6 +733,13 @@ static void jitFailed(NSString *why) {
     reportExit(126);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
 }
+int PlayFrameCap(void) { return ShackMetalFrameCap(); }
+// MacShack reads the note when the game ends and keeps it as `fpsCap.<Name>` (ShackPlay.m): Play cannot write its settings.
+void PlaySetFrameCap(int fps) {
+    ShackMetalSetFrameCap(fps);
+    note(@"frame cap %d from the island menu", fps);
+    [@(fps).stringValue writeToURL:[g_group URLByAppendingPathComponent:@"Launch/fpsCap.txt"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+}
 void PlayToggleKeyboard(void) {
     void (*toggle)(void) = (void (*)(void))dlsym(RTLD_DEFAULT, "ShackAppKitToggleKeyboard");   // libShackAppKit
     if (toggle) toggle();
@@ -732,6 +785,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     note(@"MacShack Play: Mac game %@ (pid %d), MacShack is %@", query[@"name"], getpid(), g_macshack);
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];   // before the hello: the splash needs the note
     NSDictionary *launch = g_group ? [NSDictionary dictionaryWithContentsOfURL:[g_group URLByAppendingPathComponent:@"Launch/current.plist"]] : nil;
+    copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
     });

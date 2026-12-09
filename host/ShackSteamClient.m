@@ -526,7 +526,9 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     ShackHomePrefsSync();   // the game's settings for Play
     say([NSString stringWithFormat:@"%@ runs in MacShack Play as pid %d (%lu arguments, %lu Steam variables%@)", name, kGamePid,
          (unsigned long)args.count, (unsigned long)env.count, arch ? @", Intel" : jit ? @", JIT" : @""]);
-    ShackPlayStart(@"mac", @{@"name": name, @"steam": @"1"}, ^(int status) { gameEnded(status, exe); });
+    // `MTL_HUD_ENABLED=1 %command%` in the game's launch options: Play's Metal HUD.
+    NSDictionary *query = [environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"] ? @{@"name": name, @"steam": @"1", @"hud": @"1"} : @{@"name": name, @"steam": @"1"};
+    ShackPlayStart(@"mac", query, ^(int status) { gameEnded(status, exe); });
     return 0;
 }
 

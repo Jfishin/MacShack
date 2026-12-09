@@ -93,14 +93,26 @@ static kern_return_t imageMap(vm_map_t task, mach_vm_address_t *address, mach_vm
     return gMachVmMap(task, address, size, mask, flags, object, offset, copy, cur, max, inheritance);
 }
 
-static NSString *releaseImageOnItsMap(const void *engineSymbol) {
+// One of the engine's imports pointed at Play's function instead (fishhook wants the image's slide).
+static void rebindInEngine(const void *engineSymbol, struct rebinding rebinding) {
     Dl_info info;
-    for (uint32_t i = 0; (gImageHeld || gLowHeld) && dladdr(engineSymbol, &info) && i < _dyld_image_count(); i++) {   // fishhook wants the slide
-        if ((const void *)_dyld_get_image_header(i) != info.dli_fbase) continue;
-        struct rebinding rebinding = {"mach_vm_map", (void *)imageMap, (void **)&gMachVmMap};
-        rebind_symbols_image((void *)info.dli_fbase, _dyld_get_image_vmaddr_slide(i), &rebinding, 1);
-        break;
-    }
+    for (uint32_t i = 0; dladdr(engineSymbol, &info) && i < _dyld_image_count(); i++)
+        if ((const void *)_dyld_get_image_header(i) == info.dli_fbase) {
+            rebind_symbols_image((void *)info.dli_fbase, _dyld_get_image_vmaddr_slide(i), &rebinding, 1);
+            return;
+        }
+}
+
+// The engine sets WINEDEBUG itself before starting Wine (its default, or MADEIRA_DEBUG_VERBOSE's set), over the game's
+// launch options: a WINEDEBUG there (+seh, for the address of an exception) is kept.
+static char *gWineDebug;
+static int (*gSetenv)(const char *, const char *, int);
+static int engineSetenv(const char *name, const char *value, int overwrite) {
+    return gSetenv(name, gWineDebug && !strcmp(name, "WINEDEBUG") ? gWineDebug : value, overwrite);
+}
+
+static NSString *releaseImageOnItsMap(const void *engineSymbol) {
+    if (gImageHeld || gLowHeld) rebindInEngine(engineSymbol, (struct rebinding){"mach_vm_map", (void *)imageMap, (void **)&gMachVmMap});
     NSString *low = gLowHeld ? [NSString stringWithFormat:@"%llu MB below 0x180000000 held for the engine's libraries", gLowSize >> 20] : @"nothing held below 0x180000000";
     if (gMachVmMap) return gImageHeld ? [@"the game's image range stays held until the engine maps the game there; " stringByAppendingString:low] : low;
     if (gImageHeld) vm_deallocate(mach_task_self(), gImageHeld, gImageSize);
@@ -367,6 +379,11 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
         return [o stringByAppendingString:@"engine: an entry point is missing\n"];
     if (gImageHeld || gLowHeld) [o appendFormat:@"engine: %@\n", releaseImageOnItsMap((const void *)wineserverStart)];
+    if (getenv("WINEDEBUG")) {
+        gWineDebug = strdup(getenv("WINEDEBUG"));
+        rebindInEngine((const void *)wineserverStart, (struct rebinding){"setenv", (void *)engineSetenv, (void **)&gSetenv});
+        [o appendFormat:@"engine: WINEDEBUG=%s kept (%@)\n", gWineDebug, gSetenv ? @"the engine's setenv redirected" : @"the engine has no setenv import"];
+    }
     ShackEngineBundleRedirect((const void *)wineserverStart, dir);   // the engine's own files: Windows/engine, not Play's bundle
     [o appendFormat:@"engine: loaded %@\n", dylib.lastPathComponent];
     // Unix halves of Play's own builtins (Windows/engine/aarch64-unix: lsteamclient, from windows-kit). This engine binds a
