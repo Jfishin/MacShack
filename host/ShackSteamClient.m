@@ -523,7 +523,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     for (NSString *a in arguments) [args addObject:viaSharedHome(a)];
     NSMutableDictionary<NSString *, NSString *> *env = [NSMutableDictionary dictionary];
     for (NSString *key in environment)
-        if ([key hasPrefix:@"Steam"] || [key hasPrefix:@"STEAM"]) env[key] = viaSharedHome(environment[key]);
+        if ([key hasPrefix:@"Steam"] || [key hasPrefix:@"STEAM"] || [key hasPrefix:@"SHACK_"]) env[key] = viaSharedHome(environment[key]);   // SHACK_*: MacShack's own (ShackHID, ShackHooks...)
     // MacShack's options in the game's Steam launch options, for that run, over the game tile's:
     // `SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1` (frame cap, 0 = uncapped; render
     // scale; a forced resolution, letterboxed; the Metal HUD).

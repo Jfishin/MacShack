@@ -184,6 +184,8 @@ static NSArray<NSString *> *ShackParseArgs(NSArray<NSString *> *lines, BOOL *wat
     for (NSString *l in lines) {
         NSString *t = [l stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceCharacterSet];
         if (!t.length) continue;
+        // iOS's keyboard turns `--` into an em dash (smart punctuation) in Steam's launch options field
+        if ([t hasPrefix:@"\u2014shack-"]) t = [@"--" stringByAppendingString:[t substringFromIndex:1]];
         if ([t isEqualToString:@"--shack-watch"]) { watch = YES; continue; }
         if ([t hasPrefix:@"--shack-gputrace"]) { int sec = [t hasPrefix:@"--shack-gputrace="] ? [t substringFromIndex:17].intValue : 0; *traceSecOut = sec > 0 ? sec : -1; continue; }
         if ([t hasPrefix:@"--shack-env="]) {
@@ -322,6 +324,13 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
         // brought up with); other guests get the Mac model where -run's thread is the app thread.
         setenv("SHACK_APP_THREAD", "main", 0);
     }
+    // Rewired's Mac plugin reads pads through GameController in later versions; its managed IOKit path read the virtual
+    // pad too, and with both, buttons and sticks stuck held although every release reached it (Skate Story, 12-09: gone
+    // with SHACK_HID_GAMEPAD=0). Older Rewired has no such plugin and reads the virtual pad only (Cuphead).
+    NSData *rewired = [NSData dataWithContentsOfFile:[appPath stringByAppendingString:@"/Contents/PlugIns/Rewired_MacOS.bundle"] options:NSDataReadingMappedIfSafe error:NULL]
+        ?: [NSData dataWithContentsOfFile:[appPath stringByAppendingString:@"/Contents/PlugIns/Rewired_MacOS.bundle/Contents/MacOS/Rewired_MacOS"] options:NSDataReadingMappedIfSafe error:NULL];
+    if (rewired && [rewired rangeOfData:[@"GameController.framework" dataUsingEncoding:NSASCIIStringEncoding] options:0 range:NSMakeRange(0, rewired.length)].location != NSNotFound)
+        setenv("SHACK_HID_GAMEPAD", "0", 0);
     const char *pad = ShackPadIdentity(appPath);
     if (pad) setenv("SHACK_HID_PAD", pad, 0);
     // ponytail: UE4-specific, keyed on the MacNoEditor config dir. The engine only creates
