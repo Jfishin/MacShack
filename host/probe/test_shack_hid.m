@@ -212,6 +212,22 @@ int main(void) { @autoreleasepool {
     qv = IOHIDQueueCopyNextValueWithTimeout(q, 0); assert(qv && IOHIDValueGetIntegerValue(qv) == 32768); CFRelease(qv);   // x back to center
     qv = IOHIDQueueCopyNextValueWithTimeout(q, 0); assert(qv && IOHIDValueGetIntegerValue(qv) == 0); CFRelease(qv);       // hat released
 
+    // A full queue (Rewired asks for 10; moving sticks fill it between its reads) never loses an element's last value:
+    // A pressed and released, then the stick moving, in a queue of 2. Dropping the oldest lost the release (A stuck,
+    // Skate Story 12-09); a superseded value of the same element goes instead.
+    void *aElem = element(dev, 9, 1), *small = IOHIDQueueCreate(NULL, dev, 2, 0);
+    IOHIDQueueAddElement(small, aElem); IOHIDQueueAddElement(small, xElem); IOHIDQueueStart(small);
+    while ((qv = IOHIDQueueCopyNextValueWithTimeout(small, 0))) CFRelease(qv);
+    ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 1); spin(); ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin();
+    ShackHIDTestSet(dev, 0.5, 0, 0, NO, NO, 0); spin(); ShackHIDTestSet(dev, 1, 0, 0, NO, NO, 0); spin();
+    CFIndex aLast = -1, xLast = -1;
+    while ((qv = IOHIDQueueCopyNextValueWithTimeout(small, 0))) {
+        if (IOHIDValueGetElement(qv) == aElem) aLast = IOHIDValueGetIntegerValue(qv); else xLast = IOHIDValueGetIntegerValue(qv);
+        CFRelease(qv);
+    }
+    assert(aLast == 0 && xLast == 65535);
+    IOHIDQueueStop(small); ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin();
+
     // Rewired stops and releases its queue, and its timer polls it once more (Blasphemous): the queue outlives the
     // release and reads empty. MallocScribble=1 makes a freed object fail loudly.
     void *gone = IOHIDQueueCreate(NULL, dev, 8, 0); IOHIDQueueStart(gone); IOHIDQueueStop(gone); CFRelease(gone);

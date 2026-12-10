@@ -310,6 +310,21 @@ static BOOL CopyIfCurrent(SHDevice *d, int k, NSUInteger gen, uint8_t *buf, NSDa
     return live;
 }
 
+// A full queue (Rewired asks for 10 values; moving sticks fill that between its reads) makes room for `next` by dropping
+// a value a newer one of the same element supersedes, so every element's last value stays: dropping the oldest lost
+// button releases and a stick's return to center (A, X and the stick stuck in Skate Story, 12-09). Only when every
+// pending value is its element's last does the oldest go.
+static void DropSuperseded(SHQueue *q, SHValue *next) {
+    NSArray<SHValue *> *p = q->pending;
+    for (NSUInteger i = 0; i < p.count; i++) {
+        BOOL superseded = p[i]->element == next->element;
+        for (NSUInteger j = i + 1; j < p.count && !superseded; j++) superseded = p[j]->element == p[i]->element;
+        if (superseded) { [q->pending removeObjectAtIndex:i]; return; }
+    }
+    TRACE("queue %p full (depth %ld) of distinct elements: dropped its oldest value", q, (long)q->depth);
+    [q->pending removeObjectAtIndex:0];
+}
+
 // A new report: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
 static void Deliver(SHDevice *d, const uint8_t *next) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
@@ -350,7 +365,7 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
         }
         for (SHQueue *q in gQueues) {
             if (q->device != d || !q->started || ![q->elements containsObject:e]) continue;
-            if ((CFIndex)q->pending.count >= q->depth) { TRACE("queue %p full (depth %ld): dropped its oldest value", q, (long)q->depth); [q->pending removeObjectAtIndex:0]; }
+            if ((CFIndex)q->pending.count >= q->depth) DropSuperseded(q, v);
             [q->pending addObject:v];
             if (q->availCB) { CallbackCB cb = q->availCB; void *ctx = q->availCtx; Post(q->rl, q->mode, ^{ cb(ctx, kSuccess, (__bridge void *)q); }); }
         }
