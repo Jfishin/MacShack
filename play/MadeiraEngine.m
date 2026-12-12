@@ -452,6 +452,13 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         int (*has30)(void) = dlsym(engine, "madeira_dxmt_has_display_pacing"), (*has40)(void) = dlsym(engine, "madeira_dxmt_has_40_cap");
         int mode = request[@"fpsMode"] ? [request[@"fpsMode"] intValue] : 1, panel = (int)UIScreen.mainScreen.maximumFramesPerSecond;
         int intent = mode == 1 || mode == 3 ? 60 : panel;
+        // The D3DMetal engine presents through Apple's D3DMetal, not DXMT, so DXMT's pacing never caps it (a 60 cap ran at
+        // 120, iPad 12-11): D3DMetal's own cap instead, read when it makes its device.
+        if (getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm")) {
+            int cap = mode == 1 ? 60 : mode == 3 ? 30 : mode == 4 ? 40 : mode == 0 ? panel : 0;
+            if (cap) setenv("D3DM_MAX_FPS", [NSString stringWithFormat:@"%d", cap].UTF8String, 1); else unsetenv("D3DM_MAX_FPS");
+            [o appendFormat:@"engine: D3DMetal frame cap %@\n", cap ? @(cap) : @"off"];
+        }
         if (panelRate) panelRate(panel, intent);
         if ((mode == 3 && !(panelRate && has30 && has30())) || (mode == 4 && !(has40 && has40() && panel >= 120)) || mode < 0 || mode > 4) { mode = 1; intent = 60; }
         if (vsync) vsync(mode);
