@@ -287,6 +287,18 @@ index d8888fb6..b6678f88 100644
      return 1;
  }
  
+diff --git a/src/bridge.c b/src/bridge.c
+index 85d00a67..a4ff947e 100644
+--- a/src/bridge.c
++++ b/src/bridge.c
+@@ -2998,6 +2998,7 @@ static const BrHandler g_br_handlers[] = {
+     { "pthread_setspecific", ocerz_sys_pthread_setspecific },
+     { "pthread_getspecific", ocerz_sys_pthread_getspecific },
+     { "pthread_create",      ocerz_sys_pthread_create },
++    { "pthread_attr_setstacksize", ocerz_sys_pthread_attr_setstacksize },   /* the overrides' special; missing here ended Cuphead (72) */
+     { "pthread_exit",        ocerz_sys_pthread_exit },
+     { "pthread_testcancel",  ocerz_sys_pthread_testcancel },
+     { "Block_copy",                ocerz_block_special_copy },
 diff --git a/src/cache.c b/src/cache.c
 index c356e617..c2e90964 100644
 --- a/src/cache.c
