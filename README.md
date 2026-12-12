@@ -105,7 +105,7 @@ MacShack is source only for now: you build it on a Mac and install it with your 
   Xcode once.
 - On iPad, Full Screen Apps (Settings > Multitasking & Gestures) for mouse look: on Windowed Apps, iPadOS does not lock
   the pointer, so the cursor stays and the camera stops at the screen's edge (the app switcher and back is a stopgap).
-- LocalDevVPN from the App Store. Games that need JIT (Unity Mono, Intel and Windows games) start only while it is on.
+- LocalDevVPN, turned on. Games that need JIT (Unity Mono, Intel and Windows games) start only while it is on.
 - Free space: Steam is a 420 MB download and its setup needs 3 GB free; Windows games take about 400 MB more; plus your
   games.
 
