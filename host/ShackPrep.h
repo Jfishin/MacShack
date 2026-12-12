@@ -34,7 +34,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// shim suffix ("SteamClient" -> @rpath/libShackSteamClient.dylib) or, when it starts with "@", a new install name used
 /// as is (which also renames the binary's own LC_ID_DYLIB when that is the name mapped), or "" for Apple's own library
 /// (only its Versions/ part dropped). The key "*" covers every framework the map doesn't name: "*": "" keeps all of
-/// Apple's libraries, no Shack shim (GPTK's D3DMetal, which links iOS's own Metal). The Steam client prepare uses it.
+/// Apple's libraries, no Shack shim (GPTK's D3DMetal, which links iOS's own Metal). An LC_RPATH's full path mapped to
+/// an "@" path is rewritten too. The Steam client prepare uses it.
 + (BOOL)prepareBinaryAtPath:(NSString *)inputPath
                 outputPath:(NSString *)outputPath
        executableDirectory:(NSString *)executableDirectory

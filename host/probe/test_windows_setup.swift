@@ -62,8 +62,8 @@ import Foundation
         func bytes(_ url: URL) -> Data { (try? Data(contentsOf: url)) ?? Data() }
         func thin(_ url: URL) -> Bool { bytes(url).prefix(4) == Data([0xcf, 0xfa, 0xed, 0xfe]) }
         let fw = "Frameworks/D3DMetal.framework", d3dmLibraries = [WindowsKit.engineLibrary, "\(fw)/D3DMetal",
-            "\(fw)/Resources/libdxccontainer.dylib", "\(fw)/Resources/libdxcompiler.dylib", "\(fw)/Resources/libdxilconv.dylib",
-            "\(fw)/Resources/libmetalirconverter.dylib", "Frameworks/libd3dshared.dylib", "Frameworks/libd3dm_appkit.dylib",
+            "\(fw)/libdxccontainer.dylib", "\(fw)/libdxcompiler.dylib", "\(fw)/libdxilconv.dylib",
+            "\(fw)/libmetalirconverter.dylib", "Frameworks/libd3dshared.dylib", "Frameworks/libd3dm_appkit.dylib",
             "Frameworks/libd3dm_coreanalytics.dylib", "aarch64-unix/lsteamclient.so"]
         for item in d3dmLibraries {
             check(thin(d3dm.appendingPathComponent(item)), "engine-d3dm/\(item) is a thin arm64 library")
@@ -74,12 +74,18 @@ import Foundation
         let d3dmetal = bytes(d3dm.appendingPathComponent("\(fw)/D3DMetal"))
         check(d3dmetal.range(of: Data("@loader_path/../libd3dm_appkit.dylib".utf8)) != nil && d3dmetal.range(of: Data("AppKit.framework".utf8)) == nil, "D3DMetal links the AppKit stand-in")
         check(d3dmetal.range(of: Data("_d3dmcfs\0".utf8)) != nil, "D3DMetal's _confstr is the stand-in's _d3dmcfs")
+        check(!fm.fileExists(atPath: d3dm.appendingPathComponent("\(fw)/Resources").path), "D3DMetal.framework is a shallow bundle: no Resources/, or NSBundle misses its metallibs")
+        check(d3dmetal.range(of: Data("@loader_path/libdxccontainer.dylib\0".utf8)) != nil
+              && d3dmetal.range(of: Data("@loader_path/libmetalirconverter.dylib\0".utf8)) != nil, "D3DMetal links its compiler libraries beside it")
+        let container = bytes(d3dm.appendingPathComponent("\(fw)/libdxccontainer.dylib"))
+        check(container.range(of: Data("@loader_path\0".utf8)) != nil && container.range(of: Data("/System/Library/Frameworks/D3DMetal".utf8)) == nil,
+              "libdxccontainer finds libdxcompiler.dylib beside it (its rpath is @loader_path)")
         check(d3dmetal.range(of: Data("/System/Library/Frameworks/Metal.framework/Metal\0".utf8)) != nil
               && d3dmetal.range(of: Data("libShack".utf8)) == nil, "D3DMetal links iOS's own Metal, no Mac-game shim")
         for item in d3dmLibraries where item.hasPrefix("Frameworks/") && !item.contains("libd3dm_") {
             check(bytes(d3dm.appendingPathComponent(item)).range(of: Data("libShack".utf8)) == nil, "engine-d3dm/\(item) links no Mac-game shim")
         }
-        for item in ["\(fw)/Info.plist", "\(fw)/default.metallib", "\(fw)/MPLShaders.metallib", "arm64ec-windows/xpsprint.dll",
+        for item in ["\(fw)/Info.plist", "\(fw)/LICENSE", "\(fw)/default.metallib", "\(fw)/MPLShaders.metallib", "arm64ec-windows/xpsprint.dll",
                      "licenses/gptk/License.rtf", "licenses/gptk/Acknowledgements.rtf", "steam/steam.exe", "nls"] {
             check(fm.fileExists(atPath: d3dm.appendingPathComponent(item).path), "engine-d3dm/\(item) is laid out")
         }

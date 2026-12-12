@@ -390,6 +390,7 @@ static NSUInteger PatchREDPoolReservations(NSMutableData *data) {
                 now = LoaderPath(old, executableDirectory, inputPath);
             else if (ShiftedLoaderPath(old, loaderPathShift) != old)
                 now = ShiftedLoaderPath(old, loaderPathShift);
+            else if ([linkMap[old] hasPrefix:@"@"]) now = linkMap[old];   // a search path that only exists on a Mac
             // One command per search path: iOS's dyld refuses an image that names one twice ("duplicate LC_RPATH"),
             // which a library can do as shipped (Dungeon Munchies 2's libSDL2) or once @executable_path is rewritten.
             if (now && [searchPaths containsObject:now]) { [commands removeObjectAtIndex:i--]; continue; }

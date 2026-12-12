@@ -156,29 +156,38 @@ enum WindowsKit {
         } catch { throw Failure("the D3DMetal engine: \(error.localizedDescription)") }
         let lib = kit.appendingPathComponent("gptk/redist/lib"), version = lib.appendingPathComponent("external/D3DMetal.framework/Versions/A")
         let frameworks = d3dm.appendingPathComponent("Frameworks"), framework = frameworks.appendingPathComponent("D3DMetal.framework")
-        try fm.createDirectory(at: framework.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        // A shallow iOS bundle: everything at its top, no Resources/ (with one, NSBundle looks for D3DMetal's
+        // metallibs in there and D3DMetal's newLibraryWithFile: gets nil).
+        try fm.createDirectory(at: framework, withIntermediateDirectories: true)
         // `up`: from the library's folder to Frameworks/, where the stand-ins are.
-        func prepare(_ from: URL, to: URL, up: String, id: String? = nil) throws {
+        func prepare(_ from: URL, to: URL, up: String, id: String? = nil, links: [String: String] = [:]) throws {
             var map = ["*": "",   // Apple's own libraries, as on a Mac: no Mac-game shim
+                       // libdxccontainer dlopens "libdxcompiler.dylib" by name, found through its rpaths: Apple's
+                       // points into the macOS framework, these files' own folder here
+                       "/System/Library/Frameworks/D3DMetal.framework/Resources": "@loader_path",
+                       "\"/System/Library/Frameworks/D3DMetal.framework/Resources\"": "@loader_path",
                        "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit": "@loader_path/\(up)libd3dm_appkit.dylib",
                        "/System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics": "@loader_path/\(up)libd3dm_coreanalytics.dylib"]
             if let id { map["/System/Library/Frameworks/D3DMetal.framework/Versions/A/D3DMetal"] = id }
+            map.merge(links) { $1 }
             do {
                 try ShackPrep.prepareBinary(atPath: from.path, outputPath: to.path, executableDirectory: from.deletingLastPathComponent().path,
                                             mainExecutable: false, loaderPathShift: nil, linkMap: map)
             } catch { throw Failure("GPTK's \(from.lastPathComponent): \(error.localizedDescription)") }
         }
         let binary = framework.appendingPathComponent("D3DMetal")
-        try prepare(version.appendingPathComponent("D3DMetal"), to: binary, up: "../", id: "@rpath/D3DMetal.framework/D3DMetal")
+        try prepare(version.appendingPathComponent("D3DMetal"), to: binary, up: "../", id: "@rpath/D3DMetal.framework/D3DMetal",
+                    links: ["@rpath/libdxccontainer.dylib": "@loader_path/libdxccontainer.dylib",   // its rpaths name Resources/
+                            "@rpath/libmetalirconverter.dylib": "@loader_path/libmetalirconverter.dylib"])
         do {   // iOS's confstr(_CS_DARWIN_USER_CACHE_DIR) is "": the stand-in answers Library/Caches/
             try ShackPrep.renameImport(atPath: binary.path, from: "_confstr", to: "_d3dmcfs")
         } catch { throw Failure("GPTK's D3DMetal: \(error.localizedDescription)") }
         let resources = try fm.contentsOfDirectory(at: version.appendingPathComponent("Resources"), includingPropertiesForKeys: nil)
         for file in resources.sorted(by: { $0.path < $1.path }) {
             switch file.pathExtension {
-            case "dylib": try prepare(file, to: framework.appendingPathComponent("Resources/\(file.lastPathComponent)"), up: "../../")
-            case "metallib": try fm.copyItem(at: file, to: framework.appendingPathComponent(file.lastPathComponent))   // a shallow bundle's resources
-            default: break
+            case "dylib": try prepare(file, to: framework.appendingPathComponent(file.lastPathComponent), up: "../")
+            case "metallib": try fm.copyItem(at: file, to: framework.appendingPathComponent(file.lastPathComponent))
+            default: if file.lastPathComponent == "LICENSE" { try fm.copyItem(at: file, to: framework.appendingPathComponent("LICENSE")) }
             }
         }
         let info: [String: Any] = ["CFBundleIdentifier": "com.apple.D3DMetal", "CFBundleExecutable": "D3DMetal", "CFBundleName": "D3DMetal",
