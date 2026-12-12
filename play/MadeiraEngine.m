@@ -502,8 +502,11 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     [o appendFormat:@"engine: wine_process_start %d\n", wineProcessStart(prefix.fileSystemRepresentation)];
 
     // Until the program exits (a game), or `seconds` of frames (default 20, Madeira's test programs); 2 min for a first frame.
+    // D3DMetal presents on its own, which the engine's frame count never sees: no first-frame limit on that engine (it
+    // ended every game at 2 min, Go Mecha Ball on the iPad 12-11), the program's exit ends the run.
+    BOOL d3dm = getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm");
     double seconds = [request[@"seconds"] doubleValue] ?: (game ? 86400 : 20);
-    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), first = 0;
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), first = d3dm ? start : 0;
     while (CFAbsoluteTimeGetCurrent() - start < 120 || first) {
         if (!first && presents() >= 1) first = CFAbsoluteTimeGetCurrent();
         if (first && CFAbsoluteTimeGetCurrent() - first > seconds) break;
@@ -515,8 +518,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     [o appendFormat:@"engine: input: %llu touch events, %llu pad updates, %llu key changes, %llu pointer events\n", (unsigned long long)g_touches,
         (unsigned long long)g_pads, (unsigned long long)g_keys, (unsigned long long)g_pointers];
     [o appendFormat:@"engine: %@; %llu presents%@\n",
-        first ? [NSString stringWithFormat:@"first frame %.1f s after start", first - start] : @"NO frame in 120 s",
-        n, first ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
+        d3dm ? @"frames not counted on D3DMetal" : first ? [NSString stringWithFormat:@"first frame %.1f s after start", first - start] : @"NO frame in 120 s",
+        n, first && !d3dm ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
     [o appendFormat:@"--- madeira-log.txt (tail)\n%@\n", logTail([docs stringByAppendingPathComponent:@"madeira-log.txt"], 6000)];
     return o;
 }
