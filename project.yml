@@ -360,6 +360,8 @@ targets:
               cp -R "$SRCROOT/vendor/AArchX/runtime/apis32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/apis32"
               cp -R "$SRCROOT/vendor/AArchX/runtime/guest32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/guest32"
             fi
+          else
+            echo "warning: vendor/AArchX/runtime is missing (prep/aarchx/README.md): Intel Mac games will not start"
           fi
     settings:
       base:
@@ -538,6 +540,8 @@ targets:
               cp -R "$SRCROOT/vendor/AArchX/runtime/apis32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/apis32"
               cp -R "$SRCROOT/vendor/AArchX/runtime/guest32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/guest32"
             fi
+          else
+            echo "warning: vendor/AArchX/runtime is missing (prep/aarchx/README.md): Intel Mac games will not start"
           fi
           python3 "$SRCROOT/prep/unity-mono/prepare_catalog.py" "$ART/mono-catalog" "$FW/MonoRuntimes" "$EXPANDED_CODE_SIGN_IDENTITY" || exit 1
           # Guest Mach-Os (shackprep.py embed) ride in the host bundle, signed standalone; data stays in Documents.
