@@ -17,6 +17,7 @@ dirty=$(git -C "$here" status --porcelain -- .)
 "$here/ntdll/build.sh"
 "$here/steam-exe.sh"
 "$here/helpers/build.sh"
+"$here/d3dmetal/build.sh"
 mkdir -p "$kit/notproton"
 cp -f "$here/LICENSE" "$here/NOTICE" "$kit/"
 cp -f "$here"/notproton/* "$kit/notproton/"
@@ -57,12 +58,22 @@ Built from https://github.com/Jfishin/MacShack, folder windows-kit/ with git tre
     build tools, headers, import libraries, and winecrt0 + compiler-rt linked into lsteamclient.dll
   $LLVM_MINGW ($LLVM_MINGW_URL)
   Madeira v$MADEIRA_VERSION's arm64ec-windows/ntdll.dll ($MADEIRA_IPA_URL): the detour's addresses
+d3dmetal/ (the D3DMetal engine's pieces; d3dmetal/build.sh):
+  Madeira: Madeira v$MADEIRA_VERSION ($MADEIRA_COMMIT, https://github.com/willfaust/Madeira) with
+    windows-kit/d3dmetal/madeira-d3dmetal.patch, built with Madeira's own build; source-path strings blanked
+  libd3dm_appkit.dylib, libd3dm_coreanalytics.dylib: windows-kit/d3dmetal/stubs/
+  xpsprint.dll: Madeira's Wine at $WINE_COMMIT, unchanged
+  gptk/: Apple's Game Porting Toolkit $GPTK_VERSION redist files, unmodified (Game_Porting_Toolkit_4.0_beta_4.dmg,
+    sha256 $GPTK_DMG_SHA256), under Apple's license, gptk/License.rtf: not GPL, not MacShack's
 EOF
 files="ntdll.patch.json arm64ec-windows/lsteamclient.dll aarch64-unix/lsteamclient.so steam/steam.exe steam/msi.dll
   steam/macshack-launch.exe steamapi-test.exe LICENSE NOTICE SOURCE notproton/NOTICE notproton/LICENSE.lsteamclient
   notproton/LICENSE.steam-shim licenses/madeira-wine-COPYING.LIB licenses/madeira-wine-compiler-rt.txt
   licenses/wine-COPYING.LIB licenses/wine-compiler-rt.txt licenses/wine-libc++.txt licenses/wine-libc++abi.txt
-  licenses/wine-libunwind.txt licenses/mingw-w64-runtime.txt"
+  licenses/wine-libunwind.txt licenses/mingw-w64-runtime.txt
+  d3dmetal/Madeira d3dmetal/libd3dm_appkit.dylib d3dmetal/libd3dm_coreanalytics.dylib d3dmetal/xpsprint.dll
+  d3dmetal/gptk/License.rtf d3dmetal/gptk/Acknowledgements.rtf"
+for f in $GPTK_FILES; do files="$files d3dmetal/gptk/$f"; done
 for f in $files; do [ -s "$kit/$f" ] || { echo "==> the kit lacks $f" >&2; exit 1; }; done
 for f in steamclient.dll steamclient64.dll tier0_s64.dll vstdlib_s64.dll; do   # Valve's: downloaded on the device
   [ ! -e "$kit/steam/$f" ] || { echo "==> $f is Valve's and never in the kit" >&2; exit 1; }

@@ -25,7 +25,7 @@ eval "$(python3 "$here/resolve_madeira.py" --sh "$ntdll")"
 
 CC=/usr/bin/clang   # NotProton builds with the shell's clang; pinned so a PATH with llvm-mingw first gives the same bytes
 TARGET=aarch64-unknown-none-elf
-LD=/opt/homebrew/bin/ld.lld
+LD=${LD:-/opt/homebrew/bin/ld.lld}   # any ld.lld: llvm-mingw's (build/) when Homebrew's lld and llvm drift apart
 OBJCOPY=/opt/homebrew/opt/llvm/bin/llvm-objcopy
 "$CC" -target "$TARGET" -c -Os -ffreestanding -fno-stack-protector \
   -fno-asynchronous-unwind-tables -mgeneral-regs-only -ffixed-x18 "$np/detour.c" -o "$work/detour64_c.o"

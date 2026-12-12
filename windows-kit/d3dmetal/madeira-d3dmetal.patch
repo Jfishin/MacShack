@@ -1,0 +1,163 @@
+Subject: [PATCH] iOS: load Apple's D3DMetal (GPTK) unixlibs for MacShack
+ Play's D3DMetal engine
+
+load_builtin_unixlib binds GPTK's dxgi/d3d11/d3d12/d3d12core/d3d10/nvapi64/nvngx
+PE dlls to the one libd3dshared.dylib in <exe dir>/Frameworks (MADEIRA_D3DMETAL_DIR
+overrides, MADEIRA_D3DMETAL=0 turns it off) and points D3DMETAL_FRAMEWORK_PATH at
+D3DMetal.framework there. Nothing changes when those files are absent.
+
+IOSDisplayShim: D3DMetal objc_retain()s the macdrv client view and calls
+macdrv_init_display_devices first, so client_cocoa_view is one small object per
+HWND (view_create_metal_view takes either form) and init_display_devices is a no-op.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+---
+ app/Madeira/IOSDisplayShim.m   | 36 +++++++++++++++++++--
+ build/ntdll-unix/virtual_ios.c | 59 +++++++++++++++++++++++++++++++++-
+ 2 files changed, 92 insertions(+), 3 deletions(-)
+
+diff --git a/app/Madeira/IOSDisplayShim.m b/app/Madeira/IOSDisplayShim.m
+index 71d4763..d7eda88 100644
+--- a/app/Madeira/IOSDisplayShim.m
++++ b/app/Madeira/IOSDisplayShim.m
+@@ -147,9 +147,36 @@ int madeira_dxmt_has_display_pacing(void) {
+     .client_cocoa_view = (macdrv_view)(uintptr_t)0x1,
+ };
+ 
++/* MADEIRA-D3DM: client_cocoa_view as a real object. DXMT treats the view as an opaque token (the HWND itself);
++ * Apple's D3DMetal objc_retain()s it before handing it back to view_create_metal_view. One object per HWND, kept
++ * for the process (retain/release on it are then harmless); view_create_metal_view takes either form. */
++@interface MadeiraHWNDView : NSObject
++@property (nonatomic) void *hwnd;
++@end
++@implementation MadeiraHWNDView
++@end
++
++static macdrv_view madeira_view_for_hwnd(HWND hwnd) {
++    static NSMutableDictionary<NSNumber *, MadeiraHWNDView *> *views;
++    static dispatch_once_t once;
++    dispatch_once(&once, ^{ views = [NSMutableDictionary dictionary]; });
++    @synchronized (views) {
++        NSNumber *key = @((uintptr_t)hwnd);
++        MadeiraHWNDView *view = views[key];
++        if (!view) { view = [MadeiraHWNDView new]; view.hwnd = hwnd; views[key] = view; }
++        return (__bridge macdrv_view)view;
++    }
++}
++
++/* An HWND is a 32-bit handle; anything above is one of the objects above. */
++static void *madeira_hwnd_of_view(macdrv_view v) {
++    if ((uintptr_t)v >> 32) return ((__bridge MadeiraHWNDView *)(void *)v).hwnd;
++    return (void *)v;
++}
++
+ static struct macdrv_win_data *my_get_win_data(HWND hwnd) {
+     g_fake_win_data.hwnd = hwnd;
+-    g_fake_win_data.client_cocoa_view = (macdrv_view)hwnd;
++    g_fake_win_data.client_cocoa_view = madeira_view_for_hwnd(hwnd);
+     return &g_fake_win_data;
+ }
+ 
+@@ -216,6 +243,7 @@ static void my_release_metal_device(macdrv_metal_device d) {
+ // (see my_get_win_data).
+ static macdrv_metal_view my_view_create_metal_view(macdrv_view v, macdrv_metal_device d) {
+     (void)d;
++    v = (macdrv_view)madeira_hwnd_of_view(v);   /* MADEIRA-D3DM: an HWND or its MadeiraHWNDView */
+     winios_note_swapchain_hwnd((void *)v);   /* [swap-win] */
+     CAMetalLayer *layer = madeira_display_layer_for_hwnd((void *)v);
+     if (!layer) return NULL;
+@@ -280,9 +308,13 @@ static void my_on_main_thread(dispatch_block_t b) {
+ //   xcrun dyld_info -exports Madeira.app/Madeira | grep macdrv_functions
+ // If that prints nothing, Thumper will exit 3 with a white screen.
+ 
++/* MADEIRA-D3DM: Apple's D3DMetal (its swapchain's InitializeForHWND) calls this before anything else; DXMT never
++ * does. One display, already described to Wine by the iOS display code: nothing to refresh. */
++static void my_init_display_devices(BOOL force) { (void)force; }
++
+ __attribute__((used, visibility("default")))
+ struct macdrv_functions_t macdrv_functions = {
+-    .macdrv_init_display_devices    = NULL,
++    .macdrv_init_display_devices    = my_init_display_devices,   /* MADEIRA-D3DM: D3DMetal calls it first */
+     .get_win_data                   = my_get_win_data,
+     .release_win_data               = my_release_win_data,
+     .macdrv_get_cocoa_window        = NULL,
+diff --git a/build/ntdll-unix/virtual_ios.c b/build/ntdll-unix/virtual_ios.c
+index 06cd0d1..ac1b9f1 100644
+--- a/build/ntdll-unix/virtual_ios.c
++++ b/build/ntdll-unix/virtual_ios.c
+@@ -12815,6 +12815,58 @@ static NTSTATUS ios_bind_unixlib_table( void *module, const char *libname, BOOL
+     return STATUS_SUCCESS;
+ }
+ #endif
++#ifdef WINE_IOS
++#include <mach-o/dyld.h>
++/* MADEIRA-D3DM: Apple's D3DMetal (Game Porting Toolkit), its Wine unixlibs converted for iOS and dlopened from
++ * <exe dir>/Frameworks (MADEIRA_D3DMETAL_DIR overrides): the unix side of GPTK's dxgi/d3d11/d3d12/... PE dlls.
++ * Their own lookups (macdrv_functions, NtUser*, ntdll_get_*_file_name, KeUserModeCallback) resolve against the
++ * symbols this image already exports for DXMT. NULL: not a D3DMetal dll, turned off, or the .so did not load. */
++static const void *ios_d3dmetal_unix_funcs( const char *match )
++{
++    static const char *const names[] = { "dxgi", "d3d11", "d3d12", "d3d12core", "d3d10", "nvapi64", "nvngx" };
++    /* GPTK's dxgi.so, d3d11.so, ... are all symlinks to one libd3dshared.dylib: one image, one shared state (the
++     * Win32 dispatch table one dll's init fills is read by the others). Load that one file for every name. */
++    static void *handles[7];
++    static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
++    const char *env = getenv( "MADEIRA_D3DMETAL" ), *base, *end, *dir;
++    char name[32], exe[PATH_MAX], buf[PATH_MAX];
++    uint32_t size = sizeof(exe);
++    size_t len, i;
++    void *h;
++
++    if (!match || (env && env[0] == '0')) return NULL;
++    base = strrchr( match, '/' );
++    base = base ? base + 1 : match;
++    for (end = base; *end && *end != '.'; end++) ;
++    len = end - base;
++    if (!len || len >= sizeof(name)) return NULL;
++    for (i = 0; i < len; i++) name[i] = (base[i] >= 'A' && base[i] <= 'Z') ? base[i] + 32 : base[i];
++    name[len] = 0;
++    if (!strcmp( name, "nvngx-on-metalfx" )) strcpy( name, "nvngx" );
++    for (i = 0; i < 7; i++) if (!strcmp( name, names[i] )) break;
++    if (i == 7) return NULL;
++
++    pthread_mutex_lock( &lock );
++    if (!(h = handles[i]))
++    {
++        if (!(dir = getenv( "MADEIRA_D3DMETAL_DIR" )))
++        {
++            char *slash;
++            if (_NSGetExecutablePath( exe, &size ) || !(slash = strrchr( exe, '/' ))) { pthread_mutex_unlock( &lock ); return NULL; }
++            strcpy( slash, "/Frameworks" );
++            dir = exe;
++        }
++        snprintf( buf, sizeof(buf), "%s/D3DMetal.framework/D3DMetal", dir );
++        setenv( "D3DMETAL_FRAMEWORK_PATH", buf, 0 );   /* GPTK's dxgi.so dlopens D3DMetal from here */
++        snprintf( buf, sizeof(buf), "%s/libd3dshared.dylib", dir );
++        h = handles[i] = dlopen( buf, RTLD_NOW );
++        dprintf( 2, "[unixlib] D3DMetal %s: dlopen(%s) %s%s\n", names[i], buf, h ? "ok" : "FAILED: ", h ? "" : dlerror() );
++    }
++    pthread_mutex_unlock( &lock );
++    return h ? dlsym( h, "__wine_unix_call_funcs" ) : NULL;
++}
++#endif
++
+ static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
+ {
+     NTSTATUS (*entry)(void) = NULL;
+@@ -12866,7 +12918,12 @@ static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs
+          * so they have no layout to get wrong. */
+         const char *libname = NULL;
+         const void *funcs64 = NULL, *funcs_wow64 = NULL;
+-        if (match && strstr(match, "winemetal")) {
++        const void *d3dm = wow ? NULL : ios_d3dmetal_unix_funcs( match ? match : modname );   /* MADEIRA-D3DM */
++        if (d3dm) {
++            libname = "GPTK (D3DMetal)";
++            funcs64 = d3dm;
++            funcs_wow64 = NULL;
++        } else if (match && strstr(match, "winemetal")) {
+             libname = "winemetal";
+             funcs64 = (const void *)dxmt_winemetal_unix_call_funcs;
+             funcs_wow64 = (const void *)dxmt_winemetal_unix_call_wow64_funcs;
+-- 
+2.54.0 (Apple Git-157)
+

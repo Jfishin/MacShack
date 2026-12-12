@@ -34,5 +34,16 @@ notproton/, kept as it ships them):
   Madeira v0.2.0's build/madeira_cfg.h (GPL-3.0-or-later): a header Madeira's Wine includes, there only so Wine's
   build configures; none of it is in the kit.
 
+The D3DMetal engine's pieces (d3dmetal/, kit folder d3dmetal/):
+  Madeira (https://github.com/willfaust/Madeira) v0.2.0, GPL-3.0-or-later with the Madeira Converter Exception, with
+  d3dmetal/madeira-d3dmetal.patch (same license): its app's executable, built with Madeira's own build. Its source is
+  Madeira v0.2.0 and that patch.
+  xpsprint.dll: Wine's, built unchanged from Madeira's Wine at the pinned commit (LGPL-2.1-or-later).
+  d3dmetal/stubs/: MacShack's, GPL-3.0-or-later.
+  gptk/: Apple's Game Porting Toolkit 4.0 beta 4 redist files, exactly as Apple publishes them, under Apple's license
+  (gptk/License.rtf, gptk/Acknowledgements.rtf), NOT under this folder's GPL and not MacShack's. That license allows
+  their distribution for non-commercial purposes only; MacShack is free and carries them for that use. MacShack
+  changes them only on the user's device (their build version and links, for iOS), never in the kit.
+
 MacShack's own files here (scripts, helpers/): GPL-3.0-or-later (LICENSE), Copyright the MacShack authors.
 Valve's Steam client files are never part of the kit: the device downloads them from Valve.
