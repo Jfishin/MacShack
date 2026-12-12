@@ -34,6 +34,10 @@ here than in Madeira's own app.
 On Madeira 0.2.0 (11-06): Victory Heat Rally plays through Steam (NotProton's steam.exe and lsteamclient), about 51 fps.
 The games brought up on 0.1.3 (Advent NEON, Pizzapocalypse 2, Remnant: From the Ashes, Team Dehdehbon) need retesting.
 
+On the D3DMetal engine ("MacShack Play (D3DMetal)" in the game's Compatibility, Apple's Game Porting Toolkit 4.0
+beta 4; 12-11, iPad Pro M5): Penny's Big Breakaway plays; ANIMAL WELL boots (it imports `xpsprint.dll`, which
+Madeira 0.2.0 leaves out: the D3DMetal engine carries Wine's). A Direct3D 12 clear-and-present test holds 60 fps.
+
 Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
 needs the iPad on Full Screen Apps.
 

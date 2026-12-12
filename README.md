@@ -17,8 +17,9 @@ Big Picture, sign-in, downloads, cloud saves and controllers, the way they work 
   code for iOS and signs it on the device; the game's files stay untouched.
 - **Intel Mac games** are translated to ARM as they run, by [AArchX](https://github.com/mont127/AArchX).
 - **Windows games** (optional) run in **MacShack Play**, a companion app, on Will Faust's Madeira (Wine) engine. Set
-  them up once, then install them from Big Picture and press Play, as on a Steam Deck. *Early, but real games play;*
-  how well a game runs mostly depends on Madeira.
+  them up once, then install them from Big Picture and press Play, as on a Steam Deck. Direct3D goes through DXMT or,
+  per game, Apple's D3DMetal (Direct3D 12 too). *Early, but real games play;* how well a game runs mostly depends on
+  Madeira.
 - **Steam, built in.** Valve's macOS Steam client runs inside MacShack in Big Picture mode, set up on the device from
   Valve's servers. When you set up Windows games, Steam Play compatibility tools are enabled by
   [NotProton](https://github.com/NotProtonNot/NotProton); until then Steam stays exactly as Valve ships it.
@@ -190,11 +191,11 @@ installed.
    | Piece | Downloaded from |
    |---|---|
    | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.2.0 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
-   | Windows kit: Steam bridge, `steam.exe` and helpers ([windows-kit/](windows-kit/)) | this repository's `windows-kit` release |
+   | Windows kit: Steam bridge, `steam.exe` and helpers ([windows-kit/](windows-kit/)); the D3DMetal engine's pieces: Madeira with a small patch, and Apple's Game Porting Toolkit files, unmodified | this repository's `windows-kit` release |
    | Steam's Windows files | Valve's servers |
 
    Each download is checked against a pinned checksum. MacShack then applies NotProton's small patch to your copy of
-   the engine and signs the engine with your certificate for MacShack Play.
+   the engine, makes the second engine (below) and signs both with your certificate for MacShack Play.
 3. **Restart MacShack** (swipe it away in the app switcher and open it again). Steam now offers Windows games: install
    one to the "MacShack Play" library and press Play. It runs in MacShack Play, with Steam behind it in MacShack.
 
@@ -203,6 +204,15 @@ MacShack Play's section (resolution and scaling, frame rate limit, MetalFX upsca
 compatibility switches, each with a note on what it does). They are kept in the game's launch options. With nothing
 chosen a game gets a size that fills this screen. A hardware keyboard, mouse or trackpad reaches the game as itself,
 not as a controller, and the on-screen controller hides while one is in use.
+
+**Two engines.** Every Windows game runs on Madeira's Wine and FEX. For Direct3D there are two choices, picked per
+game in Steam, under **Properties > Compatibility > Force the use of a specific Steam Play compatibility tool**:
+
+- **MacShack Play** (the default): Madeira as Will Faust publishes it, Direct3D 11 through DXMT.
+- **MacShack Play (D3DMetal)**: Apple's D3DMetal from the [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/),
+  Direct3D 11 and 12. Some games only run on one of the two; [docs/compat-status.md](docs/compat-status.md) says which.
+  The kit carries Apple's files as Apple publishes them; your device converts them for iOS (their platform and links,
+  as MacShack does for Mac games) and signs them. Apple's license allows this for non-commercial use only.
 
 **Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
@@ -230,6 +240,7 @@ MacShack stands on these projects:
 | [NotProton](https://github.com/NotProtonNot/NotProton) (Steam Play on macOS): its Steam bridge, `ntdll` detour and `steam.exe`, the approach MacShack Play follows | `windows-kit/`, built from NotProton v1.0.3 | GPL-3.0 |
 | [Proton](https://github.com/ValveSoftware/Proton) by Valve: `lsteamclient` and `steam_helper`, through NotProton | `windows-kit/` | Steamworks SDK license; BSD-3-Clause |
 | Wine, LLVM and mingw-w64 runtime parts inside the Windows kit's programs | `windows-kit/` (texts in the kit's `licenses/`) | their own licenses |
+| Apple's [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) 4.0 beta 4: D3DMetal and its Wine dlls (the D3DMetal engine) | in the Windows kit, unmodified (`windows-kit/d3dmetal/build.sh`); converted for iOS on your device | Apple's Game Porting Toolkit license (non-commercial use and distribution); not MacShack's |
 
 Thanks also to [StikDebug](https://github.com/StikDebug/StikDebug) and
 [idevice_pair](https://github.com/jkcoxson/idevice_pair), which make JIT possible on a stock iPhone.
