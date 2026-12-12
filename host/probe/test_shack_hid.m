@@ -18,6 +18,7 @@ void IOHIDDeviceRegisterInputReportCallback(void *, uint8_t *, CFIndex, void (*)
 CFArrayRef IOHIDDeviceCopyMatchingElements(void *, CFDictionaryRef, uint32_t);
 int32_t IOHIDDeviceGetValue(void *, void *, void **);
 CFIndex IOHIDValueGetIntegerValue(void *);
+uint64_t IOHIDValueGetTimeStamp(void *);
 void *IOHIDQueueCreate(CFAllocatorRef, void *, CFIndex, uint32_t);
 void IOHIDQueueAddElement(void *, void *);
 void IOHIDQueueStart(void *);
@@ -211,6 +212,14 @@ int main(void) { @autoreleasepool {
     assert(gReport[13] == 0 && u32(gReport + 14) == 0);
     qv = IOHIDQueueCopyNextValueWithTimeout(q, 0); assert(qv && IOHIDValueGetIntegerValue(qv) == 32768); CFRelease(qv);   // x back to center
     qv = IOHIDQueueCopyNextValueWithTimeout(q, 0); assert(qv && IOHIDValueGetIntegerValue(qv) == 0); CFRelease(qv);       // hat released
+
+    // An Intel game under AArchX reads its clock in nanoseconds; its events come stamped in the same clock
+    setenv("OCERZ_JIT_POOL", "test", 1);
+    ShackHIDTestSet(dev, 1, 0, 0, NO, NO, 0); spin(); unsetenv("OCERZ_JIT_POOL");
+    qv = IOHIDQueueCopyNextValueWithTimeout(q, 0);
+    int64_t age = (int64_t)(clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - IOHIDValueGetTimeStamp(qv));
+    assert(age >= 0 && age < 2000000000LL); CFRelease(qv);
+    ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin(); CFRelease(IOHIDQueueCopyNextValueWithTimeout(q, 0));
 
     // A full queue (Rewired asks for 10; moving sticks fill it between its reads) never loses an element's last value:
     // A pressed and released, then the stick moving, in a queue of 2. Dropping the oldest lost the release (A stuck,

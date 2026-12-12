@@ -191,6 +191,7 @@ static NSArray<NSString *> *ShackParseArgs(NSArray<NSString *> *lines, BOOL *wat
         if ([t hasPrefix:@"--shack-env="]) {
             NSString *kv = [t substringFromIndex:12]; NSRange eq = [kv rangeOfString:@"="];
             if (eq.location != NSNotFound && eq.location) setenv([kv substringToIndex:eq.location].UTF8String, [kv substringFromIndex:NSMaxRange(eq)].UTF8String, 1);
+            NSLog(@"[MacShack] --shack-env %@", kv);
             continue;
         }
         if ([t hasPrefix:@"--shack-jit-mb="]) { if (jitMBOut) { int mb = [t substringFromIndex:15].intValue; *jitMBOut = mb >= 16 && mb <= 1024 ? mb : 128; } continue; }

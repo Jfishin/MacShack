@@ -179,6 +179,14 @@ typedef struct {
 
 // ponytail: first 40 lines per call site, enough to see how a guest drives HID; remove once guests are known-good.
 #define TRACE(fmt, ...) do { static int n_; if (n_++ < 40) fprintf(stderr, "[ShackHID] " fmt "\n", ##__VA_ARGS__); } while (0)
+// SHACK_HID_TRACE=1 (a Steam launch option): every button and hat value a game gets, and how (queue, poll, callback).
+static BOOL Traced(const Spec *s) {
+    static int on = -1; if (on < 0) on = getenv("SHACK_HID_TRACE") && atoi(getenv("SHACK_HID_TRACE"));
+    return on && s && (s->page != 1 || s->usage == 0x39);
+}
+static double Since(void) { static CFAbsoluteTime t0; if (!t0) t0 = CFAbsoluteTimeGetCurrent(); return CFAbsoluteTimeGetCurrent() - t0; }
+#define BTRACE(s, v, fmt, ...) do { if (Traced(s)) fprintf(stderr, "[ShackHID] %.3f %u/%u=%ld " fmt "\n", \
+    Since(), (s)->page, (s)->usage, (long)(v), ##__VA_ARGS__); } while (0)
 static const char *LoopName(CFRunLoopRef rl) { return !rl ? "none" : rl == CFRunLoopGetMain() ? "main" : "thread"; }
 static const char *Str(CFStringRef s) { static char b[128]; if (!s) return "(null)"; CFStringGetCString(s, b, sizeof b, kCFStringEncodingUTF8); return b; }
 
@@ -291,11 +299,15 @@ static void Announce(SHManager *m) {
     }
 }
 
+// An event's time in the guest's clock: AArchX gives Intel code an Intel Mac's mach_absolute_time, nanoseconds with a 1/1
+// timebase (m32_libsystem.c, syscall.c), while this host's counts 24 MHz ticks. Stamped in ticks, every pad event an Intel
+// game read looked about 40 times older than its own now (Cuphead, 12-10: buttons stuck held, others ignored for a while).
+static uint64_t GuestTime(void) { return getenv("OCERZ_JIT_POOL") ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : mach_absolute_time(); }
 static SHValue *NewValue(SHElement *e, CFIndex v, uint64_t t) { SHValue *x = [SHValue new]; x->element = e; x->integer = v; x->time = t; return x; }
 static SHValue *CurrentValue(SHElement *e) {
     CFIndex v = e->spec ? Extract(e->device->report, e->spec) : 0;
     SHValue *x = e->lastValue;
-    if (!x || x->integer != v) { x = NewValue(e, v, mach_absolute_time()); e->lastValue = x; }
+    if (!x || x->integer != v) { x = NewValue(e, v, GuestTime()); e->lastValue = x; }
     return x;
 }
 
@@ -328,7 +340,7 @@ static void DropSuperseded(SHQueue *q, SHValue *next) {
 // A new report: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
 static void Deliver(SHDevice *d, const uint8_t *next) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
-    uint64_t now = mach_absolute_time();
+    uint64_t now = GuestTime(), sent = mach_absolute_time();
     for (int k = 0; k < 2; k++) {
         SHClient *c = &d->c[k];
         if (!(c->reportCB || c->reportTimeCB) || !c->reportBuf) continue;
@@ -344,7 +356,7 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
                 time_t t = time(NULL); char hms[16]; strftime(hms, sizeof hms, "%H:%M:%S", localtime(&t));
                 mach_timebase_info_data_t tb; mach_timebase_info(&tb);
                 fprintf(stderr, "[ShackHID] %s report to %p after %.1f ms: hat %u buttons %02x %02x %02x %02x\n", hms, d,
-                        (double)(mach_absolute_time() - now) * tb.numer / tb.denom / 1e6, buf[13], buf[14], buf[15], buf[16], buf[17]);
+                        (double)(mach_absolute_time() - sent) * tb.numer / tb.denom / 1e6, buf[13], buf[14], buf[15], buf[16], buf[17]);
             }
             if (cb) cb(ctx, kSuccess, (__bridge void *)d, 0 /* input */, 1, buf, n); else tcb(ctx, kSuccess, (__bridge void *)d, 0, 1, buf, n, now);
         });
@@ -358,15 +370,16 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
         SHValue *v = NewValue(e, Extract(next, e->spec), now); e->lastValue = v;
         for (int k = 0; k < 2; k++) if (d->c[k].valueCB) {
             CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
-            ValueCB cb = d->c[k].valueCB; void *ctx = d->c[k].valueCtx; Post(rl, mode, ^{ cb(ctx, kSuccess, (__bridge void *)d, (__bridge void *)v); });
+            ValueCB cb = d->c[k].valueCB; void *ctx = d->c[k].valueCtx; Post(rl, mode, ^{ BTRACE(v->element->spec, v->integer, "value callback"); cb(ctx, kSuccess, (__bridge void *)d, (__bridge void *)v); });
         }
         for (SHManager *m in gManagers) if (m->valueCB && [m->announced containsObject:d]) {
-            ValueCB cb = m->valueCB; void *ctx = m->valueCtx; Post(m->rl, m->mode, ^{ cb(ctx, kSuccess, (__bridge void *)m, (__bridge void *)v); });
+            ValueCB cb = m->valueCB; void *ctx = m->valueCtx; Post(m->rl, m->mode, ^{ BTRACE(v->element->spec, v->integer, "value callback"); cb(ctx, kSuccess, (__bridge void *)m, (__bridge void *)v); });
         }
         for (SHQueue *q in gQueues) {
             if (q->device != d || !q->started || ![q->elements containsObject:e]) continue;
             if ((CFIndex)q->pending.count >= q->depth) DropSuperseded(q, v);
             [q->pending addObject:v];
+            BTRACE(e->spec, v->integer, "queued in %p (%lu pending)", q, (unsigned long)q->pending.count);
             if (q->availCB) { CallbackCB cb = q->availCB; void *ctx = q->availCtx; Post(q->rl, q->mode, ^{ cb(ctx, kSuccess, (__bridge void *)q); }); }
         }
     }
@@ -378,7 +391,7 @@ static void ResendReport(SHDevice *d, int k) {
     if (!(c->reportCB || c->reportTimeCB) || !c->reportBuf) return;
     CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
     ReportCB cb = c->reportCB; ReportTimeCB tcb = c->reportTimeCB; void *ctx = c->reportCtx; uint8_t *buf = c->reportBuf;
-    CFIndex n = MIN(c->reportLen, REPORT_LEN); NSData *copy = [NSData dataWithBytes:d->report length:REPORT_LEN]; uint64_t now = mach_absolute_time();
+    CFIndex n = MIN(c->reportLen, REPORT_LEN); NSData *copy = [NSData dataWithBytes:d->report length:REPORT_LEN]; uint64_t now = GuestTime();
     NSUInteger gen = c->reportGen;
     Post(rl, mode, ^{
         if (!CopyIfCurrent(d, k, gen, buf, copy, n)) return;
@@ -691,7 +704,8 @@ CFArrayRef IOHIDDeviceCopyMatchingElements(void *dev, CFDictionaryRef matching, 
 }
 IOReturn IOHIDDeviceGetValue(void *dev, void *elem, void **pValue) {
     if (!pValue) return kSuccess;
-    *pValue = (__bridge void *)LOCKED(CurrentValue(OBJ(SHElement, elem))); return kSuccess;
+    SHValue *v = LOCKED(CurrentValue(OBJ(SHElement, elem))); *pValue = (__bridge void *)v;
+    BTRACE(v->element->spec, v->integer, "polled"); return kSuccess;
 }
 IOReturn IOHIDDeviceGetValueWithOptions(void *dev, void *elem, void **pValue, uint32_t options) { return IOHIDDeviceGetValue(dev, elem, pValue); }
 IOReturn IOHIDDeviceSetValue(void *dev, void *elem, void *value) { return kSuccess; }   // no output elements
@@ -767,12 +781,13 @@ Boolean IOHIDElementSetProperty(void *e, CFStringRef key, CFTypeRef v) { return 
 CFTypeID IOHIDValueGetTypeID(void) { return RealTypeID("IOHIDValueGetTypeID"); }
 void *IOHIDValueCreateWithIntegerValue(CFAllocatorRef a, void *elem, uint64_t t, CFIndex v) { return (void *)CFBridgingRetain(NewValue(E(elem), v, t)); }
 void *IOHIDValueGetElement(void *v) { return (__bridge void *)V(v)->element; }
-uint64_t IOHIDValueGetTimeStamp(void *v) { return V(v)->time; }
+uint64_t IOHIDValueGetTimeStamp(void *v) { BTRACE(V(v)->element->spec, V(v)->integer, "%p time %llu", v, V(v)->time); return V(v)->time; }
 CFIndex IOHIDValueGetLength(void *v) { const Spec *s = V(v)->element->spec; return s ? (s->bits + 7) / 8 : 0; }
-const uint8_t *IOHIDValueGetBytePtr(void *v) { return (const uint8_t *)&V(v)->integer; }   // little-endian, so the low bytes come first
-CFIndex IOHIDValueGetIntegerValue(void *v) { return V(v)->integer; }
+const uint8_t *IOHIDValueGetBytePtr(void *v) { BTRACE(V(v)->element->spec, V(v)->integer, "%p bytes", v); return (const uint8_t *)&V(v)->integer; }   // little-endian, so the low bytes come first
+CFIndex IOHIDValueGetIntegerValue(void *v) { BTRACE(V(v)->element->spec, V(v)->integer, "%p integer", v); return V(v)->integer; }
 // type 0 = calibrated (-1..1 for axes, 0..1 for one-sided ranges), 1 = physical, 2 = exponent.
 double IOHIDValueGetScaledValue(void *v, uint32_t type) {
+    BTRACE(V(v)->element->spec, V(v)->integer, "%p scaled type %u", v, type);
     const Spec *s = V(v)->element->spec; if (!s || s->max == s->min) return V(v)->integer;
     double t = (double)(V(v)->integer - s->min) / (s->max - s->min);
     if (type == 1) return s->pmin + t * (s->pmax - s->pmin);
@@ -806,9 +821,9 @@ void IOHIDQueueStart(void *q) {
 void IOHIDQueueStop(void *q) { [gLock lock]; Q(q)->started = NO; [gLock unlock]; }
 // ponytail: never blocks for `timeout`; every caller seen polls once per frame.
 void *IOHIDQueueCopyNextValueWithTimeout(void *q, CFTimeInterval timeout) {
-   
     SHQueue *x = Q(q); SHValue *v = nil;
     [gLock lock]; if (x->pending.count) { v = x->pending[0]; [x->pending removeObjectAtIndex:0]; } [gLock unlock];
+    if (v) BTRACE(v->element->spec, v->integer, "taken from %p as %p", q, v);
     return v ? (void *)CFBridgingRetain(v) : NULL;
 }
 void *IOHIDQueueCopyNextValue(void *q) { return IOHIDQueueCopyNextValueWithTimeout(q, 0); }
