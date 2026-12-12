@@ -84,8 +84,14 @@ NSString *ShackSteamPlayCheck(NSString *path) { return patchFile(path, NO); }
 
 NSString *const ShackSteamPlayTool = @"macshack_proton";
 
+NSString *const ShackSteamPlayToolD3DM = @"macshack_proton_d3dm";
+
 BOOL ShackSteamPlayIsTool(const char *path) {
-    return path && strstr(path, "/compatibilitytools.d/macshack_proton/") != NULL;
+    return path && (strstr(path, "/compatibilitytools.d/macshack_proton/") || ShackSteamPlayIsD3DMTool(path));
+}
+
+BOOL ShackSteamPlayIsD3DMTool(const char *path) {
+    return path && strstr(path, "/compatibilitytools.d/macshack_proton_d3dm/") != NULL;
 }
 
 NSString *ShackVDFAddCompatMapping(NSString *config, NSString *tool) {
@@ -139,20 +145,28 @@ void ShackSteamPlaySetup(NSString *steam, NSURL *group) {
     // when STEAM_EXTRA_COMPAT_TOOLS_PATHS names it. `run` is never executed: Steam's spawn of it is a Windows program
     // for MacShack Play (ShackSteamClient.m).
     NSString *tools = [steam stringByAppendingPathComponent:@"compatibilitytools.d"];
-    NSString *dir = [tools stringByAppendingPathComponent:ShackSteamPlayTool];
-    [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
-    NSDictionary<NSString *, NSString *> *files = @{
-        @"compatibilitytool.vdf": [NSString stringWithFormat:@"\"compatibilitytools\"\n{\n\t\"compat_tools\"\n\t{\n\t\t\"%@\"\n\t\t{\n"
-                                   "\t\t\t\"install_path\"\t\t\".\"\n\t\t\t\"display_name\"\t\t\"MacShack Play\"\n"
-                                   "\t\t\t\"from_oslist\"\t\t\"windows\"\n\t\t\t\"to_oslist\"\t\t\"macos\"\n\t\t}\n\t}\n}\n", ShackSteamPlayTool],
-        @"toolmanifest.vdf": @"\"manifest\"\n{\n\t\"version\"\t\t\"2\"\n\t\"commandline\"\t\t\"/run %verb%\"\n}\n",
-        @"run": @"#!/bin/sh\n# MacShack: Steam starts this for a Windows game; MacShack runs the game in MacShack Play instead.\nexit 1\n",
-    };
-    for (NSString *name in files) {
-        NSString *path = [dir stringByAppendingPathComponent:name];
-        if ([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] isEqualToString:files[name]]) continue;
-        [files[name] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        [fm setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:path error:nil];
+    // The D3DMetal tool only while its engine is there (made at Windows setup from the kit: WindowsKit.layOutD3DMetal).
+    BOOL d3dm = group && [fm fileExistsAtPath:[group.path stringByAppendingPathComponent:@"Windows/engine-d3dm/MadeiraEngine.dylib"]];
+    for (NSArray<NSString *> *tool in @[@[ShackSteamPlayTool, @"MacShack Play"], @[ShackSteamPlayToolD3DM, @"MacShack Play (D3DMetal)"]]) {
+        NSString *dir = [tools stringByAppendingPathComponent:tool[0]];
+        if (tool[0] == ShackSteamPlayToolD3DM && !d3dm) {
+            if ([fm fileExistsAtPath:dir] && [fm removeItemAtPath:dir error:nil]) NSLog(@"[MacShack] Steam Play: no D3DMetal engine, removed the %@ tool", tool[0]);
+            continue;
+        }
+        [fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:nil];
+        NSDictionary<NSString *, NSString *> *files = @{
+            @"compatibilitytool.vdf": [NSString stringWithFormat:@"\"compatibilitytools\"\n{\n\t\"compat_tools\"\n\t{\n\t\t\"%@\"\n\t\t{\n"
+                                       "\t\t\t\"install_path\"\t\t\".\"\n\t\t\t\"display_name\"\t\t\"%@\"\n"
+                                       "\t\t\t\"from_oslist\"\t\t\"windows\"\n\t\t\t\"to_oslist\"\t\t\"macos\"\n\t\t}\n\t}\n}\n", tool[0], tool[1]],
+            @"toolmanifest.vdf": @"\"manifest\"\n{\n\t\"version\"\t\t\"2\"\n\t\"commandline\"\t\t\"/run %verb%\"\n}\n",
+            @"run": @"#!/bin/sh\n# MacShack: Steam starts this for a Windows game; MacShack runs the game in MacShack Play instead.\nexit 1\n",
+        };
+        for (NSString *name in files) {
+            NSString *path = [dir stringByAppendingPathComponent:name];
+            if ([[NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] isEqualToString:files[name]]) continue;
+            [files[name] writeToFile:path atomically:YES encoding:NSUTF8StringEncoding error:nil];
+            [fm setAttributes:@{NSFilePosixPermissions: @0755} ofItemAtPath:path error:nil];
+        }
     }
     setenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS", tools.fileSystemRepresentation, 1);
     // Windows-only games use the tool: Steam's own global mapping, as "Enable Steam Play for all other titles" sets it.
@@ -250,11 +264,13 @@ NSString *ShackVDFRemoveLibrary(NSString *folders, NSString *path) {
 
 void ShackSteamPlayRemove(NSString *steam, NSURL *group) {
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *dir = [[steam stringByAppendingPathComponent:@"compatibilitytools.d"] stringByAppendingPathComponent:ShackSteamPlayTool];
-    if ([fm fileExistsAtPath:dir] && [fm removeItemAtPath:dir error:nil]) NSLog(@"[MacShack] Steam Play off: removed the %@ tool", ShackSteamPlayTool);
+    for (NSString *tool in @[ShackSteamPlayTool, ShackSteamPlayToolD3DM]) {
+        NSString *dir = [[steam stringByAppendingPathComponent:@"compatibilitytools.d"] stringByAppendingPathComponent:tool];
+        if ([fm fileExistsAtPath:dir] && [fm removeItemAtPath:dir error:nil]) NSLog(@"[MacShack] Steam Play off: removed the %@ tool", tool);
+        edit([steam stringByAppendingPathComponent:@"config/config.vdf"], nil,
+             ^NSString *(NSString *t) { return ShackVDFRemoveCompatMapping(t, tool); });
+    }
     unsetenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS");
-    edit([steam stringByAppendingPathComponent:@"config/config.vdf"], nil,
-         ^NSString *(NSString *t) { return ShackVDFRemoveCompatMapping(t, ShackSteamPlayTool); });
     if (!group) return;
     NSString *library = [group.path stringByAppendingPathComponent:@"SteamLibrary"];
     for (NSString *folders in @[@"steamapps/libraryfolders.vdf", @"config/libraryfolders.vdf"])

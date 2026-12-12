@@ -287,7 +287,10 @@ static NSString *linkGame(NSString *prefix, NSString *game, NSString *folder) {
 NSString *MadeiraEngineDirectory(void) {
     NSString *macshack = [NSBundle.mainBundle.bundleIdentifier stringByDeletingPathExtension];   // Play's id is MacShack's + ".play"
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(macshack)];
-    return group ? [group.path stringByAppendingPathComponent:@"Windows/engine"] : nil;
+    // MACSHACK_ENGINE=d3dm (Play sets it from the launch's "engine"): the D3DMetal engine, Windows/engine-d3dm.
+    const char *variant = getenv("MACSHACK_ENGINE");
+    NSString *name = variant && !strcmp(variant, "d3dm") ? @"Windows/engine-d3dm" : @"Windows/engine";
+    return group ? [group.path stringByAppendingPathComponent:name] : nil;
 }
 
 // Holds the panel at the rate a frame-rate mode needs (Madeira's ProMotionIntent): without a display link asking for

@@ -88,7 +88,7 @@ double ShackSteamUIRenderScale(void) {
     NSString *steamRoot = [home stringByAppendingPathComponent:@"Library/Application Support/Steam"];
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
     BOOL steamPlay = ShackWindowsGamesOn();
-    if (steamPlay) { ShackSteamPlaySetup(steamRoot, group); ShackSteamWebInstall(); }   // and Properties > Compatibility
+    if (steamPlay) { ShackSteamPlaySetup(steamRoot, group); ShackSteamWebInstall(); }   // and Properties > Compatibility (D3DMetal too, when set up)
     else ShackSteamPlayRemove(steamRoot, group);
     ShackSteamPrepareHelperFiles(steamPlay);   // private images a newer MacShack added (steamclient_h, steamclient_g), steamclient as Steam Play wants it
     ShackHooksInstall(bundle, exePath, code);

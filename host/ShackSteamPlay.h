@@ -17,6 +17,12 @@ NSString *ShackSteamPlayCheck(NSString *path);
 // tools) and whether a program Steam starts is its `run`, i.e. a Windows program for MacShack Play.
 extern NSString *const ShackSteamPlayTool;
 BOOL ShackSteamPlayIsTool(const char *_Nullable path);
+// The second tool, "MacShack Play (D3DMetal)": the same MacShack Play with the engine in Windows/engine-d3dm (Madeira
+// with Apple's D3DMetal for Direct3D 11/12 in place of DXMT; WindowsKit.layOutD3DMetal). Offered only while that
+// engine is in the App Group.
+// ShackSteamPlayIsTool is YES for it too; ShackSteamPlayIsD3DMTool tells the two apart.
+extern NSString *const ShackSteamPlayToolD3DM;
+BOOL ShackSteamPlayIsD3DMTool(const char *_Nullable path);
 
 // Before steam_osx starts: the tool in <steamRoot>/compatibilitytools.d (STEAM_EXTRA_COMPAT_TOOLS_PATHS), Steam's
 // global mapping to it (Windows-only games use it), and the App Group's SteamLibrary as a Steam library (Windows games

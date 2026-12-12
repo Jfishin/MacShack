@@ -556,7 +556,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
 // arguments and go to Play (play/PlayOptions.m); anything else stays an argument to the game.
 // ponytail: launch options that contain %command% put the tokens before the tool's path, where this does not look;
 // the panel never writes %command%. Look at argv[0...] too if someone needs both.
-static int startWindowsProgram(pid_t *pid, char *const argv[], char *const envp[]) {
+static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[], char *const envp[]) {
     int argc = 0;
     while (argv && argv[argc]) argc++;
     NSString *verb = argc > 1 ? @(argv[1]) : @"";
@@ -587,12 +587,15 @@ static int startWindowsProgram(pid_t *pid, char *const argv[], char *const envp[
         @"args": [args componentsJoinedByString:@" "], @"options": [options componentsJoinedByString:@" "],
         // NotProton's launch, for the Steam API in Windows games (lsteamclient, the ntdll detour, Valve's DLLs in the prefix),
         // started by its steam.exe; Play prepares Valve's steamclient for it first.
-        @"steam": @"1", @"shim": @"1"};
+        @"steam": @"1", @"shim": @"1",
+        // "MacShack Play (D3DMetal)" chosen for the game: Play runs it on the engine in Windows/engine-d3dm.
+        @"engine": ShackSteamPlayIsD3DMTool(tool) ? @"d3dm" : @""};
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
     say([@"Steam Play: " stringByAppendingString:ShackSteamPreparePlayFiles(group, [ShackPlayHostBundleID() stringByAppendingString:@".play"])]);
     gWindows.status = 0;
     gWindows.state = 1;
-    say([NSString stringWithFormat:@"Steam Play: %s runs in MacShack Play as pid %d", argv[2], kWindowsPid]);
+    say([NSString stringWithFormat:@"Steam Play: %s runs in MacShack Play%@ as pid %d", argv[2],
+         query[@"engine"].length ? @" (D3DMetal)" : @"", kWindowsPid]);
     ShackPlayStart(@"run", query, ^(int status) {
         gWindows.status = status;
         gWindows.state = 2;
@@ -625,7 +628,7 @@ void ShackSteamPlaySteamProbe(NSString *mode, NSDictionary<NSString *, NSString 
 
 static int steamPosixSpawn(pid_t *pid, const char *path, const posix_spawn_file_actions_t *actions, const posix_spawnattr_t *attr,
                            char *const argv[], char *const envp[]) {
-    if (ShackSteamPlayIsTool(path)) return startWindowsProgram(pid, argv, envp);
+    if (ShackSteamPlayIsTool(path)) return startWindowsProgram(path, pid, argv, envp);
     NSString *app = path ? steamGameApp(path) : nil;
     if (!app) {   // anything else goes to libShackSteamClient's refusal (SteamProcess.c), logged as before
         static int (*refuse)(pid_t *, const char *, const posix_spawn_file_actions_t *, const posix_spawnattr_t *, char *const[], char *const[]);

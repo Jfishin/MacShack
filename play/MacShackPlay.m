@@ -425,7 +425,9 @@ static void copyIn(NSString *folder, NSString *common) {
 }
 
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
-    note(@"MacShack Play: %@ (pid %d), MacShack is %@", query[@"exe"], getpid(), g_macshack);
+    // Before anything asks MadeiraEngineDirectory: which engine this run loads.
+    if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
+    note(@"MacShack Play: %@ (pid %d), MacShack is %@, engine %@", query[@"exe"], getpid(), g_macshack, MadeiraEngineDirectory().lastPathComponent);
     copyIn(@"copy-in", [query[@"install"] stringByDeletingLastPathComponent]);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
     NSString *exe = query[@"exe"] ?: @"cube-x64.exe", *resultName = query[@"result"];
@@ -512,6 +514,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (request[@"game"]) {
         ShackPlayApplyOptions(query[@"options"], request, compat.length ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
         if (query[@"options"].length) note(@"settings: %@", query[@"options"]);
+    } else if (query[@"options"].length) {   // a test run's settings (--play-options): the same tokens, no per-game file
+        ShackPlayApplyOptions(query[@"options"], request, nil, setOption);
+        note(@"settings: %@", query[@"options"]);
     }
     __block CAMetalLayer *layer;
     dispatch_sync(dispatch_get_main_queue(), ^{

@@ -94,9 +94,32 @@ int main(void) {
         CHECK([kept containsString:@"\"268910\""] && [kept containsString:@"\"CompatToolMapping\""] && ![kept containsString:@"macshack_proton"]);
         CHECK([ShackVDFRemoveLibrary(added, @"/private/var/g/SteamLibrary") isEqualToString:folders]);
         CHECK(ShackVDFRemoveLibrary(folders, @"/private/var/g/SteamLibrary") == nil);
-        // The whole switch off: the tool, the mapping and the library entry go; the library's files stay; twice is once.
+        // The D3DMetal tool: absent without its engine; once Windows/engine-d3dm holds one, a second tool with its own
+        // name, told apart from the first by path; gone again with the engine.
+        NSString *d3dmTool = [fresh stringByAppendingPathComponent:@"compatibilitytools.d/macshack_proton_d3dm"];
+        CHECK(![fm fileExistsAtPath:d3dmTool]);
+        NSString *d3dmEngine = [group stringByAppendingPathComponent:@"Windows/engine-d3dm"];
+        [fm createDirectoryAtPath:d3dmEngine withIntermediateDirectories:YES attributes:nil error:nil];
+        [@"" writeToFile:[d3dmEngine stringByAppendingPathComponent:@"MadeiraEngine.dylib"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        ShackSteamPlaySetup(fresh, [NSURL fileURLWithPath:group]);
+        NSString *d3dmVDF = [NSString stringWithContentsOfFile:[d3dmTool stringByAppendingPathComponent:@"compatibilitytool.vdf"] encoding:NSUTF8StringEncoding error:nil];
+        CHECK([d3dmVDF containsString:@"\"macshack_proton_d3dm\""] && [d3dmVDF containsString:@"\"MacShack Play (D3DMetal)\""]);
+        CHECK([fm fileExistsAtPath:[fresh stringByAppendingPathComponent:@"compatibilitytools.d/macshack_proton/compatibilitytool.vdf"]]);
+        const char *d3dmRun = [d3dmTool stringByAppendingPathComponent:@"run"].fileSystemRepresentation;
+        const char *plainRun = [fresh stringByAppendingPathComponent:@"compatibilitytools.d/macshack_proton/run"].fileSystemRepresentation;
+        CHECK(ShackSteamPlayIsTool(d3dmRun) && ShackSteamPlayIsD3DMTool(d3dmRun));
+        CHECK(ShackSteamPlayIsTool(plainRun) && !ShackSteamPlayIsD3DMTool(plainRun));
+        [fm removeItemAtPath:d3dmEngine error:nil];
+        ShackSteamPlaySetup(fresh, [NSURL fileURLWithPath:group]);
+        CHECK(![fm fileExistsAtPath:d3dmTool]);
+        [fm createDirectoryAtPath:d3dmEngine withIntermediateDirectories:YES attributes:nil error:nil];
+        [@"" writeToFile:[d3dmEngine stringByAppendingPathComponent:@"MadeiraEngine.dylib"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        ShackSteamPlaySetup(fresh, [NSURL fileURLWithPath:group]);
+        // The whole switch off: the tools, the mapping and the library entry go; the library's files stay; twice is once.
         ShackSteamPlayRemove(fresh, [NSURL fileURLWithPath:group]);
         CHECK(![fm fileExistsAtPath:[fresh stringByAppendingPathComponent:@"compatibilitytools.d/macshack_proton"]]);
+        CHECK(![fm fileExistsAtPath:d3dmTool]);
+        [fm removeItemAtPath:d3dmEngine error:nil];
         cfg = [NSString stringWithContentsOfFile:[fresh stringByAppendingPathComponent:@"config/config.vdf"] encoding:NSUTF8StringEncoding error:nil];
         CHECK(![cfg containsString:@"CompatToolMapping"]);
         for (NSString *name in @[@"steamapps/libraryfolders.vdf", @"config/libraryfolders.vdf"]) {

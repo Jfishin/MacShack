@@ -331,7 +331,9 @@ final class AppModel {
         }
         if let exe = value("--play-run") {
             var query = ["exe": exe]
-            for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"), ("--play-screen", "screen")] {
+            for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"), ("--play-screen", "screen"),
+                                ("--play-engine", "engine"),   // engine d3dm: Windows/engine-d3dm (D3DMetal)
+                                ("--play-options", "options")] {   // a game's launch-option tokens, as in Steam (play/PlayOptions.m)
                 if let v = value(flag) { query[key] = v }
             }
             if args.contains("--play-hud") { query["hud"] = "1" }   // the Metal HUD setting: ShackPlayStart
