@@ -231,12 +231,18 @@ final class AppModel {
         guard url.isFileURL else { return }   // MacShack Play's return URL comes here too
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        let data = (try? FileHandle(forReadingFrom: url)).flatMap { file -> Data? in
-            defer { try? file.close() }
-            return try? file.read(upToCount: 5_242_881)
-        } ?? Data()
+        // A coordinated read: a file in iCloud Drive that is not on the device yet is downloaded first (read directly, it
+        // came back empty: "That is not a pairing file", 12-11).
+        var data = Data(), coordination: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordination) { local in
+            data = (try? FileHandle(forReadingFrom: local)).flatMap { file -> Data? in
+                defer { try? file.close() }
+                return try? file.read(upToCount: 5_242_881)
+            } ?? Data()
+        }
         let inbox = Self.documents.appendingPathComponent("Inbox").resolvingSymlinksInPath().path + "/"
         if url.resolvingSymlinksInPath().path.hasPrefix(inbox) { try? FileManager.default.removeItem(at: url) }
+        if data.isEmpty { jitStatus = "Couldn't read that file. Download it in Files first, or AirDrop it."; signingStatus = jitStatus; return }
         switch url.pathExtension.lowercased() {
         case "p12", "pfx":
             guard (1...1_048_576).contains(data.count) else { signingStatus = "The .p12 must be a nonempty file of at most 1 MB."; return }
