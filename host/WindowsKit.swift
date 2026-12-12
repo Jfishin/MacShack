@@ -16,11 +16,13 @@ enum WindowsKit {
                                   url: URL(string: "https://github.com/willfaust/Madeira/releases/download/v0.2.0/Madeira-0.2.0.ipa")!,
                                   sha256: "7cdab35d6029b9a7701775ac794ac2674cac501ec6503465775e7a35ae046154")
     static let engineLibrary = "MadeiraEngine.dylib"   // what MacShack Play opens (play/MadeiraEngine.m)
+    // Apple's Game Porting Toolkit whose redist files the kit carries (windows-kit/d3dmetal/build.sh).
+    static let d3dmetalVersion = "4.0b4"
     // windows-kit/release.sh's zip, a release of this repository (GPL-3.0; its SOURCE names its exact source).
-    static let kitVersion = 2
+    static let kitVersion = 3
     static let kit = Download(name: "MacShack Windows kit \(kitVersion)",
-                              url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-2/macshack-windows-kit-2.zip")!,
-                              sha256: "fcb378f972dd134300b8f1db7409bb70e71171840a6fd88d9b2d68be847fcf25")
+                              url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-3/macshack-windows-kit-3.zip")!,
+                              sha256: "b22a5638209c548408f788824967511d2b86d271e5113473fc96fe68f8e25cdc")
     // Valve's Steam client packages NotProton v1.0.3 takes Steam's Windows files from (its valve-packages.manifest), from
     // the CDN Steam setup uses (SteamSetup.cdn). Downloaded on this device, never redistributed.
     static let valveCDN = URL(string: "https://client-update.fastly.steamstatic.com/")!
@@ -61,6 +63,9 @@ enum WindowsKit {
                license: "Steamworks SDK license; BSD-3-Clause", link: URL(string: "https://github.com/ValveSoftware/Proton")!),
         Credit(piece: "Steam's Windows files", maker: "Valve, downloaded from Valve", license: "Steam Subscriber Agreement",
                link: URL(string: "https://store.steampowered.com/subscriber_agreement/")!),
+        Credit(piece: "D3DMetal engine (Direct3D 11 and 12)", maker: "Apple's Game Porting Toolkit \(d3dmetalVersion), unmodified",
+               license: "Apple's Game Porting Toolkit license: non-commercial use and distribution only",
+               link: URL(string: "https://developer.apple.com/games/game-porting-toolkit/")!),
         Credit(piece: "Kit build and helpers", maker: "MacShack", license: "GPL-3.0-or-later (windows-kit/)",
                link: URL(string: "https://github.com/Jfishin/MacShack/tree/main/windows-kit")!),
     ]
@@ -123,7 +128,82 @@ enum WindowsKit {
             try fm.removeItem(at: dir)
         }
         _ = try applyPatch(Data(contentsOf: kitDir.appendingPathComponent("ntdll.patch.json")), under: engine)
-        return libraries(in: engine)
+        // The second engine, for "MacShack Play (D3DMetal)": the first one with Apple's D3DMetal in place of DXMT.
+        let d3dm = root.appendingPathComponent("engine-d3dm")
+        try layOutD3DMetal(kit: kitDir.appendingPathComponent("d3dmetal"), engine: engine, into: d3dm)
+        return libraries(in: engine) + libraries(in: d3dm)
+    }
+
+    // GPTK's Direct3D dlls that replace DXMT's in the D3DMetal engine (their unix half: GPTK's libd3dshared.dylib).
+    static let gptkDlls = ["dxgi", "d3d10", "d3d11", "d3d12", "d3d12core", "nvapi64"]
+
+    /// engine-d3dm: `engine` copied (an APFS clone), then from the kit's d3dmetal/ folder:
+    /// - the engine library made from Madeira with windows-kit/d3dmetal/madeira-d3dmetal.patch (it loads GPTK's unixlibs
+    ///   from the engine's Frameworks/), as layOut makes the first one;
+    /// - Frameworks/: Apple's D3DMetal.framework, its libraries and libd3dshared.dylib, shipped in the kit as Apple
+    ///   publishes them and made iOS libraries here, on this device (ShackPrep: the arm64 slice, iOS build version,
+    ///   AppKit and CoreAnalytics to the kit's two small stand-ins, _confstr to the stand-in's _d3dmcfs);
+    /// - GPTK's dlls over DXMT's, and Wine's xpsprint.dll (built from Madeira's Wine; ANIMAL WELL imports it).
+    static func layOutD3DMetal(kit: URL, engine: URL, into d3dm: URL) throws {
+        let fm = FileManager.default
+        try? fm.removeItem(at: d3dm)
+        try fm.copyItem(at: engine, to: d3dm)
+        let library = d3dm.appendingPathComponent(engineLibrary)
+        try fm.removeItem(at: library)
+        do {
+            try ShackPrep.libraryFromExecutable(atPath: kit.appendingPathComponent("Madeira").path, outputPath: library.path,
+                                                installName: "@rpath/\(engineLibrary)")
+        } catch { throw Failure("the D3DMetal engine: \(error.localizedDescription)") }
+        let lib = kit.appendingPathComponent("gptk/redist/lib"), version = lib.appendingPathComponent("external/D3DMetal.framework/Versions/A")
+        let frameworks = d3dm.appendingPathComponent("Frameworks"), framework = frameworks.appendingPathComponent("D3DMetal.framework")
+        try fm.createDirectory(at: framework.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        // `up`: from the library's folder to Frameworks/, where the stand-ins are.
+        func prepare(_ from: URL, to: URL, up: String, id: String? = nil) throws {
+            var map = ["*": "",   // Apple's own libraries, as on a Mac: no Mac-game shim
+                       "/System/Library/Frameworks/AppKit.framework/Versions/C/AppKit": "@loader_path/\(up)libd3dm_appkit.dylib",
+                       "/System/Library/PrivateFrameworks/CoreAnalytics.framework/Versions/A/CoreAnalytics": "@loader_path/\(up)libd3dm_coreanalytics.dylib"]
+            if let id { map["/System/Library/Frameworks/D3DMetal.framework/Versions/A/D3DMetal"] = id }
+            do {
+                try ShackPrep.prepareBinary(atPath: from.path, outputPath: to.path, executableDirectory: from.deletingLastPathComponent().path,
+                                            mainExecutable: false, loaderPathShift: nil, linkMap: map)
+            } catch { throw Failure("GPTK's \(from.lastPathComponent): \(error.localizedDescription)") }
+        }
+        let binary = framework.appendingPathComponent("D3DMetal")
+        try prepare(version.appendingPathComponent("D3DMetal"), to: binary, up: "../", id: "@rpath/D3DMetal.framework/D3DMetal")
+        do {   // iOS's confstr(_CS_DARWIN_USER_CACHE_DIR) is "": the stand-in answers Library/Caches/
+            try ShackPrep.renameImport(atPath: binary.path, from: "_confstr", to: "_d3dmcfs")
+        } catch { throw Failure("GPTK's D3DMetal: \(error.localizedDescription)") }
+        let resources = try fm.contentsOfDirectory(at: version.appendingPathComponent("Resources"), includingPropertiesForKeys: nil)
+        for file in resources.sorted(by: { $0.path < $1.path }) {
+            switch file.pathExtension {
+            case "dylib": try prepare(file, to: framework.appendingPathComponent("Resources/\(file.lastPathComponent)"), up: "../../")
+            case "metallib": try fm.copyItem(at: file, to: framework.appendingPathComponent(file.lastPathComponent))   // a shallow bundle's resources
+            default: break
+            }
+        }
+        let info: [String: Any] = ["CFBundleIdentifier": "com.apple.D3DMetal", "CFBundleExecutable": "D3DMetal", "CFBundleName": "D3DMetal",
+                                   "CFBundlePackageType": "FMWK", "CFBundleShortVersionString": d3dmetalVersion,
+                                   "CFBundleVersion": d3dmetalVersion, "CFBundleSupportedPlatforms": ["iPhoneOS"], "MinimumOSVersion": "16.0"]
+        try PropertyListSerialization.data(fromPropertyList: info, format: .xml, options: 0).write(to: framework.appendingPathComponent("Info.plist"))
+        try prepare(lib.appendingPathComponent("external/libd3dshared.dylib"), to: frameworks.appendingPathComponent("libd3dshared.dylib"), up: "")
+        for stub in ["libd3dm_appkit.dylib", "libd3dm_coreanalytics.dylib"] {
+            try fm.copyItem(at: kit.appendingPathComponent(stub), to: frameworks.appendingPathComponent(stub))
+        }
+        for name in gptkDlls {
+            for arch in ["aarch64-windows", "arm64ec-windows"] {
+                let to = d3dm.appendingPathComponent("\(arch)/\(name).dll")
+                try? fm.removeItem(at: to)
+                try fm.copyItem(at: lib.appendingPathComponent("wine/aarch64-windows/\(name).dll"), to: to)
+            }
+        }
+        let xps = d3dm.appendingPathComponent("arm64ec-windows/xpsprint.dll")
+        try? fm.removeItem(at: xps)
+        try fm.copyItem(at: kit.appendingPathComponent("xpsprint.dll"), to: xps)
+        let notices = d3dm.appendingPathComponent("licenses/gptk")
+        try fm.createDirectory(at: notices, withIntermediateDirectories: true)
+        for notice in ["License.rtf", "Acknowledgements.rtf"] {
+            try fm.copyItem(at: kit.appendingPathComponent("gptk/\(notice)"), to: notices.appendingPathComponent(notice))
+        }
     }
 
     /// The Mach-O files under `engine` (the engine, d3d12's, lsteamclient.so): what MacShack Play loads, so what is signed.

@@ -32,7 +32,9 @@ NS_ASSUME_NONNULL_BEGIN
                      error:(NSError * _Nullable * _Nullable)error;
 /// linkMap: extra library redirects checked before the usual ones, by framework name or by a full install name, to a
 /// shim suffix ("SteamClient" -> @rpath/libShackSteamClient.dylib) or, when it starts with "@", a new install name used
-/// as is (which also renames the binary's own LC_ID_DYLIB when that is the name mapped). The Steam client prepare uses it.
+/// as is (which also renames the binary's own LC_ID_DYLIB when that is the name mapped), or "" for Apple's own library
+/// (only its Versions/ part dropped). The key "*" covers every framework the map doesn't name: "*": "" keeps all of
+/// Apple's libraries, no Shack shim (GPTK's D3DMetal, which links iOS's own Metal). The Steam client prepare uses it.
 + (BOOL)prepareBinaryAtPath:(NSString *)inputPath
                 outputPath:(NSString *)outputPath
        executableDirectory:(NSString *)executableDirectory
@@ -48,6 +50,11 @@ NS_ASSUME_NONNULL_BEGIN
                          outputPath:(NSString *)outputPath
                         installName:(NSString *)installName
                               error:(NSError * _Nullable * _Nullable)error;
+/// One imported symbol of a thin arm64 image with chained fixups renamed to a same-length name and looked up in the flat
+/// namespace (any loaded image may provide it): D3DMetal's _confstr -> _d3dmcfs, which the D3DMetal engine's
+/// libd3dm_appkit.dylib provides. In place and unsigned; NO with an error when the symbol is not imported.
++ (BOOL)renameImportAtPath:(NSString *)path from:(NSString *)oldName to:(NSString *)newName
+                     error:(NSError * _Nullable * _Nullable)error;
 @end
 
 NS_ASSUME_NONNULL_END

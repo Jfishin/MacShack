@@ -370,6 +370,9 @@ final class AppModel {
             else { steamSetup.start(.open) }
             return
         }
+        // `--windows-setup`: Set up Windows games without tapping (Documents/Logs/windows-setup.log); a verified copy
+        // already in Library/Caches/WindowsSetup is used, as when tapped (an unpublished kit can be tried that way).
+        if args.contains("--windows-setup") { autoLaunched = true; windowsSetup.start(); return }
         // Prepare a hand-copied macOS Steam client and dlopen each image (Documents/Logs/steam-load.log).
         if args.contains("--steam-load-probe") { autoLaunched = true; DispatchQueue.global().async { ShackSteamLoadProbe() }; return }
         // The prepared macOS Steam client, started like a game (Documents/Logs/steam_osx.log,

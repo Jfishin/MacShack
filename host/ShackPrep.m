@@ -1,6 +1,7 @@
 #import "ShackPrep.h"
 #import <mach-o/loader.h>
 #import <mach-o/fat.h>
+#import <mach-o/fixup-chains.h>
 #import <mach/machine.h>
 #import <libkern/OSByteOrder.h>
 
@@ -399,8 +400,8 @@ static NSUInteger PatchREDPoolReservations(NSMutableData *data) {
             if ([old hasPrefix:@"@executable_path/"]) new = LoaderPath(old, executableDirectory, inputPath);
             else if (ShiftedLoaderPath(old, loaderPathShift) != old) new = ShiftedLoaderPath(old, loaderPathShift);
             else {
-                NSString *fw = FrameworkName(old), *shim = linkMap[old] ?: (fw ? linkMap[fw] ?: map[fw] : nil);
-                if (shim) new = [shim hasPrefix:@"@"] ? shim : [NSString stringWithFormat:@"@rpath/libShack%@.dylib", shim];
+                NSString *fw = FrameworkName(old), *shim = linkMap[old] ?: (fw ? linkMap[fw] ?: linkMap[@"*"] ?: map[fw] : nil);
+                if (shim.length) new = [shim hasPrefix:@"@"] ? shim : [NSString stringWithFormat:@"@rpath/libShack%@.dylib", shim];
                 else if (fw && [unsupported containsObject:fw]) return Fail(error, [NSString stringWithFormat:@"macOS-only framework has no shim mapping: %@", fw]);
                 else if (fw) new = StripFrameworkVersions(old);
                 while (![new isEqualToString:old] && [used containsObject:new]) {
@@ -448,5 +449,43 @@ static NSUInteger PatchREDPoolReservations(NSMutableData *data) {
     if (!WriteCommands(data, commands, oldSize, firstData, error)) return NO;
     W32(b + 12, MH_DYLIB); W32(b + 24, U32(b + 24) & ~MH_PIE);
     return [data writeToFile:outputPath options:NSDataWritingAtomic error:error];
+}
++ (BOOL)renameImportAtPath:(NSString *)path from:(NSString *)oldName to:(NSString *)newName error:(NSError **)error {
+    if (error) *error = nil;
+    NSData *old = [oldName dataUsingEncoding:NSUTF8StringEncoding], *new = [newName dataUsingEncoding:NSUTF8StringEncoding];
+    if (!old.length || old.length != new.length) return Fail(error, @"An import is renamed only to a name of the same length.");
+    NSMutableData *data = [NSMutableData dataWithContentsOfFile:path options:0 error:error];
+    if (!data) return NO;
+    uint8_t *b = data.mutableBytes; NSUInteger len = data.length;
+    if (len < 32 || U32(b) != MH_MAGIC_64) return Fail(error, @"Not a thin 64-bit Mach-O.");
+    uint32_t ncmds = U32(b + 16), sizeofcmds = U32(b + 20);
+    if (!Range(32, sizeofcmds, len)) return Fail(error, @"Invalid load commands.");
+    uint64_t fixups = 0, fixupsSize = 0, at = 32;
+    for (uint32_t i = 0; i < ncmds; i++) {
+        if (!Range(at, 8, 32 + (uint64_t)sizeofcmds)) return Fail(error, @"Invalid load command.");
+        uint32_t cmd = U32(b + at), size = U32(b + at + 4);
+        if (size < 8 || !Range(at, size, 32 + (uint64_t)sizeofcmds)) return Fail(error, @"Invalid load command size.");
+        if (cmd == LC_DYLD_CHAINED_FIXUPS && size >= 16) { fixups = U32(b + at + 8); fixupsSize = U32(b + at + 12); }
+        at += size;
+    }
+    if (!fixupsSize || !Range(fixups, fixupsSize, len) || fixupsSize < 28) return Fail(error, @"No chained fixups.");
+    const uint8_t *h = b + fixups;   // dyld_chained_fixups_header
+    uint32_t importsOffset = U32(h + 8), symbolsOffset = U32(h + 12), count = U32(h + 16), format = U32(h + 20);
+    uint32_t width = format == DYLD_CHAINED_IMPORT ? 4 : format == DYLD_CHAINED_IMPORT_ADDEND ? 8 : format == DYLD_CHAINED_IMPORT_ADDEND64 ? 16 : 0;
+    if (!width || !Range(importsOffset, (uint64_t)count * width, fixupsSize) || symbolsOffset > fixupsSize)
+        return Fail(error, @"Unsupported chained fixups imports.");
+    for (uint32_t i = 0; i < count; i++) {
+        uint8_t *entry = b + fixups + importsOffset + (uint64_t)i * width;
+        uint32_t low = U32(entry), nameOffset = format == DYLD_CHAINED_IMPORT_ADDEND64 ? U32(entry + 4) : low >> 9;
+        uint64_t name = (uint64_t)symbolsOffset + nameOffset;
+        if (!Range(name, old.length + 1, fixupsSize)) continue;
+        uint8_t *s = b + fixups + name;
+        if (memcmp(s, old.bytes, old.length) || s[old.length]) continue;
+        memcpy(s, new.bytes, new.length);
+        // lib_ordinal: BIND_SPECIAL_DYLIB_FLAT_LOOKUP (-2), 16 bits wide in the 64-bit format, 8 in the others
+        W32(entry, format == DYLD_CHAINED_IMPORT_ADDEND64 ? (low & ~0xffffu) | 0xfffeu : (low & ~0xffu) | 0xfeu);
+        return [data writeToFile:path options:NSDataWritingAtomic error:error];
+    }
+    return Fail(error, [NSString stringWithFormat:@"%@ is not imported.", oldName]);
 }
 @end

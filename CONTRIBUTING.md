@@ -170,10 +170,14 @@ on the Mac for 30 s each, from the Mac's Steam library (`STEAM_LIBRARY` names a 
 
 ### Windows games (MacShack Play)
 
+On a device, `--windows-setup` sets Windows games up without tapping (Documents/Logs/windows-setup.log). A kit not
+yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>.zip` into MacShack's
+`Library/Caches/WindowsSetup` first, once `host/WindowsKit.swift` pins its sha256.
+
 | Check | Command |
 |---|---|
-| Set up Windows games against the pinned downloads: verify, lay out, apply the ntdll patch, sign with the fake signer (downloads Madeira and Valve's files once) | header of `host/probe/test_windows_setup.swift` (expect `windows setup ok`) |
-| Steam Play switched on and off on a scratch Steam folder | `clang -fobjc-arc -Ihost host/ShackSteamPlay.m host/probe/test_steam_play.m -framework Foundation -o /tmp/t && /tmp/t` (expect `steam play ok`) |
+| Set up Windows games against the pinned downloads: verify, lay out both engines (the D3DMetal one converted from the kit's GPTK files), apply the ntdll patch, list what to sign (downloads Madeira and Valve's files once) | header of `host/probe/test_windows_setup.swift` (expect `windows setup ok`) |
+| Steam Play switched on and off on a scratch Steam folder, with and without the D3DMetal engine | `clang -fobjc-arc -Ihost host/ShackSteamPlay.m host/probe/test_steam_play.m -framework Foundation -o /tmp/t && CFFIXED_USER_HOME=$(mktemp -d) /tmp/t` (expect `steam play ok`; the scratch home skips the patch table, which only matches the Steam build MacShack pins, not a Mac's newer one) |
 | MacShack and MacShack Play's Mach bridge | `clang -fobjc-arc -Ihost host/ShackPlayMach.m host/probe/test_play_mach.m -framework Foundation -o /tmp/t && /tmp/t` (expect `play mach ok`) |
 | Steam's popen answers (lsof, ps for Steam's Stop) | `clang shims/SteamClient/SteamProcess.c host/probe/test_steam_process.c -o /tmp/t && /tmp/t` (expect `steam process ok`) |
 | The engine's own folder and executable path in Play | header of `host/probe/test_engine_bundle.m` (expect `engine bundle ok`) |

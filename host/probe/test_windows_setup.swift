@@ -1,12 +1,12 @@
 // Mac check for host/WindowsKit.swift: the downloads and their pins, the layout MacShack Play reads, NotProton's ntdll
 // detour (applied once, "already patched" after, refused on another file), the libraries to sign, the credits.
 // Downloads Madeira's IPA and Valve's two packages once into ~/Library/Caches/MacShackWindowsSetupTest; the kit zip is
-// the argument: the windows-kit-2 release's macshack-windows-kit-2.zip, or windows-kit/release.sh's build of it. From
+// the argument: the windows-kit-3 release's macshack-windows-kit-3.zip, or windows-kit/release.sh's build of it. From
 // the repository root:
 // clang -fobjc-arc -c host/ShackSteamSetup.m -o /tmp/ss.o && clang -fobjc-arc -c host/ShackPrep.m -o /tmp/sp.o && \
 //   swiftc -parse-as-library -import-objc-header host/probe/windows_setup_bridge.h host/VDFParser.swift \
 //   host/SteamClientManifest.swift host/WindowsKit.swift host/probe/test_windows_setup.swift /tmp/ss.o /tmp/sp.o \
-//   -larchive -o /tmp/t && /tmp/t windows-kit/build/macshack-windows-kit-2.zip
+//   -larchive -o /tmp/t && /tmp/t windows-kit/build/macshack-windows-kit-3.zip
 // Expect `windows setup ok`.
 import Foundation
 
@@ -52,10 +52,44 @@ import Foundation
         for notice in ["LICENSE", "NOTICE", "SOURCE", "notproton/NOTICE", "ntdll.patch.json"] {
             check(fm.fileExists(atPath: root.appendingPathComponent("kit/\(notice)").path), "kit/\(notice) is kept")
         }
-        let base = engine.resolvingSymlinksInPath().path + "/"
+        let base = root.resolvingSymlinksInPath().path + "/"
         let names = libraries.map { $0.resolvingSymlinksInPath().path.replacingOccurrences(of: base, with: "") }
-        check(names.contains(WindowsKit.engineLibrary) && names.contains("aarch64-unix/lsteamclient.so"), "the engine and lsteamclient.so are to be signed: \(names)")
+        check(names.contains("engine/\(WindowsKit.engineLibrary)") && names.contains("engine/aarch64-unix/lsteamclient.so"), "the engine and lsteamclient.so are to be signed: \(names)")
         check(!names.contains { $0.hasSuffix(".dll") || $0.hasSuffix(".exe") }, "no Windows file is to be signed")
+
+        // The D3DMetal engine: the first one plus the patched Madeira and GPTK's files, made iOS libraries here.
+        let d3dm = root.appendingPathComponent("engine-d3dm"), kitD3DM = root.appendingPathComponent("kit/d3dmetal")
+        func bytes(_ url: URL) -> Data { (try? Data(contentsOf: url)) ?? Data() }
+        func thin(_ url: URL) -> Bool { bytes(url).prefix(4) == Data([0xcf, 0xfa, 0xed, 0xfe]) }
+        let fw = "Frameworks/D3DMetal.framework", d3dmLibraries = [WindowsKit.engineLibrary, "\(fw)/D3DMetal",
+            "\(fw)/Resources/libdxccontainer.dylib", "\(fw)/Resources/libdxcompiler.dylib", "\(fw)/Resources/libdxilconv.dylib",
+            "\(fw)/Resources/libmetalirconverter.dylib", "Frameworks/libd3dshared.dylib", "Frameworks/libd3dm_appkit.dylib",
+            "Frameworks/libd3dm_coreanalytics.dylib", "aarch64-unix/lsteamclient.so"]
+        for item in d3dmLibraries {
+            check(thin(d3dm.appendingPathComponent(item)), "engine-d3dm/\(item) is a thin arm64 library")
+            check(names.contains("engine-d3dm/\(item)"), "engine-d3dm/\(item) is to be signed")
+        }
+        check(bytes(d3dm.appendingPathComponent(WindowsKit.engineLibrary)).range(of: Data("GPTK (D3DMetal)".utf8)) != nil, "engine-d3dm's engine loads GPTK's unixlibs")
+        check(bytes(engine.appendingPathComponent(WindowsKit.engineLibrary)).range(of: Data("GPTK (D3DMetal)".utf8)) == nil, "the first engine is Madeira as published")
+        let d3dmetal = bytes(d3dm.appendingPathComponent("\(fw)/D3DMetal"))
+        check(d3dmetal.range(of: Data("@loader_path/../libd3dm_appkit.dylib".utf8)) != nil && d3dmetal.range(of: Data("AppKit.framework".utf8)) == nil, "D3DMetal links the AppKit stand-in")
+        check(d3dmetal.range(of: Data("_d3dmcfs\0".utf8)) != nil, "D3DMetal's _confstr is the stand-in's _d3dmcfs")
+        check(d3dmetal.range(of: Data("/System/Library/Frameworks/Metal.framework/Metal\0".utf8)) != nil
+              && d3dmetal.range(of: Data("libShack".utf8)) == nil, "D3DMetal links iOS's own Metal, no Mac-game shim")
+        for item in d3dmLibraries where item.hasPrefix("Frameworks/") && !item.contains("libd3dm_") {
+            check(bytes(d3dm.appendingPathComponent(item)).range(of: Data("libShack".utf8)) == nil, "engine-d3dm/\(item) links no Mac-game shim")
+        }
+        for item in ["\(fw)/Info.plist", "\(fw)/default.metallib", "\(fw)/MPLShaders.metallib", "arm64ec-windows/xpsprint.dll",
+                     "licenses/gptk/License.rtf", "licenses/gptk/Acknowledgements.rtf", "steam/steam.exe", "nls"] {
+            check(fm.fileExists(atPath: d3dm.appendingPathComponent(item).path), "engine-d3dm/\(item) is laid out")
+        }
+        for name in WindowsKit.gptkDlls {
+            let apple = bytes(kitD3DM.appendingPathComponent("gptk/redist/lib/wine/aarch64-windows/\(name).dll"))
+            check(!apple.isEmpty && bytes(d3dm.appendingPathComponent("aarch64-windows/\(name).dll")) == apple
+                  && bytes(d3dm.appendingPathComponent("arm64ec-windows/\(name).dll")) == apple, "GPTK's \(name).dll replaces DXMT's")
+            check(bytes(engine.appendingPathComponent("arm64ec-windows/\(name).dll")) != apple, "the first engine keeps its own \(name).dll")
+        }
+        check(bytes(d3dm.appendingPathComponent("arm64ec-windows/ntdll.dll")) == bytes(engine.appendingPathComponent("arm64ec-windows/ntdll.dll")), "engine-d3dm has the detoured ntdll.dll")
 
         // The detour: in once (layOut applied it), and refused on a file it is not for.
         let patch = try! Data(contentsOf: root.appendingPathComponent("kit/ntdll.patch.json"))
@@ -65,7 +99,7 @@ import Foundation
         try! Data("not ntdll".utf8).write(to: other.appendingPathComponent("arm64ec-windows/ntdll.dll"))
         check((try? WindowsKit.applyPatch(patch, under: other)) == nil, "the detour refuses another ntdll.dll")
 
-        check(WindowsKit.credits.count == 5 && WindowsKit.credits.allSatisfy { $0.link.scheme == "https" }, "five credits, each with a link")
+        check(WindowsKit.credits.count == 6 && WindowsKit.credits.allSatisfy { $0.link.scheme == "https" }, "six credits, each with a link")
         check(WindowsKit.stamp.sha256.count == WindowsKit.downloads.count, "the stamp names every download")
         try? fm.removeItem(at: root.deletingLastPathComponent())
         try? fm.removeItem(at: other)
