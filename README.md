@@ -41,11 +41,18 @@ your device.
 
 ## Screenshots
 
-<p align="center">
-  <img src="docs/images/tunic-big-picture.gif" width="800"
-       alt="From MacShack's first screen into Steam Big Picture, then launching TUNIC to its title screen with the performance HUD">
-  <br><em>From the first screen to TUNIC, through Steam Big Picture (real time, iPad Pro M5)</em>
-</p>
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/tunic-big-picture.gif"
+       alt="From MacShack's first screen into Steam Big Picture, then launching TUNIC to its title screen with the performance HUD"></td>
+    <td width="50%"><img src="docs/images/heroic-cat-quest.gif"
+       alt="From MacShack's first screen into Heroic Games Launcher's Console Mode, out to its library, then launching Cat Quest, a Windows game, on D3DMetal to its title screen with the performance HUD"></td>
+  </tr>
+  <tr>
+    <td align="center"><em>From the first screen to TUNIC, through Steam Big Picture (real time, iPad Pro M5)</em></td>
+    <td align="center"><em>Heroic Games Launcher: into Console Mode and out, then Cat Quest (Windows) on D3DMetal 4.0b4 (real time, iPad Pro M5)</em></td>
+  </tr>
+</table>
 
 <table>
   <tr>
