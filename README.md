@@ -56,9 +56,9 @@ your device.
 
 <table>
   <tr>
-    <td><img src="docs/images/first-screen.jpg" alt="MacShack's first screen on an iPad: Steam Big Picture, Local Games and Settings"></td>
-    <td><img src="docs/images/big-picture.jpg" alt="Steam Big Picture running inside MacShack on an iPad"></td>
-    <td><img src="docs/images/touch-controls.jpg" alt="Factorio on an iPad with MacShack's on-screen controller"></td>
+    <td width="33%"><img src="docs/images/first-screen.jpg" width="100%" alt="MacShack's first screen on an iPad: Steam Big Picture, Heroic Games Launcher, Local Games and Settings"></td>
+    <td width="33%"><img src="docs/images/big-picture.jpg" width="100%" alt="Steam Big Picture running inside MacShack on an iPad"></td>
+    <td width="33%"><img src="docs/images/touch-controls.jpg" width="100%" alt="Factorio on an iPad with MacShack's on-screen controller"></td>
   </tr>
   <tr>
     <td align="center">First screen</td>
