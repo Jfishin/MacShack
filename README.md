@@ -9,7 +9,8 @@
 
 MacShack is an iOS app that runs desktop games on Apple's mobile devices. Mac games built for Apple silicon run natively;
 Intel Mac games and Windows games are translated as they run. MacShack sets up Valve's own Steam client on your device:
-Big Picture, sign-in, downloads, cloud saves and controllers, the way they work on a Mac.
+Big Picture, sign-in, downloads, cloud saves and controllers, the way they work on a Mac. For GOG, Epic and Amazon
+games it runs the open-source Heroic Games Launcher the same way.
 
 ## What it does
 
@@ -63,7 +64,7 @@ your device.
 
 <p align="center">
   <img src="docs/images/how-it-works.svg" width="900"
-       alt="Two apps work together. MacShack is the app you open: its own screens, Steam Big Picture, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games on Madeira (Wine, FEX, DXMT). Both sit on iOS and share game files, saves and settings.">
+       alt="Two apps work together. MacShack is the app you open: its own screens, Steam Big Picture, Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games from Steam or Heroic on Madeira (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share game files, saves and settings.">
 </p>
 
 - **Prepare and sign.** iOS runs only code signed for the app. MacShack rewrites a game's executables for iOS and signs
@@ -80,10 +81,14 @@ your device.
   MacShack's one process, and the games it starts run in MacShack Play. Details:
   [docs/compat-playbook.md](docs/compat-playbook.md#steam-inside-the-game) and the Mac prototype it grew from,
   [prep/steam-onehost/README.md](prep/steam-onehost/README.md).
+- **Heroic.** MacShack runs the Mac version of Heroic Games Launcher, an Electron app. Its backend runs on Node.js and its store
+  tools (heroic-gogdl for GOG, legendary for Epic, nile for Amazon) on Python, both inside MacShack's one process, and
+  its pages show in a web view. The games it starts run in MacShack Play, like Steam's. Heroic and its tools come in a
+  kit your device downloads when you set Heroic up; how it is built is in [heroic-kit/](heroic-kit/README.md).
 - **MacShack Play.** Every game runs in a second app that takes the foreground with Game Mode (more memory, CPU and GPU
   priority), a fresh process each time, while Steam keeps running in MacShack behind it, so one game can follow another
-  without restarting MacShack. Windows games get there through Steam Play, and talk to that same Steam through
-  NotProton's Steam bridge. The Windows parts are downloaded by your device when you set them up (see
+  without restarting MacShack. Windows games get there through Steam Play or Heroic; Steam's talk to that same Steam
+  through NotProton's Steam bridge. The Windows parts are downloaded by your device when you set them up (see
   [Windows games](#windows-games-optional)); the parts MacShack builds itself are in [windows-kit/](windows-kit/).
 
 ## Building

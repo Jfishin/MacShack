@@ -1,10 +1,10 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 724" width="1000" height="724" role="img"
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 796" width="1000" height="796" role="img"
      aria-labelledby="t d" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif">
   <title id="t">How MacShack works</title>
   <desc id="d">Two apps work together. MacShack is the app you open: its own screens, Valve's Steam client in Big Picture,
-    preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games
+    Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games
     natively on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games on Madeira
-    (Wine, FEX and DXMT). Both sit on iOS and share game files, saves and settings.</desc>
+    (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share game files, saves and settings.</desc>
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#141c3a"/><stop offset="1" stop-color="#0b1024"/>
@@ -17,14 +17,14 @@
     </marker>
   </defs>
 
-  <rect width="1000" height="724" rx="22" fill="url(#bg)"/>
+  <rect width="1000" height="796" rx="22" fill="url(#bg)"/>
 
   <!-- Title -->
   <text x="28" y="46" font-size="25" font-weight="700" fill="#ffffff">How MacShack works</text>
-  <text x="28" y="70" font-size="14.5" fill="#a9b6da">Two apps on your device. MacShack runs Steam; MacShack Play runs the game.</text>
+  <text x="28" y="70" font-size="14.5" fill="#a9b6da">Two apps on your device. MacShack runs Steam and Heroic; MacShack Play runs the game.</text>
 
   <!-- MacShack -->
-  <rect x="28" y="92" width="340" height="380" rx="18" fill="#182449" stroke="#5b9bff" stroke-width="1.5"/>
+  <rect x="28" y="92" width="340" height="452" rx="18" fill="#182449" stroke="#5b9bff" stroke-width="1.5"/>
   <circle cx="54" cy="119" r="7" fill="#5b9bff"/>
   <text x="70" y="126" font-size="20" font-weight="700" fill="#ffffff">MacShack</text>
   <text x="44" y="147" font-size="13.5" fill="#a9b6da">The app you open</text>
@@ -37,26 +37,32 @@
     <text x="58" y="258" font-size="15" font-weight="600" fill="#ffffff">Steam Big Picture</text>
     <text x="58" y="279">Valve's Mac Steam client, on the macOS shims</text>
 
-    <rect x="44" y="304" width="308" height="62" rx="11" fill="#22315f"/>
-    <text x="58" y="330" font-size="15" font-weight="600" fill="#ffffff">Prepare and sign</text>
-    <text x="58" y="351">Fits a Mac game's code to iOS, on the device</text>
+    <rect x="44" y="304" width="308" height="62" rx="11" fill="#22315f" stroke="#5b9bff" stroke-opacity=".55"/>
+    <text x="58" y="330" font-size="15" font-weight="600" fill="#ffffff">Heroic Games Launcher</text>
+    <text x="58" y="351">Heroic's Mac version: GOG, Epic, Amazon</text>
 
     <rect x="44" y="376" width="308" height="62" rx="11" fill="#22315f"/>
-    <text x="58" y="402" font-size="15" font-weight="600" fill="#ffffff">JIT helper</text>
-    <text x="58" y="423">Unlocks games that make code as they run</text>
+    <text x="58" y="402" font-size="15" font-weight="600" fill="#ffffff">Prepare and sign</text>
+    <text x="58" y="423">Fits a Mac game's code to iOS, on the device</text>
+
+    <rect x="44" y="448" width="308" height="62" rx="11" fill="#22315f"/>
+    <text x="58" y="474" font-size="15" font-weight="600" fill="#ffffff">JIT helper</text>
+    <text x="58" y="495">Unlocks games that make code as they run</text>
   </g>
-  <text x="198" y="460" font-size="13" text-anchor="middle" fill="#8fb8ff">Keeps running behind your game</text>
+  <text x="198" y="532" font-size="13" text-anchor="middle" fill="#8fb8ff">Keeps running behind your game</text>
 
   <!-- Between the apps -->
-  <text x="419" y="218" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">Press Play</text>
-  <line x1="376" y1="230" x2="462" y2="230" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
-  <line x1="462" y1="300" x2="376" y2="300" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
-  <text x="419" y="321" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">Steam</text>
-  <text x="419" y="338" font-size="12" text-anchor="middle" fill="#a9b6da">cloud saves,</text>
-  <text x="419" y="354" font-size="12" text-anchor="middle" fill="#a9b6da">achievements</text>
+  <text x="419" y="200" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">Steam</text>
+  <text x="419" y="216" font-size="12" text-anchor="middle" fill="#a9b6da">cloud saves,</text>
+  <text x="419" y="231" font-size="12" text-anchor="middle" fill="#a9b6da">achievements</text>
+  <line x1="462" y1="246" x2="376" y2="246" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
+  <text x="419" y="288" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">Press Play</text>
+  <line x1="376" y1="300" x2="462" y2="300" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
+  <text x="419" y="319" font-size="12" text-anchor="middle" fill="#a9b6da">in Steam</text>
+  <text x="419" y="334" font-size="12" text-anchor="middle" fill="#a9b6da">or Heroic</text>
 
   <!-- MacShack Play -->
-  <rect x="470" y="92" width="502" height="380" rx="18" fill="#221a45" stroke="#b08cff" stroke-width="1.5"/>
+  <rect x="470" y="92" width="502" height="452" rx="18" fill="#221a45" stroke="#b08cff" stroke-width="1.5"/>
   <circle cx="496" cy="119" r="7" fill="#b08cff"/>
   <text x="512" y="126" font-size="20" font-weight="700" fill="#ffffff">MacShack Play</text>
   <text x="486" y="147" font-size="13.5" fill="#a9b6da">Where every game runs</text>
@@ -73,7 +79,7 @@
 
     <rect x="806" y="160" width="150" height="46" rx="23" fill="#0f3550" stroke="#38bdf8"/>
     <text x="881" y="179" font-size="14" font-weight="600" fill="#ffffff">Windows game</text>
-    <text x="881" y="196" font-size="12" fill="#7dd3fc">through Steam Play</text>
+    <text x="881" y="196" font-size="12" fill="#7dd3fc">from Steam or Heroic</text>
   </g>
   <g stroke="#7f8db5" stroke-width="1.5" marker-end="url(#s)">
     <line x1="561" y1="208" x2="561" y2="220"/><line x1="721" y1="208" x2="721" y2="220"/><line x1="881" y1="208" x2="881" y2="220"/>
@@ -106,26 +112,31 @@
     <text x="881" y="325" font-size="14" font-weight="600" fill="#ffffff">FEX</text>
     <text x="881" y="342" font-size="12">Intel code → ARM</text>
     <rect x="814" y="358" width="134" height="46" rx="9" fill="#1b3b5c"/>
-    <text x="881" y="377" font-size="14" font-weight="600" fill="#ffffff">DXMT</text>
+    <text x="881" y="377" font-size="13" font-weight="600" fill="#ffffff">DXMT or D3DMetal</text>
     <text x="881" y="394" font-size="12">Direct3D → Metal</text>
   </g>
-  <text x="721" y="460" font-size="13" text-anchor="middle" fill="#cdb8ff">A fresh start for each game, with iOS Game Mode</text>
+  <rect x="486" y="436" width="470" height="62" rx="11" fill="none" stroke="#7f8db5" stroke-opacity=".6"/>
+  <g text-anchor="middle" font-size="12.5" fill="#b9c5e6">
+    <text x="721" y="461">A game's settings pick its engine and display:</text>
+    <text x="721" y="481">Steam's Compatibility page, or Heroic's game settings</text>
+  </g>
+  <text x="721" y="532" font-size="13" text-anchor="middle" fill="#cdb8ff">A fresh start for each game, with iOS Game Mode</text>
 
   <!-- Shared, and iOS underneath -->
-  <rect x="28" y="484" width="944" height="34" rx="10" fill="none" stroke="#7f8db5" stroke-dasharray="5 5"/>
-  <text x="500" y="506" font-size="13.5" text-anchor="middle" fill="#c9d4f2">Shared by both apps: your game files, saves and settings</text>
+  <rect x="28" y="556" width="944" height="34" rx="10" fill="none" stroke="#7f8db5" stroke-dasharray="5 5"/>
+  <text x="500" y="578" font-size="13.5" text-anchor="middle" fill="#c9d4f2">Shared by both apps: your game files, saves and settings</text>
 
-  <rect x="28" y="530" width="944" height="44" rx="12" fill="#2a3763"/>
-  <text x="500" y="558" font-size="15" text-anchor="middle" fill="#ffffff"><tspan font-weight="700">iOS and iPadOS&#160;&#160;&#160;</tspan><tspan fill="#b9c5e6">·&#160;&#160;&#160;Metal&#160;&#160;&#160;·&#160;&#160;&#160;UIKit&#160;&#160;&#160;·&#160;&#160;&#160;GameController&#160;&#160;&#160;·&#160;&#160;&#160;audio</tspan></text>
+  <rect x="28" y="602" width="944" height="44" rx="12" fill="#2a3763"/>
+  <text x="500" y="630" font-size="15" text-anchor="middle" fill="#ffffff"><tspan font-weight="700">iOS and iPadOS&#160;&#160;&#160;</tspan><tspan fill="#b9c5e6">·&#160;&#160;&#160;Metal&#160;&#160;&#160;·&#160;&#160;&#160;UIKit&#160;&#160;&#160;·&#160;&#160;&#160;GameController&#160;&#160;&#160;·&#160;&#160;&#160;audio</tspan></text>
 
   <!-- Why two apps -->
-  <rect x="28" y="592" width="944" height="108" rx="16" fill="#101733" stroke="#33406e"/>
-  <circle cx="62" cy="646" r="17" fill="#2a3763"/>
-  <text x="62" y="653" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
-  <text x="96" y="621" font-size="16" font-weight="700" fill="#ffffff">Why two apps?</text>
+  <rect x="28" y="664" width="944" height="108" rx="16" fill="#101733" stroke="#33406e"/>
+  <circle cx="62" cy="718" r="17" fill="#2a3763"/>
+  <text x="62" y="725" font-size="20" font-weight="700" text-anchor="middle" fill="#ffffff">2</text>
+  <text x="96" y="693" font-size="16" font-weight="700" fill="#ffffff">Why two apps?</text>
   <g font-size="14" fill="#c2cdea">
-    <text x="96" y="644">iOS gives an app one process, and no way to start another program.</text>
-    <text x="96" y="664">So Steam lives in MacShack and keeps running, and each game starts fresh in MacShack Play,</text>
-    <text x="96" y="684">where iOS gives it Game Mode. You can play one game after another without restarting Steam.</text>
+    <text x="96" y="716">iOS gives an app one process, and no way to start another program.</text>
+    <text x="96" y="736">So Steam and Heroic live in MacShack and keep running, and each game starts fresh in MacShack Play,</text>
+    <text x="96" y="756">where iOS gives it Game Mode. You can play one game after another without restarting them.</text>
   </g>
 </svg>
