@@ -1,0 +1,66 @@
+MacShack's tenth change to Heroic, applied after 0001-0009 (GPL-3.0 like Heroic): when a user signs in to Amazon, nile's
+register call takes the sign-in code, its verifier, the device serial and the client id as options, and Heroic logs
+them in its own log files, which the host does not mask: in the "Running command:" line (its redaction list has --code
+but not the other three), and in "Register data is:" (info) and "Got register data:" (debug) where it logs the data
+nile gave it. Heroic redacts the same fields in nile's own output (authLogSanitizer) but not in these three lines. In
+MacShack the three options' values are redacted in the command line and the two data lines keep their keys and log
+<redacted by MacShack> for each value. (nile's stderr line that names the client id is rewritten in macshack_run.py.)
+
+diff --git a/src/backend/launcher.ts b/src/backend/launcher.ts
+--- a/src/backend/launcher.ts
++++ b/src/backend/launcher.ts
+@@ -2035,7 +2035,9 @@
+     '--token',
+     '--password',
+     '-p',
+-    '--guard'
++    '--guard',
++    // MacShack: nile register's code verifier, device serial and client id
++    ...(isMacShack ? ['--code-verifier', '--serial', '--client-id'] : [])
+   ]) {
+     // PowerShell's argument formatting is quite different, instead of having
+     // arguments as members of `command`, they're all in one specific member
+diff --git a/src/backend/storeManagers/nile/user.ts b/src/backend/storeManagers/nile/user.ts
+--- a/src/backend/storeManagers/nile/user.ts
++++ b/src/backend/storeManagers/nile/user.ts
+@@ -16,6 +16,7 @@
+ import { clearCache } from 'backend/utils'
+ import { nileUserData } from './constants'
+ import { session } from 'electron'
++import { isMacShack } from 'common/macshack'
+ 
+ function authLogSanitizer(line: string) {
+   try {
+@@ -30,6 +31,15 @@
+   }
+ }
+ 
++// MacShack: Heroic's log files are not masked by the host, and the login data (the sign-in code, its verifier, the
++// serial, the client id) is secret, as authLogSanitizer has it.
++function redactedForLog<T extends object>(data: T) {
++  if (!isMacShack) return data
++  return Object.fromEntries(
++    Object.keys(data).map((k) => [k, '<redacted by MacShack>'])
++  )
++}
++
+ export class NileUser {
+   private static requestLoginData() {
+     return libraryManagerMap['nile'].runRunnerCommand(
+@@ -67,14 +77,14 @@
+ 
+     const output: NileLoginData = JSON.parse(result.stdout)
+ 
+-    logInfo(['Register data is:', output], LogPrefix.Nile)
++    logInfo(['Register data is:', redactedForLog(output)], LogPrefix.Nile)
+     return output
+   }
+ 
+   static async login(
+     data: NileRegisterData
+   ): Promise<{ status: 'done' | 'failed'; user: NileUserData | undefined }> {
+-    logDebug(['Got register data:', data], LogPrefix.Nile)
++    logDebug(['Got register data:', redactedForLog(data)], LogPrefix.Nile)
+     const { code, code_verifier, serial, client_id } = data
+     // Nile prints output to stderr
+     const { stderr: output } = await libraryManagerMap['nile'].runRunnerCommand(

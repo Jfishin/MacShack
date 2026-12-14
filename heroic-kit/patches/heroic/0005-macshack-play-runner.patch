@@ -1,0 +1,331 @@
+MacShack's fifth change to Heroic, applied after 0001-0004 (GPL-3.0 like Heroic): Heroic's Windows games run in MacShack
+Play. Heroic's Wine list holds MacShack Play's engines (src/common/macshack.ts): "MacShack Play" (type wine, bin
+/macshack/play/wine, wineserver /macshack/play/wineserver), the default, which draws with DXMT, and "MacShack Play
+(D3DMetal)" (bin /macshack/play/d3dm/wine, wineserver /macshack/play/d3dm/wineserver) while MacShack has installed the
+D3DMetal engine, which it says in Node's env as MACSHACK_PLAY_D3DM=1. A Windows game's Wine tab shows the engine picker
+(Wine version) with those two entries. A game keeps the one it chose while it is offered; any other Wine its settings
+stored (an earlier start stored "Default Wine - Not Found", and Heroic's install dialog copies the default into the
+game's settings), or D3DMetal once its engine is gone, becomes MacShack Play. MacShack's stand-ins ask Play for the
+D3DMetal engine (engine=d3dm) when a game starts with the /macshack/play/d3dm/ Wine. MacShack Play is a second app, so
+these paths name no file: the checks change instead of placeholder files being made.
+
+- getDefaultWine answers MacShack Play without running `which wine`; the Wine list offers only MacShack Play's engines
+- validWine, and the Wine tab's check of the chosen Wine, accept MacShack Play's engines (and only them) without looking
+  for their files; the picker's label is Heroic's own "Wine version"
+- runWineCommand does not look for prefix files: MacShack Play makes the prefix when it first runs the game. Heroic's
+  setup steps (GOG's redistributables, registry keys) still go through runWineCommand, where MacShack's child_process
+  stand-in queues them for Play, and a sideloaded game's start (waitforexitandrun) goes to Play through the host
+- no DXVK in the prefix: Play's engines draw with their own DXMT or D3DMetal
+- no Wine library folders (LD_LIBRARY_PATH, WINEDLLPATH): Play brings its own, so Heroic no longer logs "Couldn't find
+  all library folders of MacShack Play!" for every Wine command
+- the game page shows the game's MacShack Play engine as the Wine and the prefix's path, but not as something to
+  open, and has no Browse Wine prefix: iOS has no folder window to open them in
+
+The game's environment variables (its Advanced settings) reach MacShack Play as Heroic passes them; MacShack Play takes
+the ones it knows (MACSHACK_*, MADEIRA_*, DXMT_*, FEX_*, MTL_*, WINEDEBUG).
+
+diff --git a/src/backend/config.ts b/src/backend/config.ts
+index ed270f4..dd0f785 100644
+--- a/src/backend/config.ts
++++ b/src/backend/config.ts
+@@ -31,7 +31,11 @@ import {
+ } from './constants/paths'
+ import { join } from 'path'
+ import { spawnSync } from 'child_process'
+-import { isMacShack } from 'common/macshack'
++import {
++  isMacShack,
++  macshackPlayWine,
++  macshackPlayWines
++} from 'common/macshack'
+ import {
+   updateWineVersionInfos,
+   wineDownloaderInfoStore
+@@ -223,6 +227,12 @@ abstract class GlobalConfig {
+       await updateWineVersionInfos(true)
+     }
+ 
++    // MacShack: MacShack Play's engines are the Wines to offer: MacShack Play, and MacShack Play (D3DMetal) while
++    // MacShack has installed its engine (it says so in MACSHACK_PLAY_D3DM).
++    if (isMacShack) {
++      return macshackPlayWines(process.env.MACSHACK_PLAY_D3DM === '1')
++    }
++
+     if (isMac) {
+       const macOsWineSet = await this.getMacOsWineSet()
+       return [...macOsWineSet]
+@@ -375,6 +385,11 @@ class GlobalConfigV0 extends GlobalConfig {
+       defaultSteamPath
+     } as AppSettings
+ 
++    // MacShack: MacShack Play, also over the "Default Wine - Not Found" an earlier start stored.
++    if (isMacShack) {
++      settings.wineVersion = { ...macshackPlayWine }
++    }
++
+     return settings
+   }
+ 
+diff --git a/src/backend/game_config.ts b/src/backend/game_config.ts
+index 2ae77e6..72f17e9 100644
+--- a/src/backend/game_config.ts
++++ b/src/backend/game_config.ts
+@@ -12,7 +12,11 @@ import {
+   gamesConfigPath,
+   userHome
+ } from './constants/paths'
+-import { isMacShack } from 'common/macshack'
++import {
++  isMacShack,
++  macshackPlayWine,
++  macshackPlayWines
++} from 'common/macshack'
+ 
+ /**
+  * This class does config handling for games.
+@@ -349,6 +353,16 @@ class GameConfigV0 extends GameConfig {
+       }
+     }
+ 
++    // MacShack: every Windows game runs in MacShack Play. A game keeps the engine chosen in its Wine tab while that
++    // engine is offered; any other Wine its settings stored (Heroic's install dialog stores the default of the day,
++    // which was "Default Wine - Not Found"), or MacShack Play (D3DMetal) once its engine is gone, is MacShack Play.
++    if (isMacShack && !isWindows) {
++      const chosen = macshackPlayWines(
++        process.env.MACSHACK_PLAY_D3DM === '1'
++      ).find((wine) => wine.bin === gameSettings.wineVersion?.bin)
++      gameSettings.wineVersion = chosen ?? { ...macshackPlayWine }
++    }
++
+     // return an object with the game's settings, with fallbacks to the defaults
+     return {
+       ...defaultSettings,
+diff --git a/src/backend/launcher.ts b/src/backend/launcher.ts
+index c6cc64a..384b5d7 100644
+--- a/src/backend/launcher.ts
++++ b/src/backend/launcher.ts
+@@ -98,7 +98,7 @@ import { isEnabled } from './storeManagers/legendary/eos_overlay/eos_overlay'
+ import { stopAureliaDaemonOnExit } from './storeManagers/steam/aurelia'
+ import { Game } from 'common/types/game_manager'
+ import { getKnownFixesFor } from './known_fixes/utils'
+-import { isMacShack } from 'common/macshack'
++import { isMacShack, isMacShackPlayWine } from 'common/macshack'
+ 
+ let powerDisplayId: number | null
+ 
+@@ -1351,7 +1351,13 @@ function setupWineEnvVars(gameSettings: GameSettings, gameId = '0') {
+         ret.VKD3D_DEBUG = 'fixme'
+     }
+   }
+-  if (!gameSettings.preferSystemLibs && wineVersion.type === 'wine') {
++  // MacShack: MacShack Play brings its own Wine libraries in its own process; Heroic has no library folders to add for
++  // it (and logged that it could not find them for every Wine command).
++  if (
++    !gameSettings.preferSystemLibs &&
++    wineVersion.type === 'wine' &&
++    !isMacShack
++  ) {
+     // https://github.com/ValveSoftware/Proton/blob/4221d9ef07cc38209ff93dbbbca9473581a38255/proton#L1091-L1093
+     if (!process.env.ORIG_LD_LIBRARY_PATH) {
+       ret.ORIG_LD_LIBRARY_PATH = process.env.LD_LIBRARY_PATH ?? ''
+@@ -1487,6 +1493,11 @@ export async function validWine(
+     return false
+   }
+ 
++  // MacShack: MacShack Play's paths name no file (it is another app), so the check is that this is one of its engines.
++  if (isMacShack) {
++    return isMacShackPlayWine(wineVersion.bin)
++  }
++
+   logInfo(
+     `Checking if wine version exists: ${wineVersion.name}`,
+     LogPrefix.Backend
+@@ -1592,7 +1603,12 @@ async function runWineCommand({
+     : GlobalConfig.get().getSettings()
+   const { wineVersion, winePrefix } = settings
+ 
+-  if (!skipPrefixCheckIKnowWhatImDoing && wineVersion.type !== 'crossover') {
++  // MacShack: MacShack Play makes the prefix itself when it first runs the game, so there is none to check here yet.
++  if (
++    !skipPrefixCheckIKnowWhatImDoing &&
++    wineVersion.type !== 'crossover' &&
++    !isMacShack
++  ) {
+     let requiredPrefixFiles = [
+       'dosdevices',
+       'drive_c',
+diff --git a/src/backend/tools/index.ts b/src/backend/tools/index.ts
+index 67a7a3a..cf8cbd6 100644
+--- a/src/backend/tools/index.ts
++++ b/src/backend/tools/index.ts
+@@ -54,6 +54,7 @@ import {
+ import { getUmuPath, isUmuSupported } from 'backend/utils/compatibility_layers'
+ import { summarizeError } from 'backend/utils/error_summary'
+ import { toolsPath, userHome } from 'backend/constants/paths'
++import { isMacShack } from 'common/macshack'
+ import {
+   isIntelMac,
+   isLinux,
+@@ -220,6 +221,11 @@ export const DXVK = {
+     tool: 'dxvk' | 'dxvk-nvapi' | 'vkd3d' | 'dxvk-macOS',
+     action: 'backup' | 'restore'
+   ): Promise<boolean> => {
++    // MacShack: MacShack Play's engines draw with their own DXMT or D3DMetal; DXVK's DLLs in the prefix would replace it.
++    if (isMacShack) {
++      return true
++    }
++
+     if (gameSettings.wineVersion.bin.includes('toolkit')) {
+       // we don't want to install dxvk on the toolkit prefix since it breaks Apple's implementation
+       logWarning(
+diff --git a/src/backend/utils/compatibility_layers.ts b/src/backend/utils/compatibility_layers.ts
+index 5e92d74..5fbe2a8 100644
+--- a/src/backend/utils/compatibility_layers.ts
++++ b/src/backend/utils/compatibility_layers.ts
+@@ -18,6 +18,7 @@ import {
+   userHome
+ } from 'backend/constants/paths'
+ import { isLinux, isMac } from 'backend/constants/environment'
++import { isMacShack, macshackPlayWine } from 'common/macshack'
+ 
+ /**
+  * Loads the default wine installation path and version.
+@@ -25,6 +26,9 @@ import { isLinux, isMac } from 'backend/constants/environment'
+  * @returns Promise<WineInstallation>
+  */
+ export function getDefaultWine(): WineInstallation {
++  // MacShack: MacShack Play, with no `which wine` to run.
++  if (isMacShack) return { ...macshackPlayWine }
++
+   const defaultWine: WineInstallation = {
+     bin: '',
+     name: 'Default Wine - Not Found',
+diff --git a/src/common/macshack.ts b/src/common/macshack.ts
+index f7abcea..c9cc1b5 100644
+--- a/src/common/macshack.ts
++++ b/src/common/macshack.ts
+@@ -1,6 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // MacShack's build of Heroic Games Launcher (heroic-kit/patches/heroic/0004-macshack-strip.patch in MacShack's
+ // repository). The features MacShack turns off are guarded by isMacShack, so Heroic's own code stays in place.
++import type { WineInstallation } from 'common/types'
+ 
+ // True: this build runs only inside MacShack, on iOS.
+ export const isMacShack = true
+@@ -44,3 +45,36 @@ export const macshackHiddenSections = new Set([
+ // VKD3D and winetricks would lead to nothing; Other (overlays and Steam runtimes), gamescope and the legacy Wine
+ // switches, which MacShack hides. MacShack Play runs Windows games.
+ export const macshackHiddenPanels = new Set(['wine', 'other', 'gamescope', 'legacy'])
++
++// MacShack Play's two engines, as Heroic's Wines (0005-macshack-play-runner.patch). MacShack Play, a second app, runs
++// Windows games, so these paths name no file: MacShack's child_process stand-in answers or queues what Heroic runs with
++// them, and gogdl's game start (--wine) reaches MacShack Play through the kit's Python stand-ins, both asking Play for
++// the D3DMetal engine when the path is under /macshack/play/d3dm/. MacShack Play is the default (its DXMT engine);
++// MacShack Play (D3DMetal) is a game's choice in its Wine tab, offered while the D3DMetal engine is installed.
++export const macshackPlayWine: WineInstallation = {
++  bin: '/macshack/play/wine',
++  name: 'MacShack Play',
++  type: 'wine',
++  wineserver: '/macshack/play/wineserver'
++}
++
++export const macshackPlayD3DMWine: WineInstallation = {
++  bin: '/macshack/play/d3dm/wine',
++  name: 'MacShack Play (D3DMetal)',
++  type: 'wine',
++  wineserver: '/macshack/play/d3dm/wineserver'
++}
++
++// The Wines to offer, copies so a caller's changes stay its own: MacShack Play first (the default), then MacShack Play
++// (D3DMetal) when its engine is installed (d3dm).
++export function macshackPlayWines(d3dm: boolean): WineInstallation[] {
++  const wines = d3dm
++    ? [macshackPlayWine, macshackPlayD3DMWine]
++    : [macshackPlayWine]
++  return wines.map((wine) => ({ ...wine }))
++}
++
++// True for either engine's Wine: the checks for a Wine binary accept these without looking for a file.
++export function isMacShackPlayWine(bin: string): boolean {
++  return bin === macshackPlayWine.bin || bin === macshackPlayD3DMWine.bin
++}
+diff --git a/src/frontend/screens/Game/GamePage/components/InstalledInfo.tsx b/src/frontend/screens/Game/GamePage/components/InstalledInfo.tsx
+index 34ecd33..8ba4484 100644
+--- a/src/frontend/screens/Game/GamePage/components/InstalledInfo.tsx
++++ b/src/frontend/screens/Game/GamePage/components/InstalledInfo.tsx
+@@ -17,6 +17,7 @@ import type { DetailItem } from 'frontend/components/UI/DetailList'
+ import GameContext from '../../GameContext'
+ import { steamCompatdataPrefix } from 'common/steamPrefix'
+ import { useCloudSaveDetail } from './CloudSavesSync'
++import { isMacShack } from 'common/macshack'
+ 
+ interface Props {
+   gameInfo: GameInfo
+@@ -134,6 +135,13 @@ const InstalledInfo = ({ gameInfo }: Props) => {
+         label: t2('setting.winecrossoverbottle', 'Bottle'),
+         value: wineCrossoverBottle
+       })
++    } else if (winePrefix && isMacShack) {
++      // MacShack: shown, not opened; iOS has no folder window to open it in.
++      items.push({
++        glyph: FolderOpen,
++        label: t2('setting.wineprefix', 'WinePrefix'),
++        value: <span className="truncatedPath">{winePrefix}</span>
++      })
+     } else if (winePrefix) {
+       items.push({
+         glyph: FolderOpen,
+diff --git a/src/frontend/screens/Game/GameSubMenu/index.tsx b/src/frontend/screens/Game/GameSubMenu/index.tsx
+index e6fc97e..6b42a8a 100644
+--- a/src/frontend/screens/Game/GameSubMenu/index.tsx
++++ b/src/frontend/screens/Game/GameSubMenu/index.tsx
+@@ -333,11 +333,13 @@ export default function GamesSubmenu({
+     isInstalled &&
+     !isThirdPartyManaged
+ 
++  // MacShack: no Browse Wine prefix; iOS has no folder window to open it in.
+   const hasWine =
+     isInstalled &&
+     !is.win &&
+     !is.native &&
+-    gameSettings?.wineVersion.type !== 'crossover'
++    gameSettings?.wineVersion.type !== 'crossover' &&
++    !isMacShack
+ 
+   const onBrowseFiles = useCallback(() => {
+     const path = gameInfo.install.install_path || gameInfo.folder_name
+diff --git a/src/frontend/screens/Settings/components/WineVersionSelector.tsx b/src/frontend/screens/Settings/components/WineVersionSelector.tsx
+index f0a8889..35e1af3 100644
+--- a/src/frontend/screens/Settings/components/WineVersionSelector.tsx
++++ b/src/frontend/screens/Settings/components/WineVersionSelector.tsx
+@@ -15,6 +15,7 @@ import CodeweaversLogo from 'frontend/assets/codeweavers_icon.svg?react'
+ import { faApple } from '@fortawesome/free-brands-svg-icons'
+ import GELogo from 'frontend/assets/ge-logo.svg?react'
+ import CachyOSLogo from 'frontend/assets/cachyos-logo.svg?react'
++import { isMacShack, isMacShackPlayWine } from 'common/macshack'
+ 
+ interface ListItemProps {
+   version: WineInstallation
+@@ -109,7 +110,11 @@ export default function WineVersionSelector() {
+ 
+   useEffect(() => {
+     const updateWine = async () => {
+-      const winePathExists = await window.api.pathExists(wineVersion.bin)
++      // MacShack: MacShack Play's paths name no file (it is another app), so the check is that this is one of its
++      // engines; looking for the file would call MacShack Play an invalid Wine path.
++      const winePathExists = isMacShack
++        ? isMacShackPlayWine(wineVersion.bin)
++        : await window.api.pathExists(wineVersion.bin)
+       if (!winePathExists) {
+         return setValidWine(false)
+       }
+@@ -125,7 +130,8 @@ export default function WineVersionSelector() {
+   return (
+     <SelectField
+       label={
+-        isLinux
++        // MacShack: Heroic's own "Wine version"; there is no CrossOver
++        isLinux || isMacShack
+           ? t('setting.wineversion')
+           : t('setting.crossover-version', 'Crossover/Wine version')
+       }

@@ -117,3 +117,13 @@ NSString *ShackSteamUnpackSkeleton(NSString *tarGz, NSString *contents) {
     }
     return nil;
 }
+
+NSString *ShackUnpackTarGzFile(NSString *tarGz, NSString *entry, NSString *dir) {
+    NSString *name = entry.lastPathComponent;
+    NSString *failure = Unpack(tarGz, dir, YES, ^NSString *(NSString *path) { return [path isEqualToString:entry] ? name : nil; });
+    if (failure) return failure;
+    if (![NSFileManager.defaultManager fileExistsAtPath:[dir stringByAppendingPathComponent:name]]) {
+        return [NSString stringWithFormat:@"%@ has no %@", tarGz.lastPathComponent, entry];
+    }
+    return nil;
+}

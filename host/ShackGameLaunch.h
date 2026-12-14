@@ -21,6 +21,15 @@ NSArray<NSString *> *ShackGuestArgs(NSString *path, BOOL *watchOut, int *_Nullab
 // The game's arguments from a launch dictionary: "args" as given (Steam's own, with nothing read or written), else its
 // .args file (ShackGuestArgs). Without "args", MacShack's tokens in the file set *watchOut, *jitMBOut, *traceSecOut.
 NSArray<NSString *> *ShackLaunchArgs(NSDictionary *launch, BOOL *watchOut, int *_Nullable jitMBOut, int *traceSecOut);
+// The arguments as the game's log shows them: secrets masked (ShackMask.h), since an Epic game's carry its exchange code
+// (-AUTH_PASSWORD=) and account (-epicuserid=, -epicusername=) and the log is copied to MacShack's Documents/Logs; an
+// argument with spaces is shown quoted. The game itself gets them as they are.
+NSString *ShackLaunchArgsForLog(NSArray<NSString *> *args);
+// A native game whose engine draws only with OpenGL, so MacShack Play turns desktop GL on (SHACK_OPENGL) as Intel games
+// get it: GameMaker's Mac runner (Contents/Resources/game.ios) and Godot 3 (its .pck's header names the engine's major
+// version). Godot 4's default renderers (Forward+, Mobile) use Metal; a Godot 4 game exported with its Compatibility
+// renderer, which is OpenGL, is not detected.
+BOOL ShackDrawsWithOpenGL(NSString *appPath);
 // stdout and stderr into logPath; the previous log stays as <name>.prev.log.
 void ShackRedirectOutput(NSString *logPath);
 NS_ASSUME_NONNULL_END

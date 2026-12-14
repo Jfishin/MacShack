@@ -1,0 +1,25 @@
+MacShack's ninth change to Heroic, applied after 0001-0008 (GPL-3.0 like Heroic): Heroic's known fixes (its online
+list of per-game tweaks) name winetricks packages for some games, which Heroic installs with winetricks before the game
+starts. Winetricks is a shell script that needs a Wine binary, cabextract and 7z, none of which exist on iOS: the spawn
+failed and Heroic showed a "Winetricks error" box for each package. In MacShack Heroic logs the packages and starts the
+game; a game that needs one gets it as a per-game fix in MacShack Play.
+
+diff --git a/src/backend/launcher.ts b/src/backend/launcher.ts
+--- a/src/backend/launcher.ts
++++ b/src/backend/launcher.ts
+@@ -1041,7 +1041,14 @@
+ 
+   if (!knownFixes) return
+ 
+-  if (knownFixes.winetricks) {
++  // MacShack: no winetricks (a shell script that needs a Wine binary, cabextract and 7z), so the packages are only
++  // logged and the game starts; a game that needs one gets it as a per-game fix in MacShack Play.
++  if (isMacShack && knownFixes.winetricks?.length) {
++    logInfo(
++      `Not installing ${knownFixes.winetricks.join(', ')} from Heroic's known fixes: MacShack Play has no winetricks`,
++      LogPrefix.WineTricks
++    )
++  } else if (knownFixes.winetricks) {
+     sendGameStatusUpdate({
+       appName,
+       runner: runner,

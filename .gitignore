@@ -10,3 +10,6 @@ host/Guests/*
 .claude/worktrees/
 Signing.local.xcconfig
 macshack-prebuilt-deps.tar.gz
+vendor/Python.xcframework/
+heroic-kit/shell/node_modules/
+vendor/python-packages/

@@ -1,5 +1,6 @@
 #import "ShackPlay.h"
 #import "ShackJITHelper.h"
+#import "ShackMask.h"
 #import "ShackSteamClient.h"
 #import <AVFAudio/AVFAudio.h>
 #import <UIKit/UIKit.h>
@@ -38,7 +39,8 @@ static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {
     va_list ap;
     va_start(ap, format);
-    NSString *line = [[NSString alloc] initWithFormat:format arguments:ap];
+    // Masked (ShackMask.h): a run's query and link carry the game's arguments, and an Epic game's hold its exchange code.
+    NSString *line = ShackMaskSecrets([[NSString alloc] initWithFormat:format arguments:ap]);
     va_end(ap);
     [g_report addObject:[NSString stringWithFormat:@"%7.1f s  %@", CFAbsoluteTimeGetCurrent() - g_start, line]];
     NSLog(@"[MacShack] play-%@: %@", g_mode, line);
@@ -221,7 +223,7 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIApplication.sharedApplication openURL:play options:@{} completionHandler:^(BOOL ok) {
             dispatch_async(g_queue, ^{
-                note(@"open %@: %@", play, ok ? @"ok" : @"FAILED (MacShack Play not installed?)");
+                note(@"open %@: %@", ShackMaskedURL(play), ok ? @"ok" : @"FAILED (MacShack Play not installed?)");
                 if (!ok) { ShackGameNotStarted(ShackPlayMissing); finish(ENOENT); return; }
                 // A Play that never says hello (it did not start, or its signature expired): the program ends, so later
                 // ones are not refused until MacShack restarts.

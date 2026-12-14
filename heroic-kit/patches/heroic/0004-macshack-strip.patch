@@ -1,0 +1,851 @@
+MacShack's fourth change to Heroic, applied after 0001-0003 (GPL-3.0 like Heroic): the parts of Heroic that cannot work
+in MacShack are turned off, and nothing of Heroic's is deleted. The new src/common/macshack.ts holds the flag,
+isMacShack, that guards each change, the first-open copy, and the settings MacShack hides.
+
+Off, in the backend:
+- the start's Wine search (mdfind for GPTK, CrossOver, Wineskin, Whisky) and Wine list download, the default Wine
+  download, the Rosetta check (arch), the DXVK and winetricks downloads, and the DXMT download and its tar unpack
+- the Wine manager's release check, the updater's start check, the tray icon
+- the Steam store (isSteamSupported is false, so aurelia and its daemon never start) and non-Steam shortcuts
+- Discord presence, comet, and GOG's GalaxyCommunication service
+- About becomes a dialog with MacShack's copy
+- each game gets its own prefix, <Home>/Games/Heroic/Prefixes/<game>/pfx (the install folder stays Heroic's default,
+  <Home>/Games/Heroic)
+
+Hidden, in the page:
+- the Stores page shows GOG, Epic and Amazon: Zoom, Humble Bundle, itch.io and Steam until MacShack runs them
+- the sidebar's Wine manager, Heroic's update notice, a game's Other settings and all of its Wine settings but the
+  engine picker, the install Wine picker, and the tray, updater, Discord, Wine prefix, shortcut, Steam, Epic
+  overlay and experimental settings, and Epic's sync with the Epic Games Launcher (it needs that launcher in a Wine
+  prefix); Epic's settings card keeps legendary's binary and API timeout. A Windows game's own settings keep the Wine
+  tab with only Wine version, the engine picker, which has two entries, MacShack Play and MacShack Play (D3DMetal)
+  (0005); the settings search still leaves the Wine panel out
+- first open shows MacShack's copy once; the sidebar shows it under Heroic's version
+
+diff --git a/src/backend/config.ts b/src/backend/config.ts
+index 660197c..ed270f4 100644
+--- a/src/backend/config.ts
++++ b/src/backend/config.ts
+@@ -31,6 +31,7 @@ import {
+ } from './constants/paths'
+ import { join } from 'path'
+ import { spawnSync } from 'child_process'
++import { isMacShack } from 'common/macshack'
+ import {
+   updateWineVersionInfos,
+   wineDownloaderInfoStore
+@@ -184,7 +185,8 @@ abstract class GlobalConfig {
+    * @memberof GlobalConfig
+    **/
+   public async getMacOsWineSet(): Promise<Set<WineInstallation>> {
+-    if (!isMac) {
++    // MacShack: no GPTK, CrossOver, Wineskin or Whisky on iOS, and no mdfind to look for them.
++    if (!isMac || isMacShack) {
+       return new Set<WineInstallation>()
+     }
+ 
+@@ -213,7 +215,11 @@ abstract class GlobalConfig {
+   public async getAlternativeWine(
+     scanCustom = true
+   ): Promise<WineInstallation[]> {
+-    if (wineDownloaderInfoStore.get('wine-releases', []).length === 0) {
++    // MacShack: no Wine downloads, so no list of them to fetch.
++    if (
++      !isMacShack &&
++      wineDownloaderInfoStore.get('wine-releases', []).length === 0
++    ) {
+       await updateWineVersionInfos(true)
+     }
+ 
+diff --git a/src/backend/game_config.ts b/src/backend/game_config.ts
+index 6f02fc8..2ae77e6 100644
+--- a/src/backend/game_config.ts
++++ b/src/backend/game_config.ts
+@@ -12,6 +12,7 @@ import {
+   gamesConfigPath,
+   userHome
+ } from './constants/paths'
++import { isMacShack } from 'common/macshack'
+ 
+ /**
+  * This class does config handling for games.
+@@ -248,7 +249,8 @@ class GameConfigV0 extends GameConfig {
+       gamescope,
+       verboseLogs,
+       advertiseAvxForRosetta,
+-      defaultSteamRuntime
++      defaultSteamRuntime,
++      defaultWinePrefixDir
+     } = GlobalConfig.get().getSettings()
+ 
+     // initialize generic defaults
+@@ -335,6 +337,11 @@ class GameConfigV0 extends GameConfig {
+       }
+ 
+       defaultSettings.winePrefix = winePrefix || sharedWinePrefix
++      // MacShack: each game its own prefix, <Home>/Games/Heroic/Prefixes/<game>/pfx, which MacShack Play sets up
++      // (its setup list goes beside it, in <game>).
++      if (isMacShack) {
++        defaultSettings.winePrefix = join(defaultWinePrefixDir, this.appName, 'pfx')
++      }
+ 
+       // fix winePrefix if needed
+       if (gameSettings.winePrefix?.includes('~')) {
+diff --git a/src/backend/launcher.ts b/src/backend/launcher.ts
+index b2ec46f..c6cc64a 100644
+--- a/src/backend/launcher.ts
++++ b/src/backend/launcher.ts
+@@ -98,6 +98,7 @@ import { isEnabled } from './storeManagers/legendary/eos_overlay/eos_overlay'
+ import { stopAureliaDaemonOnExit } from './storeManagers/steam/aurelia'
+ import { Game } from 'common/types/game_manager'
+ import { getKnownFixesFor } from './known_fixes/utils'
++import { isMacShack } from 'common/macshack'
+ 
+ let powerDisplayId: number | null
+ 
+@@ -548,7 +549,8 @@ async function prepareLaunch(
+ 
+   // Update Discord RPC if enabled
+   let rpcClient = undefined
+-  if (globalSettings.discordRPC) {
++  // MacShack: no Discord presence.
++  if (globalSettings.discordRPC && !isMacShack) {
+     rpcClient = constructAndUpdateRPC(gameInfo)
+   }
+ 
+@@ -950,7 +952,9 @@ async function prepareWineLaunch(
+   try {
+     if (
+       gameInfo.runner === 'gog' &&
+-      experimentalFeatures?.cometSupport !== false
++      experimentalFeatures?.cometSupport !== false &&
++      // MacShack: no GalaxyCommunication service (it is comet's partner, and there is no comet).
++      !isMacShack
+     ) {
+       const galaxyCommWinePath =
+         'C:\\ProgramData\\GOG.com\\Galaxy\\redists\\GalaxyCommunication.exe'
+diff --git a/src/backend/main.ts b/src/backend/main.ts
+index 6c34e0b..eb23366 100644
+--- a/src/backend/main.ts
++++ b/src/backend/main.ts
+@@ -192,6 +192,7 @@ import {
+ import { supportedLanguages } from 'common/languages'
+ import MigrationSystem from './migration'
+ import { shouldUpdateDxvkTools } from './utils/config_helper'
++import { isMacShack } from 'common/macshack'
+ 
+ if (isLinux) app.commandLine?.appendSwitch('--gtk-version', '3')
+ 
+@@ -213,7 +214,9 @@ async function initializeWindow(): Promise<BrowserWindow> {
+     mainWindow.setFullScreen(true)
+   }
+ 
+-  setTimeout(async () => {
++  // MacShack: no Wine search or download, no DXVK or winetricks download and no Rosetta check at start. MacShack Play
++  // runs Windows games.
++  if (!isMacShack) setTimeout(async () => {
+     // Will download Wine/GPTK if none was found
+     const availableWine = await GlobalConfig.get().getAlternativeWine()
+     let shouldDownloadWine = !availableWine.length
+@@ -301,7 +304,8 @@ async function initializeWindow(): Promise<BrowserWindow> {
+       join(publicDir, 'index.html'),
+       startHash ? { hash: startHash } : undefined
+     )
+-    if (globalConf.checkForUpdatesOnStartup) {
++    // MacShack: MacShack updates the kit, not Heroic's updater.
++    if (globalConf.checkForUpdatesOnStartup && !isMacShack) {
+       autoUpdater.checkForUpdates()
+     }
+   }
+@@ -532,7 +536,8 @@ if (!gotTheLock) {
+ 
+     fetchLastestReleases()
+ 
+-    initTrayIcon(mainWindow)
++    // MacShack: iOS has no tray.
++    if (!isMacShack) initTrayIcon(mainWindow)
+ 
+     return
+   })
+diff --git a/src/backend/shortcuts/shortcuts/shortcuts.ts b/src/backend/shortcuts/shortcuts/shortcuts.ts
+index dbb813e..de83468 100644
+--- a/src/backend/shortcuts/shortcuts/shortcuts.ts
++++ b/src/backend/shortcuts/shortcuts/shortcuts.ts
+@@ -23,6 +23,7 @@ import { libraryManagerMap } from 'backend/storeManagers'
+ import { isMac } from 'backend/constants/environment'
+ import { userHome } from 'backend/constants/paths'
+ import type { Game } from 'common/types/game_manager'
++import { isMacShack } from 'common/macshack'
+ 
+ /**
+  * Adds a desktop shortcut to $HOME/Desktop and to /usr/share/applications
+@@ -41,7 +42,8 @@ async function addShortcuts(game: Game, fromMenu?: boolean) {
+   const { addDesktopShortcuts, addStartMenuShortcuts, addSteamShortcuts } =
+     GlobalConfig.get().getSettings()
+ 
+-  if (addSteamShortcuts && runner !== 'steam') {
++  // MacShack: no non-Steam shortcuts.
++  if (addSteamShortcuts && runner !== 'steam' && !isMacShack) {
+     addNonSteamGame(game)
+   }
+ 
+diff --git a/src/backend/storeManagers/gog/games.ts b/src/backend/storeManagers/gog/games.ts
+index 88e5b97..815f690 100644
+--- a/src/backend/storeManagers/gog/games.ts
++++ b/src/backend/storeManagers/gog/games.ts
+@@ -97,6 +97,7 @@ import { isLinux, isMac, isWindows } from 'backend/constants/environment'
+ import { installLanguageArgs } from './languages'
+ 
+ import type LogWriter from 'backend/logger/log_writer'
++import { isMacShack } from 'common/macshack'
+ 
+ const promptGogSaveConflict = async (
+   title: string
+@@ -791,7 +792,9 @@ export default class GOGGame implements Game {
+       userData &&
+       userData.username &&
+       GlobalConfig.get().getSettings().experimentalFeatures?.cometSupport !==
+-        false
++        false &&
++      // MacShack: no comet (iOS starts no other program).
++      !isMacShack
+     ) {
+       const path = getCometBin()
+       child = spawn(join(path.dir, path.bin), [
+diff --git a/src/backend/storeManagers/steam/utils.ts b/src/backend/storeManagers/steam/utils.ts
+index a6b47a4..ad12ebe 100644
+--- a/src/backend/storeManagers/steam/utils.ts
++++ b/src/backend/storeManagers/steam/utils.ts
+@@ -11,6 +11,7 @@ import { sendFrontendMessage } from 'backend/ipc'
+ import { showDialogBoxModalAuto } from 'backend/dialog/dialog'
+ import { t } from 'i18next'
+ import { AureliaError } from './aurelia'
++import { isMacShack } from 'common/macshack'
+ 
+ /** Returned by every unsupported command. */
+ export const STEAM_UNSUPPORTED = 'Steam support is not available'
+@@ -22,6 +23,8 @@ function hasAureliaBinary(): boolean {
+ 
+ // macOS and Flatpak stay experimental until enabled in Advanced settings
+ export function isSteamSupported(): boolean {
++  // MacShack: Steam runs as MacShack's own Steam Big Picture, not through Heroic.
++  if (isMacShack) return false
+   if (!isFlatpak && !isMac) return true
+   const experimental =
+     GlobalConfig.get().getSettings().experimentalFeatures
+diff --git a/src/backend/tools/dxmt.ts b/src/backend/tools/dxmt.ts
+index 1bb9cd0..5ebadf6 100644
+--- a/src/backend/tools/dxmt.ts
++++ b/src/backend/tools/dxmt.ts
+@@ -15,6 +15,7 @@ import {
+ } from 'graceful-fs'
+ import { toolsPath } from 'backend/constants/paths'
+ import { wineDownloaderInfoStore } from 'backend/wine/manager/utils'
++import { isMacShack } from 'common/macshack'
+ 
+ const DXMT = {
+   getLatest: () => {
+@@ -146,7 +147,8 @@ backendEvents.on('wineVersionUninstalled', async (versionInfo) => {
+ 
+ // Update DXMT version in `*-DXMT` wines if new version available
+ backendEvents.on('releasesInfoReady', async (releasesInfo) => {
+-  if (!isMac || isIntelMac) return
++  // MacShack: no DXMT download (or tar to unpack it); MacShack Play brings its own.
++  if (!isMac || isIntelMac || isMacShack) return
+ 
+   // TODO: should we store just the version instead of the file name?
+   const currentDXMTVersion = DXMT.getCurrentDXMTVersion()
+diff --git a/src/backend/utils.ts b/src/backend/utils.ts
+index 0339086..b5088a1 100644
+--- a/src/backend/utils.ts
++++ b/src/backend/utils.ts
+@@ -80,6 +80,7 @@ import { readdir, lstat } from 'fs/promises'
+ import { getHeroicVersion } from './utils/systeminfo/heroicVersion'
+ import { backendEvents } from './backend_events'
+ import { wikiGameInfoStore } from './wiki_game_info/electronStore'
++import { isMacShack, macshackCredit } from 'common/macshack'
+ import { clearImagesCache } from './images_cache'
+ import EasyDl from 'easydl'
+ 
+@@ -251,6 +252,15 @@ async function isEpicServiceOffline(
+ }
+ 
+ const showAboutWindow = () => {
++  // MacShack: iOS has no About panel; MacShack shows this as a dialog.
++  if (isMacShack) {
++    return dialog.showMessageBox({
++      title: 'Heroic Games Launcher',
++      message: `Heroic Games Launcher ${getHeroicVersion()}`,
++      detail: `${macshackCredit}\n\nGPL-3.0. https://heroicgameslauncher.com`,
++      buttons: ['OK']
++    })
++  }
+   app.setAboutPanelOptions({
+     applicationName: 'Heroic Games Launcher',
+     applicationVersion: getHeroicVersion(),
+@@ -973,7 +983,8 @@ async function ContinueWithFoundWine(
+ }
+ 
+ export async function downloadDefaultWine() {
+-  if (isWindows) return null
++  // MacShack: Windows games run in MacShack Play, with its own Wine.
++  if (isWindows || isMacShack) return null
+   // refresh wine list
+   await updateWineVersionInfos(true)
+   // get list of wines on wineDownloaderInfoStore
+@@ -1397,7 +1408,8 @@ async function getPathDiskSize(path: string): Promise<number> {
+ }
+ 
+ export async function checkRosettaInstall() {
+-  if (isIntelMac) {
++  // MacShack: iOS has no Rosetta, and MacShack Play needs none.
++  if (isIntelMac || isMacShack) {
+     return
+   }
+ 
+diff --git a/src/backend/utils/helperBinaries/index.ts b/src/backend/utils/helperBinaries/index.ts
+index 5ddead4..5bc40dd 100644
+--- a/src/backend/utils/helperBinaries/index.ts
++++ b/src/backend/utils/helperBinaries/index.ts
+@@ -2,6 +2,7 @@ import { libraryManagerMap } from '../../storeManagers'
+ import { spawnSync } from 'node:child_process'
+ import { getCometBin } from 'backend/utils'
+ import { join } from 'path'
++import { isMacShack } from 'common/macshack'
+ 
+ async function getLegendaryVersion(): Promise<string> {
+   const { stdout, error, abort } = await libraryManagerMap[
+@@ -42,6 +43,8 @@ async function getGogdlVersion(): Promise<string> {
+ }
+ 
+ async function getCometVersion(): Promise<string> {
++  // MacShack: no comet.
++  if (isMacShack) return ''
+   const path = getCometBin()
+   const { stdout, error } = spawnSync(join(path.dir, path.bin), ['--version'])
+ 
+@@ -64,6 +67,8 @@ async function getNileVersion(): Promise<string> {
+ }
+ 
+ async function getAureliaVersion(): Promise<string> {
++  // MacShack: no Steam store, so no aurelia (asking its version would start its daemon).
++  if (isMacShack) return ''
+   const { stdout, error } = await libraryManagerMap['steam'].runRunnerCommand(
+     ['--version'],
+     {
+diff --git a/src/backend/wine/manager/ipc_handler.ts b/src/backend/wine/manager/ipc_handler.ts
+index 27323bc..e5e5026 100644
+--- a/src/backend/wine/manager/ipc_handler.ts
++++ b/src/backend/wine/manager/ipc_handler.ts
+@@ -11,6 +11,7 @@ import { notify } from '../../dialog/dialog'
+ import { t } from 'i18next'
+ import { backendEvents } from 'backend/backend_events'
+ import { isWindows } from 'backend/constants/environment'
++import { isMacShack } from 'common/macshack'
+ 
+ addHandler('installWineVersion', async (e, release) => {
+   const onProgress = (state: WineManagerStatus) => {
+@@ -60,7 +61,8 @@ addHandler('removeWineVersion', async (e, release) => {
+ })
+ 
+ backendEvents.on('releasesInfoReady', (releasesInfo) => {
+-  if (isWindows) return
++  // MacShack: no Wine manager.
++  if (isWindows || isMacShack) return
+ 
+   logDebug('Releases info ready, checking wine releases', LogPrefix.Backend)
+   void updateWineListsIfOutdated(releasesInfo)
+diff --git a/src/common/macshack.ts b/src/common/macshack.ts
+new file mode 100644
+index 0000000..8051281
+--- /dev/null
++++ b/src/common/macshack.ts
+@@ -0,0 +1,47 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// MacShack's build of Heroic Games Launcher (heroic-kit/patches/heroic/0004-macshack-strip.patch in MacShack's
++// repository). The features MacShack turns off are guarded by isMacShack, so Heroic's own code stays in place.
++
++// True: this build runs only inside MacShack, on iOS.
++export const isMacShack = true
++
++// Said on first open and in Heroic's About.
++export const macshackCredit =
++  'Heroic Games Launcher for Mac, packaged for iOS by MacShack. Unofficial: report problems to MacShack, not to the Heroic team.'
++
++// Remembers that the first-open notice was shown.
++export const macshackNoticeKey = 'macshack-first-open-notice'
++
++// Settings MacShack hides, by their control's id (also taken out of the settings search). Tray, updates, Discord,
++// Wine prefixes, shortcuts (Steam's among them), Steam's own settings and Epic's sync with the Epic Games Launcher
++// (which needs it installed in a Wine prefix) have nothing to act on in MacShack.
++export const macshackHiddenSettings = new Set([
++  'checkForUpdatesOnStartup',
++  'exitToTray',
++  'startInTray',
++  'noTrayIcon',
++  'changeTrayColor',
++  'discordRPC',
++  'selectDefaultWinePrefix',
++  'shortcutsToDesktop',
++  'shortcutsToMenu',
++  'shortcutsToSteam',
++  'steamPlatformSwitchInstall',
++  'disableHumbleAffiliate',
++  'syncToggle',
++  'set_epic_sync_path'
++])
++
++// Settings cards MacShack hides whole, by their title key: the store MacShack does not show yet (Steam),
++// Epic's overlay, and the experimental switches (comet and Steam).
++export const macshackHiddenSections = new Set([
++  'settings.section.steam',
++  'settings.section.eosOverlay',
++  'settings.section.experimental'
++])
++
++// A game's settings panels the settings search leaves out: Wine, whose tab shows only the engine picker (a Windows
++// game's own settings, with MacShack Play or MacShack Play (D3DMetal)), so its entries for the prefix, CrossOver, DXVK,
++// VKD3D and winetricks would lead to nothing; Other (overlays and Steam runtimes), gamescope and the legacy Wine
++// switches, which MacShack hides. MacShack Play runs Windows games.
++export const macshackHiddenPanels = new Set(['wine', 'other', 'gamescope', 'legacy'])
+diff --git a/src/frontend/App.tsx b/src/frontend/App.tsx
+index bd99c31..6090f6f 100644
+--- a/src/frontend/App.tsx
++++ b/src/frontend/App.tsx
+@@ -1,4 +1,4 @@
+-import React, { useContext } from 'react'
++import React, { useContext, useEffect } from 'react'
+ 
+ import './App.css'
+ import {
+@@ -27,6 +27,11 @@ import ConsoleComboListener from './screens/ConsoleMode/components/ConsoleComboL
+ import AppErrorBoundary, {
+   PageErrorBoundary
+ } from './components/UI/AppErrorBoundary'
++import {
++  isMacShack,
++  macshackCredit,
++  macshackNoticeKey
++} from 'common/macshack'
+ 
+ function Root() {
+   const {
+@@ -35,9 +40,22 @@ function Root() {
+     isFrameless,
+     experimentalFeatures,
+     help,
+-    disableAnimations
++    disableAnimations,
++    showDialogModal
+   } = useContext(ContextProvider)
+ 
++  // MacShack: on first open, say who packaged this Heroic and where to report problems.
++  useEffect(() => {
++    if (!isMacShack || localStorage.getItem(macshackNoticeKey)) return
++    localStorage.setItem(macshackNoticeKey, 'shown')
++    showDialogModal({
++      title: 'Heroic Games Launcher',
++      message: macshackCredit,
++      buttons: [{ text: 'OK' }],
++      type: 'MESSAGE'
++    })
++  }, [showDialogModal])
++
+   const hasNativeOverlayControls = navigator['windowControlsOverlay']?.visible
+   const showOverlayControls = isFrameless && !hasNativeOverlayControls
+ 
+diff --git a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
+index 1bbb331..da261b2 100644
+--- a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
++++ b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
+@@ -5,6 +5,7 @@ import { ChangelogModal } from '../../../ChangelogModal'
+ import TourButton from 'frontend/components/Tour/TourButton'
+ import { SIDEBAR_TOUR_ID } from '../SidebarTour'
+ import './index.scss'
++import { isMacShack, macshackCredit } from 'common/macshack'
+ 
+ type Release = {
+   html_url: string
+@@ -42,6 +43,8 @@ export default React.memo(function HeroicVersion() {
+   }, [])
+ 
+   useEffect(() => {
++    // MacShack: MacShack updates the kit; no Heroic update notice.
++    if (isMacShack) return
+     window.api
+       .getLatestReleases()
+       .then((releases) => setNewReleases(releases))
+@@ -99,6 +102,7 @@ export default React.memo(function HeroicVersion() {
+         </span>
+         <TourButton tourId={SIDEBAR_TOUR_ID} className="sidebar-tour-button" />
+       </div>
++      {isMacShack && <span className="heroicVersion">{macshackCredit}</span>}
+       {shouldShowUpdates && (
+         <div className="heroicNewReleases">
+           <span>{t('info.heroic.newReleases', 'Update available!')}</span>
+diff --git a/src/frontend/components/UI/Sidebar/components/SidebarLinks/index.tsx b/src/frontend/components/UI/Sidebar/components/SidebarLinks/index.tsx
+index 67db79e..8b1b141 100644
+--- a/src/frontend/components/UI/Sidebar/components/SidebarLinks/index.tsx
++++ b/src/frontend/components/UI/Sidebar/components/SidebarLinks/index.tsx
+@@ -20,6 +20,7 @@ import QuitButton from '../QuitButton'
+ import { SHOW_EXTERNAL_LINK_DIALOG_STORAGE_KEY } from 'frontend/components/UI/ExternalLinkDialog'
+ import SidebarItem from '../SidebarItem'
+ import { Icon } from 'frontend/components/UI'
++import { isMacShack } from 'common/macshack'
+ 
+ export default function SidebarLinks() {
+   const { t } = useTranslation()
+@@ -142,7 +143,8 @@ export default function SidebarLinks() {
+         dataTour="sidebar-downloads"
+       />
+ 
+-      {!isWin && (
++      {/* MacShack: no Wine manager; MacShack Play runs Windows games */}
++      {!isWin && !isMacShack && (
+         <SidebarItem
+           url="/wine-manager"
+           icon={<Icon glyph={Wine} />}
+diff --git a/src/frontend/screens/ConsoleMode/InstallOverlay/index.tsx b/src/frontend/screens/ConsoleMode/InstallOverlay/index.tsx
+index 4cfaa78..02eb591 100644
+--- a/src/frontend/screens/ConsoleMode/InstallOverlay/index.tsx
++++ b/src/frontend/screens/ConsoleMode/InstallOverlay/index.tsx
+@@ -13,6 +13,7 @@ import type { GameInfo, InstallPlatform, WineInstallation } from 'common/types'
+ 
+ import { getActionButtonIndex, getBackButtonIndex } from '../controller'
+ import { useGamepadButtonPress, useGamepadInfo } from '../hooks'
++import { isMacShack } from 'common/macshack'
+ 
+ type PlatformOption = {
+   value: InstallPlatform
+@@ -61,7 +62,8 @@ export default function InstallOverlay({
+   })
+   const platformToInstall =
+     availablePlatforms[platformIndex]?.value ?? 'Windows'
+-  const hasWine = platformToInstall === 'Windows' && !isWin
++  // MacShack: no Wine to pick; MacShack Play runs Windows games.
++  const hasWine = platformToInstall === 'Windows' && !isWin && !isMacShack
+ 
+   const [wineList, setWineList] = useState<WineInstallation[]>([])
+   const [wineIndex, setWineIndex] = useState(0)
+diff --git a/src/frontend/screens/Game/GameSubMenu/index.tsx b/src/frontend/screens/Game/GameSubMenu/index.tsx
+index 52a0764..e6fc97e 100644
+--- a/src/frontend/screens/Game/GameSubMenu/index.tsx
++++ b/src/frontend/screens/Game/GameSubMenu/index.tsx
+@@ -39,6 +39,7 @@ import {
+ import { Icon, MenuItem } from 'frontend/components/UI'
+ import { FontAwesomeIcon } from '@fortawesome/react-fontawesome'
+ import { faLinux, faSteam } from '@fortawesome/free-brands-svg-icons'
++import { isMacShack } from 'common/macshack'
+ 
+ interface Props {
+   appName: string
+@@ -444,8 +445,9 @@ export default function GamesSubmenu({
+                 ))}
+             </>
+           )}
+-          {/* Steam games already live in Steam */}
++          {/* Steam games already live in Steam; MacShack: no non-Steam shortcuts */}
+           {runner !== 'steam' &&
++            !isMacShack &&
+             (steamRefresh ? (
+               refreshCircle()
+             ) : (
+diff --git a/src/frontend/screens/Library/components/InstallModal/WineSelector/index.tsx b/src/frontend/screens/Library/components/InstallModal/WineSelector/index.tsx
+index 99f0e5a..475d36e 100644
+--- a/src/frontend/screens/Library/components/InstallModal/WineSelector/index.tsx
++++ b/src/frontend/screens/Library/components/InstallModal/WineSelector/index.tsx
+@@ -15,6 +15,7 @@ import { WineVersionListItem } from 'frontend/screens/Settings/components/WineVe
+ import { MenuItem } from '@mui/material'
+ import { useAwaited } from 'frontend/hooks/useAwaited'
+ import { repickWineVersion } from './selectDefaultWineVersion'
++import { isMacShack } from 'common/macshack'
+ 
+ type Props = {
+   setWineVersion: (newVersion: WineInstallation | undefined) => void
+@@ -70,7 +71,10 @@ export default function WineSelector({
+       setWineVersion(globalConfig.wineVersion)
+       setCrossoverBottle(globalConfig.wineCrossoverBottle)
+     } else {
+-      const suggestedPrefix = `${globalConfig.defaultWinePrefixDir}/${removeSpecialcharacters(title ?? appName)}`
++      // MacShack: the game's own prefix, as Heroic's backend sets it (<prefixes>/<game>/pfx)
++      const suggestedPrefix = isMacShack
++        ? `${globalConfig.defaultWinePrefixDir}/${appName}/pfx`
++        : `${globalConfig.defaultWinePrefixDir}/${removeSpecialcharacters(title ?? appName)}`
+       setWinePrefix(suggestedPrefix)
+     }
+   }, [
+@@ -187,6 +191,9 @@ export default function WineSelector({
+ 
+   const [detailsOpen, setDetailsOpen] = useState(!!initiallyOpen)
+ 
++  // MacShack: no Wine version or prefix to pick; MacShack Play runs Windows games.
++  if (isMacShack) return null
++
+   if (noDetails) return mainContent
+ 
+   return (
+diff --git a/src/frontend/screens/Login/index.tsx b/src/frontend/screens/Login/index.tsx
+index 0c25967..18c66c6 100644
+--- a/src/frontend/screens/Login/index.tsx
++++ b/src/frontend/screens/Login/index.tsx
+@@ -11,6 +11,7 @@ import ContextProvider from '../../state/ContextProvider'
+ import { useAwaited } from '../../hooks/useAwaited'
+ import { hasHelp } from 'frontend/hooks/hasHelp'
+ import useSetting from 'frontend/hooks/useSetting'
++import { isMacShack } from 'common/macshack'
+ 
+ export const epicLoginPath = '/loginweb/legendary'
+ export const gogLoginPath = '/loginweb/gog'
+@@ -219,6 +220,9 @@ export default React.memo(function NewLogin() {
+           alternativeLoginAction={() => setShowSidLogin(true)}
+           disabled={oldMac}
+         />
++        {/* MacShack: GOG, Epic and Amazon, until MacShack can run the other stores' games */}
++        {!isMacShack && (
++          <>
+         {steam.enabled && (
+           <StoreCard
+             storeKey="steam"
+@@ -256,6 +260,8 @@ export default React.memo(function NewLogin() {
+           alternativeLoginAction={() => setShowItchioLogin(true)}
+           disabled={oldMac}
+         />
++          </>
++        )}
+         <StoreCard
+           storeKey="nile"
+           runner="nile"
+@@ -271,6 +277,8 @@ export default React.memo(function NewLogin() {
+           logout={amazon.logout}
+           disabled={oldMac}
+         />
++        {!isMacShack && (
++          <>
+         {zoom.enabled && (
+           <StoreCard
+             storeKey="zoom"
+@@ -303,6 +311,8 @@ export default React.memo(function NewLogin() {
+           logout={humbleBundle.logout}
+           disabled={oldMac}
+         />
++          </>
++        )}
+       </div>
+     </div>
+   )
+diff --git a/src/frontend/screens/Settings/search/index.ts b/src/frontend/screens/Settings/search/index.ts
+index 7a76af5..d702330 100644
+--- a/src/frontend/screens/Settings/search/index.ts
++++ b/src/frontend/screens/Settings/search/index.ts
+@@ -8,6 +8,11 @@ import type {
+   SettingsSearchEntry,
+   SettingsSearchTab
+ } from './types'
++import {
++  macshackHiddenPanels,
++  macshackHiddenSections,
++  macshackHiddenSettings
++} from 'common/macshack'
+ 
+ export type { ResolvedSettingsSearchEntry, SettingsSearchTab }
+ 
+@@ -47,7 +52,15 @@ export const resolveSettingsSearchEntries = (
+     (entry) =>
+       !entry.platforms ||
+       (platform !== 'unknown' && entry.platforms.includes(platform))
+-  ).map((entry) => ({
++  )
++    // MacShack: what MacShack hides is not found either.
++    .filter(
++      (entry) =>
++        !(entry.id && macshackHiddenSettings.has(entry.id)) &&
++        !macshackHiddenSections.has(entry.sectionKey) &&
++        !(entry.panel && macshackHiddenPanels.has(entry.panel))
++    )
++    .map((entry) => ({
+     ...entry,
+     title: t(entry.titleKey),
+     section: t(entry.sectionKey),
+diff --git a/src/frontend/screens/Settings/sections/AdvancedSettings/index.tsx b/src/frontend/screens/Settings/sections/AdvancedSettings/index.tsx
+index 9c14df5..ef2db93 100644
+--- a/src/frontend/screens/Settings/sections/AdvancedSettings/index.tsx
++++ b/src/frontend/screens/Settings/sections/AdvancedSettings/index.tsx
+@@ -39,6 +39,8 @@ interface Props {
+   onCopySettings: () => void
+ }
+ 
++import { isMacShack } from 'common/macshack'
++
+ export default function AdvancedSetting({
+   copiedToClipboard,
+   onCopySettings
+@@ -179,11 +181,14 @@ export default function AdvancedSetting({
+         <DisableLogs />
+         <DisableDiscounts />
+         <DisableGOGAffiliate />
+-        <DisableHumbleAffiliate />
++        {/* MacShack: no Humble Bundle, Epic overlay or experimental switches (comet, Steam) */}
++        {!isMacShack && <DisableHumbleAffiliate />}
+         <AllowInstallationBrokenAnticheat />
+         <HideWindowOnProtocolLaunch />
+       </SettingsCard>
+ 
++      {!isMacShack && (
++        <>
+       <SettingsCard
+         glyph={Layers}
+         title={t('settings.section.eosOverlay', 'EOS Overlay')}
+@@ -296,6 +301,8 @@ export default function AdvancedSetting({
+       >
+         <ExperimentalFeatures />
+       </SettingsCard>
++        </>
++      )}
+ 
+       <SettingsCard
+         glyph={Terminal}
+diff --git a/src/frontend/screens/Settings/sections/GamesSettings/index.tsx b/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
+index 6652004..65497d4 100644
+--- a/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
++++ b/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
+@@ -72,6 +72,7 @@ import { GameInfo } from 'common/types'
+ import DisableUMU from '../../components/DisableUMU'
+ import VerboseLogs from '../../components/VerboseLogs'
+ import { focusFirstSettingsControl } from 'frontend/helpers/settingsFocus'
++import { isMacShack } from 'common/macshack'
+ 
+ const windowsPlatforms = ['Win32', 'Windows', 'windows']
+ function getStartingTab(platform: string, gameInfo?: GameInfo | null): string {
+@@ -152,6 +153,11 @@ export default function GamesSettings({ initialTab }: Props = {}) {
+   const showPreferredLanguage = !isSideloaded && gameInfo?.runner !== 'steam'
+ 
+   function shouldShowSettings(tab: 'wine' | 'other'): boolean {
++    // MacShack: a Windows game's own settings get the Wine tab, to choose its engine (MacShack Play or MacShack Play
++    // (D3DMetal)); the default settings (the engine is each game's choice), Mac games and browser games get none. No
++    // Other tab: no overlays or Steam runtimes to set.
++    if (isMacShack)
++      return tab === 'wine' && !isDefault && !isNative && !isBrowserGame
+     if (tab === 'wine') {
+       if (isWin || isNative || isBrowserGame) {
+         return false
+@@ -265,10 +271,16 @@ export default function GamesSettings({ initialTab }: Props = {}) {
+           title={t('settings.section.wineVersion', 'Wine')}
+         >
+           <WineVersionSelector />
+-          <WinePrefix />
+-          <CrossoverBottle />
++          {/* MacShack: only the engine; MacShack Play makes and keeps each game's prefix, and has no CrossOver */}
++          {!isMacShack && (
++            <>
++              <WinePrefix />
++              <CrossoverBottle />
++            </>
++          )}
+         </SettingsCard>
+-        {!isCrossover && (
++        {/* MacShack: no DXVK, VKD3D, Wine performance switches or winetricks; MacShack Play's engine has its own */}
++        {!isCrossover && !isMacShack && (
+           <>
+             <SettingsCard
+               glyph={MonitorCog}
+diff --git a/src/frontend/screens/Settings/sections/GeneralSettings/index.tsx b/src/frontend/screens/Settings/sections/GeneralSettings/index.tsx
+index c4b0d91..81e7e52 100644
+--- a/src/frontend/screens/Settings/sections/GeneralSettings/index.tsx
++++ b/src/frontend/screens/Settings/sections/GeneralSettings/index.tsx
+@@ -33,6 +33,7 @@ import {
+   BackupSaves,
+   SteamPlatformSwitchInstall
+ } from '../../components'
++import { isMacShack } from 'common/macshack'
+ 
+ export default function GeneralSettings() {
+   const { t } = useTranslation()
+@@ -61,7 +62,8 @@ export default function GeneralSettings() {
+         title={t('settings.section.locations', 'Locations')}
+       >
+         <DefaultInstallPath />
+-        <WinePrefixesBasePath />
++        {/* MacShack: no tray, updater, Discord, Wine prefixes or shortcuts */}
++        {!isMacShack && <WinePrefixesBasePath />}
+       </SettingsCard>
+ 
+       <SettingsCard
+@@ -69,9 +71,9 @@ export default function GeneralSettings() {
+         title={t('settings.section.downloads', 'Downloads')}
+       >
+         <AutoUpdateGames />
+-        <CheckUpdatesOnStartup />
++        {!isMacShack && <CheckUpdatesOnStartup />}
+         <MaxWorkers />
+-        <SteamPlatformSwitchInstall />
++        {!isMacShack && <SteamPlatformSwitchInstall />}
+         <DownloadUnits />
+       </SettingsCard>
+ 
+@@ -82,12 +84,12 @@ export default function GeneralSettings() {
+         <MinimizeOnGameLaunch />
+         <PlaytimeSync />
+         <BackupSaves />
+-        <Shortcuts />
++        {!isMacShack && <Shortcuts />}
+       </SettingsCard>
+ 
+       <SettingsCard glyph={Bell} title={t('settings.section.system', 'System')}>
+-        <TraySettings />
+-        <UseDarkTrayIcon />
++        {!isMacShack && <TraySettings />}
++        {!isMacShack && <UseDarkTrayIcon />}
+         <StartInConsoleMode />
+         <HideChangelogOnStartup />
+       </SettingsCard>
+@@ -96,7 +98,7 @@ export default function GeneralSettings() {
+         glyph={ShieldCheck}
+         title={t('settings.section.privacy', 'Privacy')}
+       >
+-        <DiscordRPC />
++        {!isMacShack && <DiscordRPC />}
+         <AnalyticsOptIn />
+       </SettingsCard>
+     </div>
+diff --git a/src/frontend/screens/Settings/sections/RunnersSettings/index.tsx b/src/frontend/screens/Settings/sections/RunnersSettings/index.tsx
+index 88c9085..27801d9 100644
+--- a/src/frontend/screens/Settings/sections/RunnersSettings/index.tsx
++++ b/src/frontend/screens/Settings/sections/RunnersSettings/index.tsx
+@@ -18,6 +18,8 @@ import {
+   WindowsSteamRuntime
+ } from '../../components'
+ 
++import { isMacShack } from 'common/macshack'
++
+ export default function RunnersSettings() {
+   const { t } = useTranslation()
+   const { platform } = useContext(ContextProvider)
+@@ -31,7 +33,8 @@ export default function RunnersSettings() {
+       >
+         <AltLegendaryBin />
+         <LegendaryApiTimeout />
+-        <EgsSettings />
++        {/* MacShack: syncing with the Epic Games Launcher needs it installed in a Wine prefix */}
++        {!isMacShack && <EgsSettings />}
+       </SettingsCard>
+ 
+       <SettingsCard glyph={Store} title={t('settings.section.gog', 'GOG')}>
+@@ -46,6 +49,9 @@ export default function RunnersSettings() {
+         <AltNileBin />
+       </SettingsCard>
+ 
++      {/* MacShack: GOG, Epic and Amazon, until MacShack can run the other stores' games */}
++      {!isMacShack && (
++        <>
+       <SettingsCard glyph={Boxes} title={t('settings.section.steam', 'Steam')}>
+         <AltAureliaBin />
+         <DefaultSteamPath />
+@@ -54,6 +60,8 @@ export default function RunnersSettings() {
+         {isLinux && <SteamLinuxRuntimeSettings />}
+         <AureliaDaemonIdleTimeout />
+       </SettingsCard>
++        </>
++      )}
+     </div>
+   )
+ }

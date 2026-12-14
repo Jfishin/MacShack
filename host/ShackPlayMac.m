@@ -74,11 +74,7 @@ void ShackPlayMacRun(NSString *name, NSUInteger seconds, NSUInteger runs, void (
     say([NSString stringWithFormat:@"%@: code %@, starting MacShack Play (%lu run%@ left)", name, code, (unsigned long)runs, runs == 1 ? @"" : @"s"]);
     NSDictionary *query = seconds ? @{@"name": name, @"seconds": [NSString stringWithFormat:@"%lu", (unsigned long)seconds]} : @{@"name": name};
     ShackPlayStart(@"mac", query, ^(int status) {
-        // The game's log into MacShack's Documents/Logs, where AutoConfig and devicectl read it.
-        NSString *log = [group stringByAppendingFormat:@"/Logs/%@.log", exe], *mine = [docs stringByAppendingFormat:@"/Logs/%@.log", exe];
-        [fm removeItemAtPath:mine error:NULL];
-        [fm copyItemAtPath:log toPath:mine error:NULL];
-        ShackHomeMirrorLogs();
+        ShackHomeKeepGameLog(exe);   // the game's log into MacShack's Documents/Logs, where AutoConfig and devicectl read it
         say([NSString stringWithFormat:@"%@ ended (%d)", name, status]);
         if (runs <= 1) { if (ended) ended(status); return; }
         // ponytail: 5 s for MacShack to be in front again and merge Play's report; ShackPlayStart then waits for the

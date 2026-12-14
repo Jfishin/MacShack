@@ -1,0 +1,165 @@
+MacShack's eighth change to Heroic, applied after 0001-0007 (GPL-3.0 like Heroic): on an iPhone, Heroic looks as it
+would as a native app. The page runs under the screen's rounded corners and notch (viewport-fit=cover; MacShack's web
+view is edge to edge), so the sidebar's background fills the left edge, the content's and Console Mode's the right
+one, and the offline banner's the full width, while what is on them keeps clear of those edges by the page's
+safe-area insets. The insets are in points and the page may be zoomed (Heroic's Zoom setting), so they are divided by
+the zoom, which MacShack's host gives the page as --macshack-page-zoom; the collapsed sidebar's flyout, the offline
+banner's hint and the sidebar's resizer allow for the inset too. The insets are zero on an iPad and a Mac, where
+nothing changes. And MacShack's credit under the version (0004) sits as the version does: centred, in its size and
+colour, inside the sidebar's padding, where it was flush with the sidebar's left edge and set as the version link.
+
+diff --git a/index.html b/index.html
+--- a/index.html
++++ b/index.html
+@@ -2,7 +2,7 @@
+ <html lang="en">
+   <head>
+     <meta charset="UTF-8" />
+-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
++    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+     <meta http-equiv="Content-Security-Policy" content="script-src 'self';" />
+     <title>Heroic Games Launcher</title>
+     <script type="module" src="/src/frontend/index.tsx"></script>
+diff --git a/src/frontend/App.css b/src/frontend/App.css
+--- a/src/frontend/App.css
++++ b/src/frontend/App.css
+@@ -64,6 +64,60 @@
+   grid-area: offline;
+ }
+ 
++/* MacShack: the page runs under an iPhone's rounded corners and notch (viewport-fit=cover in index.html), so Heroic's
++   backgrounds reach the screen's edges as a native app's do, and what is on them keeps clear of those edges: the
++   sidebar's background takes the left inset, the content's the right one. Zero elsewhere (an iPad, a Mac). The insets
++   are in points and the page may be zoomed (Heroic's Zoom setting), so they are divided by the zoom, which MacShack's
++   host sets as --macshack-page-zoom. */
++:root {
++  --macshack-inset-left: calc(
++    env(safe-area-inset-left, 0px) / var(--macshack-page-zoom, 1)
++  );
++  --macshack-inset-right: calc(
++    env(safe-area-inset-right, 0px) / var(--macshack-page-zoom, 1)
++  );
++}
++
++.App .Sidebar {
++  width: calc(var(--sidebar-width) + var(--macshack-inset-left));
++  padding-left: var(--macshack-inset-left);
++}
++
++.App .content {
++  padding-right: var(--macshack-inset-right);
++}
++
++.App .offline-message {
++  padding-inline: calc(var(--space-sm-fixed) + var(--macshack-inset-left))
++    calc(var(--space-sm-fixed) + var(--macshack-inset-right));
++}
++
++/* The banner's hint opens from its right edge: from inside the inset instead. */
++.App .offline-message .retry-hint {
++  right: var(--macshack-inset-right);
++}
++
++/* The collapsed sidebar's flyout opens at the sidebar's edge, which the inset moved. */
++.App .Sidebar.collapsed .SidebarItemWithSubmenu:is(:hover, :focus-within) .SidebarSubmenu {
++  left: calc(var(--sidebar-width) + var(--macshack-inset-left));
++}
++
++.App.isRTL .Sidebar {
++  width: calc(var(--sidebar-width) + var(--macshack-inset-right));
++  padding-left: 0;
++  padding-right: var(--macshack-inset-right);
++}
++
++.App.isRTL .Sidebar.collapsed .SidebarItemWithSubmenu:is(:hover, :focus-within) .SidebarSubmenu {
++  left: auto;
++  right: calc(var(--sidebar-width) + var(--macshack-inset-right));
++}
++
++.App.isRTL .content {
++  padding-right: 0;
++  padding-left: var(--macshack-inset-left);
++}
++
+ body:has(.disableAnimations) {
+   *,
+   *:before,
+diff --git a/src/frontend/components/UI/Sidebar/index.tsx b/src/frontend/components/UI/Sidebar/index.tsx
+--- a/src/frontend/components/UI/Sidebar/index.tsx
++++ b/src/frontend/components/UI/Sidebar/index.tsx
+@@ -90,6 +90,11 @@
+     if (isRTL) {
+       mouseDragX = viewportWidth - mouseDragX
+     }
++    // MacShack: on an iPhone the sidebar is wider than --sidebar-width by the screen's safe-area inset (its padding,
++    // App.css), so the edge follows the pointer only once the inset is taken off.
++    const sidebarStyle = sidebarEl.current ? getComputedStyle(sidebarEl.current) : null
++    const inset =
++      parseFloat((isRTL ? sidebarStyle?.paddingRight : sidebarStyle?.paddingLeft) ?? '0') || 0
+     let dragging = true
+ 
+     const onMouseMove = (e: MouseEvent) => {
+@@ -128,7 +133,7 @@
+     const dragFrame = () => {
+       if (!sidebarEl.current) return
+ 
+-      let newWidth = mouseDragX
++      let newWidth = mouseDragX - inset
+       if (newWidth < minWidth) {
+         newWidth = minWidth
+       } else if (newWidth > maxWidth) {
+diff --git a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
+--- a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
++++ b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.tsx
+@@ -102,7 +102,7 @@
+         </span>
+         <TourButton tourId={SIDEBAR_TOUR_ID} className="sidebar-tour-button" />
+       </div>
+-      {isMacShack && <span className="heroicVersion">{macshackCredit}</span>}
++      {isMacShack && <span className="macshackCredit">{macshackCredit}</span>}
+       {shouldShowUpdates && (
+         <div className="heroicNewReleases">
+           <span>{t('info.heroic.newReleases', 'Update available!')}</span>
+diff --git a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.scss b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.scss
+--- a/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.scss
++++ b/src/frontend/components/UI/Sidebar/components/HeroicVersion/index.scss
+@@ -26,6 +26,16 @@
+     }
+   }
+ 
++  // MacShack's credit under the version: centred, in the version's size and colour, inside the sidebar's padding.
++  .macshackCredit {
++    display: block;
++    margin: 0 var(--sidebar-horizontal-padding)
++      var(--sidebar-vertical-padding, var(--space-xs));
++    font-size: var(--text-xs);
++    color: var(--on-nav-muted);
++    text-align: center;
++  }
++
+   .heroicNewReleases {
+     display: flex;
+     flex-direction: column;
+@@ -75,7 +85,8 @@
+       display: none;
+     }
+ 
+-    .heroicNewReleases {
++    .heroicNewReleases,
++    .macshackCredit {
+       display: none;
+     }
+   }
+diff --git a/src/frontend/screens/ConsoleMode/index.scss b/src/frontend/screens/ConsoleMode/index.scss
+--- a/src/frontend/screens/ConsoleMode/index.scss
++++ b/src/frontend/screens/ConsoleMode/index.scss
+@@ -18,6 +18,9 @@
+     var(--body-background, #101014);
+   color: var(--text-default, #eae8e5);
+   overflow: hidden;
++  // MacShack: the background reaches under an iPhone's rounded corners and notch, the controls keep clear of them
++  // (the insets as App.css has them, divided by the page zoom).
++  padding-inline: var(--macshack-inset-left, 0px) var(--macshack-inset-right, 0px);
+   animation: consoleEnter 380ms cubic-bezier(0.2, 0.8, 0.2, 1);
+   font-family: var(--primary-font-family);
+ 

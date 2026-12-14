@@ -1,4 +1,5 @@
 #import "MadeiraEngine.h"
+#import "PlaySetup.h"
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -407,7 +408,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSString *gameDir = game ? [@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\" stringByAppendingString:game] : nil;
     BOOL absolute = exe.length > 1 && [exe characterAtIndex:1] == ':';   // C:\... (steam.exe starting the game, for the Steam API in Windows games)
     setenv("MADEIRA_EXE", (gameDir && !absolute ? [NSString stringWithFormat:@"%@\\%@", gameDir, exe] : exe).UTF8String, 1);
-    if (gameDir) setenv("MADEIRA_WORKDIR", gameDir.UTF8String, 1);   // the game's folder, whoever starts it
+    if (gameDir) setenv("MADEIRA_WORKDIR", [request[@"workdir"] ?: gameDir UTF8String], 1);   // the game's folder (or its own below it), whoever starts it
     setenv("MADEIRA_ARGS", [request[@"args"] ?: @"" UTF8String], 1);
     if (request[@"steamAppID"]) {   // Madeira's "Start with: The game": the program's own Steam identity (SteamAppId,
         setenv("MADEIRA_STEAM_APPID", [request[@"steamAppID"] description].UTF8String, 1);   // SteamGameId, SteamAppPath)
@@ -486,6 +487,13 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     });
     dispatch_resume(status);
     rotateEngineLog(NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]);   // before the engine opens it
+    // A new prefix gets Madeira's template (user.reg included, written over whatever is there) when wineserver_start seeds
+    // it, so Play's registry writes for the game (beforeServer) go after an explicit seed here and before the server
+    // reads the registry. Seeding is idempotent: wineserver_start's own call is then one stat of .update-timestamp.
+    void (*seed)(const char *) = dlsym(engine, "madeira_seed_prefix_if_needed");
+    if (seed) seed(prefix.fileSystemRepresentation);
+    void (^beforeServer)(void) = request[@"beforeServer"];
+    if (beforeServer) beforeServer();
     [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix
     if (game) [o appendFormat:@"engine: %@\n", linkGame(prefix, game, request[@"gameDir"])];
     // Before the Windows process, as Madeira's app: the server ready (10 ms polls, 2 s at most: 0.2.0's
@@ -501,14 +509,16 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     if (persist) *persist = 3 * -10000000LL;   // timeout_t: relative, in 100 ns ticks
     [o appendFormat:@"engine: wine_process_start %d\n", wineProcessStart(prefix.fileSystemRepresentation)];
 
-    // Until the program exits (a game), or `seconds` of frames (default 20, Madeira's test programs); 2 min for a first frame.
+    // Until the program exits (a game), or `seconds` of frames (default 20, Madeira's test programs); 2 min for a first
+    // frame, counted once a Heroic game's setup steps are over (setupStarted, play/PlaySetup.h): installers draw nothing.
     // D3DMetal presents on its own, which the engine's frame count never sees: no first-frame limit on that engine (it
     // ended every game at 2 min, Go Mecha Ball on the iPad 12-11), the program's exit ends the run.
     BOOL d3dm = getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm");
     double seconds = [request[@"seconds"] doubleValue] ?: (game ? 86400 : 20);
-    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), first = d3dm ? start : 0;
-    while (CFAbsoluteTimeGetCurrent() - start < 120 || first) {
-        if (!first && presents() >= 1) first = CFAbsoluteTimeGetCurrent();
+    NSString *setupStarted = request[@"setupStarted"];
+    CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
+    while (first || !PlayFirstFrameOverdue(CFAbsoluteTimeGetCurrent(), &clock, setupStarted)) {
+        if (!first && presents() >= 1) first = CFAbsoluteTimeGetCurrent();   // an installer's window counts too: then it is not silent
         if (first && CFAbsoluteTimeGetCurrent() - first > seconds) break;
         if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { [o appendString:@"engine: the Windows program exited\n"]; break; }
         usleep(250000);
@@ -518,7 +528,11 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     [o appendFormat:@"engine: input: %llu touch events, %llu pad updates, %llu key changes, %llu pointer events\n", (unsigned long long)g_touches,
         (unsigned long long)g_pads, (unsigned long long)g_keys, (unsigned long long)g_pointers];
     [o appendFormat:@"engine: %@; %llu presents%@\n",
-        d3dm ? @"frames not counted on D3DMetal" : first ? [NSString stringWithFormat:@"first frame %.1f s after start", first - start] : @"NO frame in 120 s",
+        d3dm ? @"frames not counted on D3DMetal"
+        : first ? [NSString stringWithFormat:@"first frame %.1f s after start%@", first - start,
+                   setupStarted ? [NSString stringWithFormat:@" (setup steps over at %.1f s)", clock - start] : @""]
+        : setupStarted && ![NSFileManager.defaultManager fileExistsAtPath:setupStarted] ? @"NO frame: the setup steps never reached the game (no started.txt)"
+        : setupStarted && clock > start ? [NSString stringWithFormat:@"NO frame in 120 s after the setup steps (over at %.1f s)", clock - start] : @"NO frame in 120 s",
         n, first && !d3dm ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
     [o appendFormat:@"--- madeira-log.txt (tail)\n%@\n", logTail([docs stringByAppendingPathComponent:@"madeira-log.txt"], 6000)];
     return o;

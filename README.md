@@ -23,6 +23,9 @@ Big Picture, sign-in, downloads, cloud saves and controllers, the way they work 
 - **Steam, built in.** Valve's macOS Steam client runs inside MacShack in Big Picture mode, set up on the device from
   Valve's servers. When you set up Windows games, Steam Play compatibility tools are enabled by
   [NotProton](https://github.com/NotProtonNot/NotProton); until then Steam stays exactly as Valve ships it.
+- **Heroic Games Launcher** (optional): your GOG, Epic and Amazon libraries, in the open-source
+  [Heroic](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) running inside MacShack. Its Mac games run
+  natively and its Windows games in MacShack Play, once Windows games are set up.
 - **Local Games:** any Mac game you copy in yourself. Place games in MacShack's `Staging` folder and prepare them on
   the device.
 - **Controllers:** any Bluetooth controller, or MacShack's on-screen Xbox-style pad.
@@ -128,11 +131,14 @@ git clone --recurse-submodules https://github.com/Jfishin/MacShack.git && cd Mac
 git -C vendor/AArchX apply ../../prep/aarchx/macshack.patch
 curl -LO https://github.com/Jfishin/MacShack/releases/download/prebuilt-deps/macshack-prebuilt-deps.tar.gz
 tar -xzf macshack-prebuilt-deps.tar.gz
+prep/python/fetch_python.sh
+prep/python/fetch_pycryptodomex.sh
 ```
 
 The `prebuilt-deps` download holds Unity's Mono rebuilt for MacShack's JIT and AArchX's data for Intel games, which
 take special tools to build. Both can be rebuilt from `prep/unity-mono` and `prep/aarchx`; sources and licenses are in
-`build/prebuilt-deps-NOTICE.txt`.
+`build/prebuilt-deps-NOTICE.txt`. `fetch_python.sh` downloads python.org's Python for iOS, which MacShack embeds, and
+`fetch_pycryptodomex.sh` builds pycryptodomex for it (legendary's AES, for Epic downloads) into `vendor/python-packages`.
 
 Create `Signing.local.xcconfig` in the same folder (git ignores it) with your team ID and a bundle ID of your own:
 
@@ -166,9 +172,9 @@ MacShack walks you through three steps:
 3. **Set up Steam.** MacShack downloads Valve's macOS Steam client from Valve (about 420 MB), prepares it on your
    device and opens Big Picture. Sign in with your Steam account.
 
-After that, MacShack opens to three buttons: **Steam Big Picture**, **Local Games** and **Settings**. Hold the Dynamic
-Island during a game for MacShack's menu (frame rate, keyboard, quit); on iPad, hold the middle of the screen's side
-edge, where the island would be.
+After that, MacShack opens to four buttons: **Steam Big Picture**, **Heroic Games Launcher**, **Local Games** and **Settings**.
+Hold the Dynamic Island during a game for MacShack's menu (frame rate, keyboard, quit); on iPad, hold the middle of the
+screen's side edge, where the island would be.
 
 ### Mac games
 
@@ -218,6 +224,31 @@ game in Steam, under **Properties > Compatibility > Force the use of a specific 
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
 them too.
 
+### Heroic Games Launcher (GOG, Epic and Amazon games)
+
+The first screen's **Heroic Games Launcher** button opens Heroic, the open-source game launcher, for your GOG, Epic and
+Amazon libraries. The first time it reads **Set up Heroic Games Launcher**: it shows who made each piece, then downloads
+MacShack's Heroic kit (Heroic, built from `heroic-kit/`) and Node.js, which runs it, and checks both. Heroic opens in
+its controller screens (Console Mode); sign in to a store on its Stores page in the desktop view. Games install to
+`Games/Heroic` in MacShack's shared folder. Heroic's Zoom setting (Settings > Accessibility) sizes its page; an iPhone
+starts at 80%.
+
+Its Windows games run in MacShack Play, so they need **Set up Windows games** (above) first; until then Heroic says
+"Windows games are not set up yet". Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys) are
+recorded but cannot run yet: Madeira 0.2.0 has no x86_64 `cmd.exe`.
+
+A Windows game's own settings choose the engine, as Steam's Compatibility page
+does: the Wine tab's **Wine version** offers **MacShack Play** (the default, DXMT) and, once the D3DMetal engine is set
+up, **MacShack Play (D3DMetal)** (restart MacShack after setting it up). The Advanced tab carries MacShack Play's
+settings, the same ones as on Steam (display, compatibility, controls), above Launch options. An Epic game gets Epic's
+sign-in for the game as on a PC, and Heroic's Stop quits it. Windows games that are 32-bit don't run in MacShack Play
+yet, from any store.
+
+This is Heroic Games Launcher for Mac, packaged for iOS by MacShack. It is unofficial: report problems to MacShack, not
+to the Heroic team. For now it shows GOG, Epic and Amazon only; Heroic's own Wine management, Steam and the other stores are
+turned off or hidden in it. Steam and Heroic can't both run in one session: after one of them, restart MacShack to open
+the other.
+
 ## Contributing and docs
 
 - [CONTRIBUTING.md](CONTRIBUTING.md): checks that run on a Mac, and the rules for changes.
@@ -233,6 +264,7 @@ MacShack stands on these projects:
 | [AArchX](https://github.com/mont127/AArchX) (x86-64 translator) | `vendor/AArchX`, `prep/aarchx/macshack.patch` | LGPL-2.1, built as its own library (`libOcerz`) so it stays replaceable |
 | [ZSign](https://github.com/zhlynn/zsign) (on-device signing) | `vendor/zsign`, `prep/zsign-*.patch` | MIT |
 | [StikJIT](https://github.com/StikDebug/StikJIT) (JIT helper), with [idevice](https://github.com/jkcoxson/idevice) inside | `vendor/StikJIT` | MPL-2.0; idevice MIT |
+| [CPython](https://www.python.org) (python.org's iOS framework, for Heroic's store tools) | fetched by `prep/python/fetch_python.sh` into `vendor/Python.xcframework`, embedded in MacShack | PSF License 2.0; the libraries built into it (OpenSSL, libffi, SQLite and others) their own |
 | [fishhook](https://github.com/facebook/fishhook) | `host/vendor/fishhook.c` | BSD-3-Clause |
 | Unity's Mono fork | `prep/unity-mono` (patch only) | MIT, some third-party parts BSD |
 | GNU libstdc++ (for x86 games) | fetched by `prep/aarchx/guest_libstdcxx.sh` and `guest32_libstdcxx.sh` | GPLv3 with the GCC Runtime Library Exception |
@@ -241,15 +273,26 @@ MacShack stands on these projects:
 | [Proton](https://github.com/ValveSoftware/Proton) by Valve: `lsteamclient` and `steam_helper`, through NotProton | `windows-kit/` | Steamworks SDK license; BSD-3-Clause |
 | Wine, LLVM and mingw-w64 runtime parts inside the Windows kit's programs | `windows-kit/` (texts in the kit's `licenses/`) | their own licenses |
 | Apple's [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/) 4.0 beta 4: D3DMetal and its Wine dlls (the D3DMetal engine) | in the Windows kit, unmodified (`windows-kit/d3dmetal/build.sh`); converted for iOS on your device | Apple's Game Porting Toolkit license (non-commercial use and distribution); not MacShack's |
+| [Heroic Games Launcher](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher) by the Heroic team and contributors | `heroic-kit/`, built from Heroic v3.0.0-beta.3 with MacShack's patches; your device downloads the kit | GPL-3.0 |
+| The npm packages Heroic bundles (about 300, from its own dependencies, in the kit's `backend/main.js` and page) | `heroic-kit/`, their license texts in the kit's `LICENSES/npm` (listed in `LICENSES/npm/README`) | MIT, ISC, BSD, Apache-2.0, OFL-1.1, CC-BY-4.0, MPL-2.0 and others; they include [intro.js](https://introjs.com) (AGPL-3.0), as in upstream Heroic |
+| [heroic-gogdl](https://github.com/Heroic-Games-Launcher/heroic-gogdl) (GOG downloads) by the Heroic team, with its Python libraries | `heroic-kit/` (fetched at build time) | GPL-3.0; the libraries Apache-2.0, MIT, BSD-3-Clause, MPL-2.0 |
+| [nile](https://github.com/imLinguin/nile) (Amazon downloads) by imLinguin and contributors | `heroic-kit/` (fetched at build time) | GPL-3.0 |
+| nile's Python libraries: [protobuf](https://github.com/protocolbuffers/protobuf), [json5](https://github.com/dpranke/pyjson5), [platformdirs](https://github.com/tox-dev/platformdirs) by their authors | `heroic-kit/` (fetched at build time) | BSD-3-Clause, Apache-2.0, MIT |
+| [legendary](https://github.com/legendary-gl/legendary) (Epic downloads) by its authors and contributors | `heroic-kit/` (fetched at build time) | GPL-3.0-or-later |
+| [filelock](https://github.com/tox-dev/filelock) (used by legendary) by its authors | `heroic-kit/` (fetched at build time) | MIT |
+| [pycryptodomex](https://www.pycryptodome.org) (legendary's AES) by Helder Eijs and contributors (parts from PyCrypto) | fetched and built for iOS by `prep/python/fetch_pycryptodomex.sh` (its loader patched by `prep/python/pycryptodomex-ios.patch`), embedded in MacShack | BSD-2-Clause; some parts public domain |
+| [Node.js](https://nodejs.org) (runs Heroic) | pinned by `prep/node/fetch_node.sh`; your device downloads it from nodejs.org | MIT; the libraries built into it their own |
 
 Thanks also to [StikDebug](https://github.com/StikDebug/StikDebug) and
 [idevice_pair](https://github.com/jkcoxson/idevice_pair), which make JIT possible on a stock iPhone.
 
-Valve's Steam client and Windows files, Madeira and the games themselves are not part of this repository: your device
-downloads them from their makers.
+Valve's Steam client and Windows files, Madeira, Node.js and the games themselves are not part of this repository:
+your device downloads them from their makers. The Windows and Heroic kits are built from this repository and downloaded
+from its releases.
 
 ## License
 
 MacShack's own code is released under the [MIT License](LICENSE), except `windows-kit/`, which is GPL-3.0-or-later
-(see its LICENSE) because it builds on NotProton. MacShack and MacShack Play never compile or link anything from it.
+(see its LICENSE) because it builds on NotProton, and `heroic-kit/`, which is GPL-3.0 because it builds Heroic. MacShack
+and MacShack Play never compile or link anything from either.
 Third-party components keep their own licenses (table above).

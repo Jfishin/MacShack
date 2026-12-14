@@ -1,0 +1,36 @@
+MacShack's second change to Heroic's build, applied after 0001 (GPL-3.0 like Heroic). The backend (main) and frontend
+(renderer) builds each write the list of node_modules files they bundled to macshack/modules-<build>.txt, through
+macshack/vite.modules.ts (copied by build.sh from heroic-kit/shell), so build.sh can ship every bundled package's
+license (heroic-kit/npm_licenses.js). Needed because Heroic bundles most of its packages from devDependencies, and
+pnpm's own license listing reports no paths or licenses under Heroic's hoisted node_modules. The bundles do not change.
+
+diff --git a/electron.vite.config.ts b/electron.vite.config.ts
+index e905884..6339d52 100644
+--- a/electron.vite.config.ts
++++ b/electron.vite.config.ts
+@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react-swc'
+ import svgr from 'vite-plugin-svgr'
+ import path from 'path'
+ import { macshackStandIns } from './macshack/vite.alias'
++import { macshackModuleList } from './macshack/vite.modules'
+ 
+ const srcAliases = ['backend', 'frontend', 'common'].map((aliasName) => ({
+   find: aliasName,
+@@ -34,7 +35,7 @@ export default defineConfig(({ mode }) => ({
+     resolve: { alias: srcAliases },
+     // MacShack: the dependencies are bundled too (MacShack ships no node_modules), and electron, electron-updater and
+     // child_process resolve to MacShack's stand-ins
+-    plugins: [macshackStandIns()]
++    plugins: [macshackStandIns(), macshackModuleList('main')]
+   },
+   preload: {
+     build: {
+@@ -72,6 +73,7 @@ export default defineConfig(({ mode }) => ({
+       sourcemap: mode === 'development' ? 'inline' : false
+     },
+     resolve: { alias: srcAliases },
+-    plugins: [react(), svgr()]
++    // MacShack: lists the bundled npm files, for their licenses
++    plugins: [react(), svgr(), macshackModuleList('renderer')]
+   }
+ }))

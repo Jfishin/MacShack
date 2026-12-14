@@ -8,9 +8,14 @@
 #import "ShackWatch.h"
 #import "ShackMetal.h"
 #import "ShackGameLaunch.h"
+#import "ShackHeroic.h"
+#import <stdatomic.h>
 #import <unistd.h>
 
 static NSError *err(NSString *msg) { return [NSError errorWithDomain:@"MacShack" code:1 userInfo:@{NSLocalizedDescriptionKey: msg}]; }
+
+static atomic_bool gSteamStarted;
+BOOL ShackSteamClientStarted(void) { return gSteamStarted; }
 
 // A game's frame cap and render scale: its own (`fpsCap.<Name>`, `renderScale.<Name>`: the game tile, the island menu;
 // -1 / 0 = follow the default), else the defaults (`fpsCap`, `renderScale`: Settings, the Steam settings), else 60 fps
@@ -59,6 +64,14 @@ double ShackSteamUIRenderScale(void) {
     NSString *codePath = [code stringByAppendingPathComponent:@"Contents/MacOS/steam_osx"];
     if (![NSFileManager.defaultManager fileExistsAtPath:codePath]) {
         if (error) *error = err(@"Steam is not set up. Tap Set up Steam, or Settings > Repair Steam."); return NO;
+    }
+    // Steam and Heroic never share the process (ShackHeroic.h), even after Heroic ended: Node stays loaded. Claimed
+    // before Heroic is checked, as Heroic's start claims before it checks Steam: of two starts at once, at least one sees
+    // the other.
+    BOOL startedBefore = atomic_exchange(&gSteamStarted, YES);
+    if (ShackHeroic.shared.running || ShackHeroic.shared.everStarted) {
+        if (!startedBefore) gSteamStarted = NO;
+        if (error) *error = err(@"Quit Heroic first"); return NO;
     }
     NSString *logs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"];
     [NSFileManager.defaultManager createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];

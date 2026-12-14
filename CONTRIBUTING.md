@@ -35,8 +35,8 @@ in that file's first lines.
 | Case-insensitive guest paths (mounts a case-sensitive APFS image) | header of `host/probe/test_case_paths.m` |
 | A whole game folder copied into Staging | `swiftc -parse-as-library host/StagedFolder.swift host/probe/test_staged_folder.swift -o /tmp/t && /tmp/t` (expect `staged folder ok`) |
 | Launch arguments games need (known fixes, log rules) | `swiftc -parse-as-library host/AutoConfig.swift host/probe/test_auto_config.swift -o /tmp/t && /tmp/t` |
-| A game's `.args` (the game start MacShack and MacShack Play share) | header of `host/probe/test_game_launch.m` (expect `game launch ok`) |
-| The shared home (Library folders linked into the App Group, moved there once) | header of `host/probe/test_home.m` (expect `home move ok`) |
+| A game's `.args` and its arguments as its log shows them (secrets and an Epic account masked; the game start MacShack and MacShack Play share) | header of `host/probe/test_game_launch.m` (expect `game launch ok`) |
+| The shared home (Library folders linked into the App Group, moved there once; a game's log copied to Documents/Logs masked) | header of `host/probe/test_home.m` (expect `home move ok`) |
 | Command line of native Swift games | `swiftc -parse-as-library host/GuestArguments.swift host/probe/test_guest_arguments.swift -o /tmp/t && /tmp/t` (expect `guest arguments ok`) |
 | Developer ID trust for `SHACK_MAC_CODESIGN` (needs a Developer ID-signed Mach-O) | header of `host/probe/test_mac_code_trust.m` |
 | libcurl stubs (iOS simulator) | header of `host/probe/test_curl_stub.c` (expect `curl stub ok`) |
@@ -191,6 +191,29 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | The Windows kit zip (maintainers) | `windows-kit/release.sh` (see [windows-kit/README.md](windows-kit/README.md)), then pin the printed sha256 in `host/WindowsKit.swift` |
 | On the device | launch with `--play-steam-wine` (expect `PASS` in `Documents/Logs/play-run.txt`) or `--play-run cube-x64.exe` |
 
+### Heroic
+
+| Check | Command |
+|---|---|
+| Node as a guest: nodejs.org's `node` run in this process; its exit ends Node only | header of `host/probe/test_node_guest.m` (expect `node guest ok (status 3)`, then `node guest ok (status 5)`) |
+| Heroic's host: the channel with a fake Node, host calls (disk.space too), store tools with a fake runner (and free space in their env), kill, protocol, the end; a game a tool starts (one at a time, kill quits it, a kill before it is marked keeps it from starting), game.start and game.quit, Play's query for a Windows game (its engine and an Epic game's install folder too), Epic's exchange code and account (id, display name) masked in the tools' log, the host's Amazon file (a 0600 file, values masked) and Play's run link and query and MacShack Play's report (Wine's `+seh` `code=` lines kept), `MACSHACK_PLAY_D3DM` for Node only with the D3DMetal engine | `clang -fobjc-arc -Ihost host/ShackHeroic.m host/probe/test_heroic_channel.m -framework Foundation -framework Security -o /tmp/t && /tmp/t` (expect `heroic channel ok`) |
+| MacShack Play's setup steps for Heroic's games: macshack-setup.json to engine requests, the cmd script, the results written back, reading the host's Amazon file and writing and clearing the registry values (the folders' Windows paths, the file deleted, the note) | `clang -fobjc-arc -Iplay play/PlaySetup.m host/probe/test_play_setup.m -framework Foundation -o /tmp/t && /tmp/t` (expect `play setup ok`) |
+| The launch note for Mac games a store starts (Steam's and Heroic's): MacShack's options, the tile's settings, the known fix, no Steam key in Heroic's | `clang -fobjc-arc -Ihost host/ShackMacLaunchNote.m host/probe/test_mac_launch_note.m -framework Foundation -o /tmp/t && /tmp/t` (expect `mac launch note ok`) |
+| The Heroic kit: its stand-ins, the zip, its start (an iPhone's 80% zoom too) and a GOG and Epic Windows and Mac launch against a fake host, with and without the D3DMetal engine | `heroic-kit/test_shell.sh`, then `heroic-kit/test_build.sh` (expect `heroic kit start ok`, `heroic kit launch ok`, `heroic kit build ok`) |
+| The kit's Python (Python 3.14 or later, for `compression.zstd`: a 3.14+ `python3` first on `PATH`, such as Homebrew's, not macOS's own): the store tools' run on threads (legendary's shared-memory cap, a call's segments released, a call waiting for its game), the stand-ins, the Mac Epic and Amazon checks' masking (Amazon's name and entitlement id too, quoted forms with escapes) (its rules compared with `host/ShackMask.h`) | `heroic-kit/python/fetch_tools.sh`, then `cd heroic-kit/python && python3 -I -m unittest discover -s tests` (expect `OK`) |
+| The embedded Python (`host/ShackPython.m`) against Homebrew's Python framework: the kit's `macshack_run` started once, gogdl run, a cancel, `host_start_game`, HOME given to calls only | header of `host/probe/test_python.m` (expect `python ok gogdl 1.4.1`; its header has the iOS simulator variant) |
+| Heroic's screens (`host/HeroicView.swift`) against a built kit in the iOS simulator, with a stand-in for Node: the page's bridge and preload, invokes, electron-store, a `<webview>`, `session.clear`, page zoom and the host-call dialogs | header of `host/probe/test_heroic_view.swift`, after `heroic-kit/build.sh` (expect `heroic view ok` in `Documents/heroic-view.txt`) |
+| pycryptodomex built for iOS (legendary's AES): arm64 iOS libraries, its loader patch finding them as the app's frameworks, AES-GCM on the Mac | `prep/python/fetch_pycryptodomex.sh`, then `prep/python/test_pycryptodomex_ios.sh` (expect `pycryptodomex ios ok`) |
+| Epic on the Mac with your own test sign-in: legendary lists your library, a download is stopped, resumed and recorded as installed, and its launch reaches the host with Epic's exchange code | `heroic-kit/epic_test_signin.sh` once, then `heroic-kit/test_epic_mac.sh <app>` (expect `epic mac ok`; with no app it lists your games) |
+| Amazon on the Mac with your own test sign-in, made once in your own browser (the address and code are never shown) | `heroic-kit/amazon_test_signin.sh` (expect `Done: Amazon test sign-in saved.`) |
+| Amazon on the Mac: nile syncs and lists your library, a download is stopped, resumed and recorded as installed, and its launch reaches the host with the five Amazon variables | `heroic-kit/test_amazon_mac.sh <id>` (expect `amazon mac ok`; with no id it lists your games; without the sign-in it skips) |
+| The kit zip (maintainers) | `heroic-kit/build.sh` from a committed tree (SOURCE names its git tree id), then pin the printed sha256 in `host/HeroicKit.swift`, commit, and upload `build/heroic-kit/heroic-kit-<N>.zip` to a release `heroic-kit-<N>` tagged at the commit that holds that tree (the one that gets pushed) |
+| On the device | launch with `--heroic` (Heroic at start, from the set-up kit, else from the unpacked kit in `Documents/HeroicKit` and the Node in `Documents/HeroicProbe/node`), `--node-probe` (nodejs.org's Node from `Documents/HeroicProbe/node` run in the app's process with `node-probe.js`; `Documents/Logs/node-probe.txt`) or `--python-probe` (the embedded Python runs gogdl and legendary from `Documents/HeroicProbe/python`, put there by `prep/python/push_probe.sh`; `Documents/Logs/python-probe.txt`) |
+
+Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys, Epic's `reg add`) reach `macshack-setup.json`
+but cannot run yet: Madeira 0.2.0 has no x86_64 `cmd.exe` (see `play/MacShackPlay.m`), so Play marks them failed and
+starts the game. Don't document them as working.
+
 ## Rules for changes
 
 - **Game-specific patches are a last resort** (none at the moment). They live in `prep/patch_<game>_*.py`, verify the
@@ -199,12 +222,16 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 - **Fix shims, not games.** A shim that fakes a system object must expose exactly the real object's properties and side
   effects (run loop sources, initial values): games probe them and trust the answer.
 - **Keep changes to other projects' code as patches.** They live under `prep/` (`prep/aarchx/macshack.patch`,
-  `prep/zsign-*.patch`, `prep/unity-mono/dualmap.patch`), applied to the pinned upstream source, never as commits
+  `prep/zsign-*.patch`, `prep/unity-mono/dualmap.patch`, `heroic-kit/patches/heroic/`), applied to the pinned upstream source, never as commits
   inside `vendor/*`. Mark each AArchX change `MacShack:`.
 - **`windows-kit/` is GPL-3.0 and stays separate.** Nothing in it is compiled into MacShack or MacShack Play; the
   device downloads its release zip. Changes to NotProton's code are patches there
   (`windows-kit/lsteamclient/macshack-unixlib.patch`). Changing `windows-kit/` means a new kit release (`KIT_VERSION`
   + 1) and its sha256 pinned in `host/WindowsKit.swift`. Valve's Windows files are never committed or put in the kit.
+- **`heroic-kit/` is GPL-3.0 and stays separate.** Nothing in it is compiled into MacShack or MacShack Play; the device
+  downloads its release zip. Changes to Heroic's code are patches there (`heroic-kit/patches/heroic/`). Any change under
+  `heroic-kit/` (comments and its README too) changes the git tree id its zip's SOURCE names, so it means a new kit
+  release (`KIT_VERSION` + 1, or a rebuild before the first push) and its sha256 pinned in `host/HeroicKit.swift`.
 - Update [docs/compat-status.md](docs/compat-status.md) when a game's state changes, with the date.
 - One commit per finding; the message says what broke and why the change fixes it.
 - No game content in the repository, ever.

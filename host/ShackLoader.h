@@ -16,6 +16,8 @@ void ShackAppKitSetRenderScale(double scale);   // for windows and views from no
 NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> *args);
 int ShackTranslatedJITMB(NSString *appPath);
 const char *ShackPadIdentity(NSString *appPath);   // the virtual pad's identity for this game (SHACK_HID_PAD), NULL: default
+// The Steam client started in this process: its hooks stay for the process's life, so Heroic (ShackHeroic.h) is refused.
+BOOL ShackSteamClientStarted(void);
 
 @interface ShackLoader : NSObject
 /// The macOS Steam client (prep/steam-onehost/README.md): its data is Steam's own folder, Library/Application Support/Steam,

@@ -36,10 +36,20 @@ NSString *ShackPrefsSync(NSString *localPrefs, NSString *sharedPrefs, NSString *
 // The app's own (container Library/Preferences, <App Group>/Home/Library/Preferences; MacShack's own domains, Apple's,
 // Valve's and Chromium's skipped). At app start, and at each game's start and end.
 NSString *ShackHomePrefsSync(void);
+// A game's log copied to to (replacing what is there) with secrets masked (ShackMask.h): a game can print its own
+// arguments, and an Epic game's carry its exchange code and account. The copies go where the user can share them
+// (Documents/Logs); the original stays as it is. Text that is not UTF-8 is read and written as Latin-1, its bytes kept.
+// NO when from cannot be read or to written.
+BOOL ShackHomeCopyLogMasked(NSString *from, NSString *to);
 // What devicectl cannot reach behind the links, copied into Documents/Logs/Shared: Library/Logs (Unity's Player.log),
-// Steam's logs/*.txt and MacShack Play's Mac games' own logs (<App Group>/Logs/*.log, "Play logs"). At app start and
-// after each game.
+// Steam's logs/*.txt and MacShack Play's Mac games' own logs (<App Group>/Logs/*.log, "Play logs", masked). At app
+// start and after each game. Runs on a background queue; it returns at once.
 void ShackHomeMirrorLogs(void);
+// After a Mac game in MacShack Play: its own log (<App Group>/Logs/<exe>.log, its stdout and stderr) copied to
+// Documents/Logs/<exe>.log (masked), where devicectl and AutoConfig read it, then ShackHomeMirrorLogs (Unity's
+// Player.log, where AArchX's messages go once Unity has started). Every store's Mac games: Steam's, Local Games',
+// Heroic's. Runs on a background queue, after any earlier copy; it returns at once.
+void ShackHomeKeepGameLog(NSString *_Nullable exe);
 // Data beside the games in Local Games (a staged folder's own: Batman's BMAAData, steam_appid.txt) for MacShack Play,
 // which reads only the App Group: each entry of games that is not a .app, an .args or a link moves (a rename) into
 // shared under the same name, and a link to it is left in games, so MacShack and Play both find it beside the game.

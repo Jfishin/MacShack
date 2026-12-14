@@ -1,0 +1,122 @@
+MacShack's sixth change to Heroic, applied after 0001-0005 (GPL-3.0 like Heroic): a Windows game's own settings show
+MacShack Play's settings, the ones MacShack's Steam shows on a game's Properties > Compatibility page
+(host/steam-compat-panel.js in MacShack's repository), at the top of the Advanced tab, above Launch options. They are
+drawn with Heroic's own SettingsCard, SelectField (MUI's MenuItem for each choice) and ToggleSwitch, as Heroic's own
+settings are, so every theme styles them: three cards, "MacShack Play: display", "MacShack Play: compatibility" and
+"MacShack Play: controls". Each setting is one or two of the game's environment variables (enviromentOptions, the same
+list Wrapper & environment edits), which reach MacShack Play with the game; macshack/play-options.ts (heroic-kit/shell/
+in MacShack's repository, copied in by build.sh) holds the settings and Steam's rules for writing them. The screen's
+own sizes and rate come from window.macshackPlayFacts, which MacShack's host puts on the page.
+
+It adds one file, src/frontend/screens/Settings/components/MacShackPlaySettings.tsx, and two lines to
+src/frontend/screens/Settings/sections/GamesSettings/index.tsx: its import, and its place in the Advanced tab, shown
+for exactly the games that get the Wine tab (showWineTab: a Windows game's own settings).
+
+diff --git a/src/frontend/screens/Settings/components/MacShackPlaySettings.tsx b/src/frontend/screens/Settings/components/MacShackPlaySettings.tsx
+new file mode 100644
+index 0000000..abf47ca
+--- /dev/null
++++ b/src/frontend/screens/Settings/components/MacShackPlaySettings.tsx
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// MacShack: MacShack Play's settings for a Windows game, the ones MacShack's Steam shows on Properties > Compatibility,
++// in Heroic's own cards and fields. Each setting is one or two of the game's environment variables, which MacShack Play
++// reads when the game starts (macshack/play-options.ts says which), so they also show in Wrapper & environment.
++import { MenuItem } from '@mui/material'
++import { Gamepad2, MonitorCog, SlidersHorizontal } from 'lucide-react'
++import { SelectField, SettingsCard, ToggleSwitch } from 'frontend/components/UI'
++import useSetting from 'frontend/hooks/useSetting'
++import {
++  changeField,
++  fieldValue,
++  playSections,
++  type PlayFacts,
++  type PlayField
++} from '../../../../../macshack/play-options'
++
++declare global {
++  interface Window {
++    // This screen's sizes and rate, which MacShack's host puts on the page at document start; absent elsewhere.
++    macshackPlayFacts?: PlayFacts
++  }
++}
++
++const glyphs = {
++  display: MonitorCog,
++  compatibility: SlidersHorizontal,
++  controls: Gamepad2
++}
++
++const htmlId = (field: PlayField) =>
++  field.kind === 'metalfx'
++    ? 'macshack-play-metalfx'
++    : `macshack-play-${field.key.toLowerCase()}`
++
++export default function MacShackPlaySettings() {
++  const [env, setEnv] = useSetting('enviromentOptions', [])
++  const change = (field: PlayField, value: string) =>
++    setEnv(changeField(env, field, value))
++
++  return (
++    <>
++      {playSections(env, window.macshackPlayFacts ?? {}).map((section) => (
++        <SettingsCard
++          key={section.id}
++          glyph={glyphs[section.id]}
++          title={section.title}
++        >
++          {section.fields.map((field) =>
++            field.kind === 'flip' ? (
++              <ToggleSwitch
++                key={htmlId(field)}
++                description={field.description}
++                htmlId={htmlId(field)}
++                value={fieldValue(env, field) === '1'}
++                handleChange={() =>
++                  change(field, fieldValue(env, field) === '1' ? '' : '1')
++                }
++                title={field.label}
++              />
++            ) : (
++              <SelectField
++                key={htmlId(field)}
++                htmlId={htmlId(field)}
++                label={field.label}
++                description={field.description}
++                displayEmpty
++                value={fieldValue(env, field)}
++                onChange={(event) => change(field, event.target.value)}
++              >
++                {field.choices.map((choice) => (
++                  <MenuItem key={choice.label} value={choice.data}>
++                    {choice.label}
++                  </MenuItem>
++                ))}
++              </SelectField>
++            )
++          )}
++        </SettingsCard>
++      ))}
++    </>
++  )
++}
+diff --git a/src/frontend/screens/Settings/sections/GamesSettings/index.tsx b/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
+index 65497d4..da14b34 100644
+--- a/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
++++ b/src/frontend/screens/Settings/sections/GamesSettings/index.tsx
+@@ -73,6 +73,7 @@ import DisableUMU from '../../components/DisableUMU'
+ import VerboseLogs from '../../components/VerboseLogs'
+ import { focusFirstSettingsControl } from 'frontend/helpers/settingsFocus'
+ import { isMacShack } from 'common/macshack'
++import MacShackPlaySettings from '../../components/MacShackPlaySettings'
+ 
+ const windowsPlatforms = ['Win32', 'Windows', 'windows']
+ function getStartingTab(platform: string, gameInfo?: GameInfo | null): string {
+@@ -348,6 +349,7 @@ export default function GamesSettings({ initialTab }: Props = {}) {
+       </TabPanel>
+ 
+       <TabPanel value={activeTab} idPrefix="settings-games" index={'advanced'}>
++        {isMacShack && showWineTab && <MacShackPlaySettings />}
+         <SettingsCard
+           glyph={SlidersHorizontal}
+           title={t('settings.section.launch', 'Launch options')}

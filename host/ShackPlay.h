@@ -70,7 +70,8 @@ static inline NSString *ShackPlayUsage(void) {
 
 // MacShack only (host/ShackPlay.m): opens MacShack Play in `mode` ("probe": the bridge checks (`--play-probe`), query
 // minutes; "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args, options (its
-// settings, play/PlayOptions.h); or jitMB, seconds,
+// settings, play/PlayOptions.h); for a Heroic game the same without appid, plus workdir (the folder it starts in, inside
+// install) and setup (its macshack-setup.json, steps run first: play/PlaySetup.h); or jitMB, seconds,
 // screen, hud; "steam": Valve's steamclient logs on to MacShack's Steam from Play, query appid, seconds; "core": the
 // checks for Mac games in Play (address space, HOME, links, audio), query seconds) with
 // MacShack's side of the bridge and silent audio that keeps MacShack (and Steam) running in the background while the

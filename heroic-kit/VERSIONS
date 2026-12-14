@@ -1,0 +1,18 @@
+# What the Heroic kit is built from (heroic-kit/build.sh sources this file, and the zip carries a copy). Each source is
+# public and fetched at its pin. gogdl's, nile's, legendary's and Node's pins repeat those in python/fetch_tools.sh and
+# prep/node/fetch_node.sh, which fetch them; build.sh stops if they differ.
+KIT_VERSION=1
+HEROIC_URL=https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher.git
+HEROIC_TAG=v3.0.0-beta.3   # Heroic 3.0 Beta 3 (pre-release, 2026-12-11), the newest 3.0 release; 3.0 adds Humble Bundle
+HEROIC_COMMIT=f2fc3e3ce294c1d9adfa4b810de5dd558e969342
+GOGDL_URL=https://github.com/Heroic-Games-Launcher/heroic-gogdl.git
+GOGDL_TAG=v1.4.1   # the gogdl Heroic's meta/downloadHelperBinaries.ts pins at HEROIC_TAG
+GOGDL_COMMIT=e72f6912da043a6e11f35ec0c7c111c00ad94015
+LEGENDARY_URL=https://github.com/legendary-gl/legendary.git
+LEGENDARY_TAG=0.21.1   # the legendary Heroic's meta/downloadHelperBinaries.ts pins at HEROIC_TAG
+LEGENDARY_COMMIT=42f6bdeadde3a9526dc8eb713763476999ac217b
+NILE_URL=https://github.com/imLinguin/nile.git
+NILE_TAG=v1.2.0   # the nile Heroic's meta/downloadHelperBinaries.ts pins at HEROIC_TAG
+NILE_COMMIT=1ed408ab51709e294034be7b1662288da840ff7f
+NODE_VERSION=22.24.0   # builds the kit (with pnpm through its corepack) and runs the backend on the device
+NODE_SHA256=3c50870c74752340f1413be9b5005f1b1d71dbbe8e1a890a9425568614a75b5b   # node-v22.24.0-darwin-arm64.tar.gz

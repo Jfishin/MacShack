@@ -8,4 +8,7 @@ NSString *_Nullable ShackSteamUnzip(NSString *zip, NSString *dir);
 // Steam.app's own files (Info.plist, embedded.provisionprofile, Resources/Assets.car, Resources/Steam.icns) from
 // SteamMacBootstrapper.tar.gz (appdmg_osx's, unpacked into MacOS like every package) into contents (Steam/Contents).
 NSString *_Nullable ShackSteamUnpackSkeleton(NSString *tarGz, NSString *contents);
+// One file of a .tar.gz (entry: its path in the archive) into dir under its own name: Node's bin/node for Heroic
+// (HeroicKit.swift). Missing from the archive is a failure too.
+NSString *_Nullable ShackUnpackTarGzFile(NSString *tarGz, NSString *entry, NSString *dir);
 NS_ASSUME_NONNULL_END

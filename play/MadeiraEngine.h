@@ -9,7 +9,8 @@ NS_ASSUME_NONNULL_BEGIN
 // C:\Program Files (x86)\Steam\steamapps\common\<game>), steamAppID, prefix (default Documents/wine), args, screen
 // ("960x540"; games 1408x648 unless Play gives the device's, PlayOptions.h), scaling ("fill", "stretch"; default fit),
 // fpsMode (Madeira's: 1 = 60, the default; 0 display maximum, 2 uncapped, 3 = 30, 4 = 40), hud (Metal's HUD on the layer), jitMB (MacShack points its JIT helper at this
-// pid first; default 384, games 896), seconds (of frames; default 20, games until they exit). Returns a report when
+// pid first; default 384, games 896), seconds (of frames; default 20, games until they exit), beforeServer (a block,
+// `void (^)(void)`, run once the prefix is seeded and before its Wine server starts). Returns a report when
 // the program exits, after `seconds` of frames, or after 2 min without a frame. Blocks; call off the main thread.
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer);
 

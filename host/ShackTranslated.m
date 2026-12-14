@@ -82,6 +82,16 @@ static void *translatedThread(void *arg) {
 
 BOOL ShackStartTranslated(NSString *exePath, NSArray<NSString *> *args, NSError **error) {
     if (!getenv("SHACK_JIT_POOL")) { if (error) *error = [NSError errorWithDomain:@"MacShack" code:1 userInfo:@{NSLocalizedDescriptionKey: @"x86_64 translation needs the JIT pool, and none was prepared."}]; return NO; }
+    // The build copies AArchX's API databases and guest C++ runtime only when vendor/AArchX/runtime was built (a fresh
+    // checkout or worktree has none). Without them no import of the game can be bridged and AArchX stops at once with a
+    // bare exit code, so say what is missing instead.
+    NSString *apis = [gHostBundlePath stringByAppendingPathComponent:@"AArchX/apis"];
+    if (![NSFileManager.defaultManager fileExistsAtPath:apis]) {
+        if (error) *error = [NSError errorWithDomain:@"MacShack" code:1 userInfo:@{NSLocalizedDescriptionKey:
+            [NSString stringWithFormat:@"this build of %@ has no AArchX databases (%@), so Intel games cannot run: build vendor/AArchX/runtime first (prep/aarchx/README.md)",
+             gHostBundlePath.lastPathComponent, apis.lastPathComponent]}];
+        return NO;
+    }
     pthread_attr_t at; pthread_attr_init(&at); pthread_attr_setstacksize(&at, 64 << 20);
     pthread_t th; int e = pthread_create(&th, &at, translatedThread, (void *)CFBridgingRetain(@[exePath, args]));
     if (e) { if (error) *error = [NSError errorWithDomain:@"MacShack" code:1 userInfo:@{NSLocalizedDescriptionKey: [NSString stringWithFormat:@"pthread_create: %d", e]}]; return NO; }

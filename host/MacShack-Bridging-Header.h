@@ -14,3 +14,7 @@
 #import "ShackTouchPad.h"
 #import "ShackPlay.h"
 #import "ShackHome.h"
+#import "ShackNode.h"
+#import "ShackPython.h"
+#import "ShackHeroic.h"
+#import "ShackSteamWeb.h"

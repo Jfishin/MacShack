@@ -1,0 +1,23 @@
+pycryptodomex 3.23.0 for iOS (prep/python/fetch_pycryptodomex.sh): its native libraries are found through the .fwork
+files the Python framework's utils.sh leaves where each .so was, as CPython's own extension modules are.
+
+--- a/lib/Cryptodome/Util/_raw_api.py
++++ b/lib/Cryptodome/Util/_raw_api.py
+@@ -307,8 +307,15 @@
+             filename = basename + ext
+             full_name = pycryptodome_filename(dir_comps, filename)
+             if not os.path.isfile(full_name):
+-                attempts.append("Not found '%s'" % filename)
+-                continue
++                # On iOS the app's build moves each library into the app's Frameworks folder and leaves a .fwork
++                # file in its place, naming the binary relative to the executable's folder, as CPython's
++                # AppleFrameworkLoader reads it (MacShack, prep/python/pycryptodomex-ios.patch).
++                fwork = full_name[:-len(".so")] + ".fwork"
++                if not (full_name.endswith(".so") and os.path.isfile(fwork)):
++                    attempts.append("Not found '%s'" % filename)
++                    continue
++                with open(fwork) as f:
++                    full_name = os.path.join(os.path.dirname(sys.executable), f.read().strip())
+             return load_lib(full_name, cdecl)
+         except OSError as exp:
+             attempts.append("Cannot load '%s': %s" % (filename, str(exp)))

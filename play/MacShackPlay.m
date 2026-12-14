@@ -3,11 +3,13 @@
 #import "PlayActions.h"
 #import "PlayInput.h"
 #import "PlayOptions.h"
+#import "PlaySetup.h"
 #import "PlaySteam.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
 #import "ShackHooks.h"
 #import "ShackJIT.h"
+#import "ShackMask.h"
 #import "ShackMetal.h"
 #import "ShackPlay.h"
 #import "ShackTouchPad.h"
@@ -55,12 +57,15 @@ static UILabel *g_status;   // main queue
 static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program or probe has started
 static NSString *g_container;    // this app's own container, before anything changes HOME
 static NSString *g_frameworks;   // Play's Frameworks: the shims a Mac game links
+static NSString *g_gamePrefix;   // a Windows game's own prefix, set once before its engine starts: Stop clears its registry
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {   // from any queue
     va_list ap;
     va_start(ap, format);
-    NSString *line = [[NSString alloc] initWithFormat:format arguments:ap];
+    // Masked (host/ShackMask.h), as MacShack's own report is: the report carries the engine's log and the setup script's
+    // log, which a game's arguments (an Epic game's exchange code) must not reach through.
+    NSString *line = ShackMaskSecrets([[NSString alloc] initWithFormat:format arguments:ap]);
     va_end(ap);
     NSLog(@"[MacShack Play] %@", line);
     NSString *text;
@@ -101,7 +106,15 @@ static void askJIT(void) {   // g_queue
     note(@"JIT request: %s", ShackPlayError(ShackPlayCall(g_session, ShackPlayJIT, 0, 5000, &reply)));
 }
 
+// The five Amazon names out of a prefix's registry (nothing is written when none is there). A failure is noted: its
+// status holds no values.
+static void clearAmazon(NSString *_Nullable prefix) {
+    NSString *status = prefix ? PlayRegistryEnvironment(prefix, PlayAmazonKeys(), nil) : nil;
+    if (status) note(@"registry: %@", status);
+}
+
 static void endPlay(void) {
+    clearAmazon(g_gamePrefix);   // however the run ends: an Amazon game's settings must not stay in its prefix
     if ([g_mode isEqualToString:@"mac"]) ShackQuickExit(0);   // the game's teardown must not run while its threads do
     ShackExitProcess(0);
 }
@@ -424,6 +437,120 @@ static void copyIn(NSString *folder, NSString *common) {
     }
 }
 
+// The shared home (the App Group's Home, where Heroic keeps its files) linked into the game's prefix at C:\macshack\home,
+// as Wine cannot open the App Group's folders through Z:. Returns the unix folder, or nil without the App Group.
+static NSString *linkHome(NSString *prefix) {
+    NSString *ours = [[prefix stringByAppendingPathComponent:@"drive_c"] stringByAppendingPathComponent:@"macshack"];
+    NSString *home = [g_group.path stringByAppendingPathComponent:@"Home"], *homeLink = [ours stringByAppendingPathComponent:@"home"];
+    [NSFileManager.defaultManager createDirectoryAtPath:ours withIntermediateDirectories:YES attributes:nil error:NULL];
+    unlink(homeLink.fileSystemRepresentation);
+    if (home && symlink(home.fileSystemRepresentation, homeLink.fileSystemRepresentation)) note(@"home link failed: %s", strerror(errno));
+    return home;
+}
+
+// A Heroic game's setup steps (play/PlaySetup.h): run in the game's prefix right before it, in this engine start (the
+// engine loads once per Play process), as one cmd script that ends with the game. Play's launcher starts cmd as it
+// starts steam.exe for a Steam game (windows-kit/helpers/launch.c: whole command lines, and the image-map guard and
+// desktop children need). The game's folder is linked in as for any game; the shared home, where Heroic keeps the
+// installers it downloads, is linked at C:\macshack\home, as Wine cannot open the App Group's folders through Z:. Returns
+// the steps, or nil when none runs (the game then starts directly, as every later launch does).
+static NSArray<NSDictionary *> *stageSetup(NSString *setupPath, NSMutableDictionary *request, NSString *install) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *driveC = [request[@"prefix"] stringByAppendingPathComponent:@"drive_c"], *ours = [driveC stringByAppendingPathComponent:@"macshack"];
+    NSString *gameDir = [@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\" stringByAppendingString:request[@"game"]];
+    [fm createDirectoryAtPath:ours withIntermediateDirectories:YES attributes:nil error:NULL];
+    for (NSString *name in [fm contentsOfDirectoryAtPath:ours error:NULL])
+        if ([name hasPrefix:@"status-"] || [name hasPrefix:@"begun-"] || [name hasPrefix:@"setup-"] || [name isEqualToString:@"started.txt"])
+            [fm removeItemAtPath:[ours stringByAppendingPathComponent:name] error:NULL];
+    NSString *home = linkHome(request[@"prefix"]);
+    NSArray *links = @[@[driveC, @"C:"], @[install, gameDir], @[home ?: @"/nonexistent", @"C:\\macshack\\home"]];
+    NSArray<NSDictionary *> *steps = PlaySetupRequests(setupPath, request[@"prefix"], links);
+    NSUInteger runnable = 0;
+    for (NSDictionary *step in steps) if (!step[@"error"] && !step[@"skip"]) runnable++;
+    note(@"setup: %lu step%@ from %@ (%lu runnable)", (unsigned long)steps.count, steps.count == 1 ? @"" : @"s", setupPath, (unsigned long)runnable);
+    // The engine takes a launch's Windows programs from one folder, chosen by the first program's architecture: Play's
+    // launcher is x86_64, so arm64ec-windows. Madeira 0.2.0 ships cmd.exe (and regedit.exe) in aarch64-windows only,
+    // and the prefix has no system32 copies, so the launcher's CreateProcess of cmd failed and the game never started
+    // (12-12, Death's Door). Without cmd there, the steps fail here and the game starts directly. MadeiraEngineDirectory
+    // is this run's engine (runGame set MACSHACK_ENGINE first); the D3DMetal engine is a copy of the first with GPTK's
+    // Direct3D dlls swapped in (WindowsKit.layOutD3DMetal), so it has the same Windows programs and the same answer.
+    NSString *cmd = [MadeiraEngineDirectory() stringByAppendingPathComponent:@"arm64ec-windows/cmd.exe"];
+    if (runnable && ![fm fileExistsAtPath:cmd]) {
+        NSMutableArray<NSDictionary *> *failed = [NSMutableArray array];
+        for (NSDictionary *step in steps) {
+            NSMutableDictionary *f = [step mutableCopy];
+            if (!step[@"error"] && !step[@"skip"]) f[@"error"] = @"this engine has no cmd.exe for x86_64 programs (arm64ec-windows) to run it";
+            [failed addObject:f];
+        }
+        steps = failed;
+        runnable = 0;
+    }
+    if (!runnable) {
+        if (steps.count) note(@"%@", PlaySetupRecord(setupPath, steps, ^NSNumber *(NSDictionary *r) { (void)r; return nil; }, nil));
+        return nil;
+    }
+    NSString *launcher = [ours stringByAppendingPathComponent:@"macshack-launch.exe"];
+    [fm removeItemAtPath:launcher error:NULL];
+    NSError *e = nil;
+    if (![fm copyItemAtPath:[MadeiraEngineDirectory() stringByAppendingPathComponent:@"steam/macshack-launch.exe"] toPath:launcher error:&e]) {
+        note(@"setup: no launcher (%@): the game starts without its setup", e.localizedDescription);
+        return nil;
+    }
+    NSString *args = request[@"args"];
+    NSString *game = [NSString stringWithFormat:@"\"%@\\%@\"%@", gameDir, request[@"run"], args.length ? [@" " stringByAppendingString:args] : @""];
+    NSString *script = PlaySetupScript(steps, @"C:\\macshack", request[@"workdir"] ?: gameDir, game, ^(NSString *name, NSData *bytes) {
+        [bytes writeToFile:[ours stringByAppendingPathComponent:name] atomically:YES];
+    });
+    if (![script writeToFile:[ours stringByAppendingPathComponent:@"setup.cmd"] atomically:YES encoding:NSUTF8StringEncoding error:&e]) {
+        note(@"setup: script not written (%@): the game starts without its setup", e.localizedDescription);
+        return nil;
+    }
+    setenv("MONO_MACSHACK_LAUNCH", "C:\\windows\\system32\\cmd.exe /c \"C:\\macshack\\setup.cmd\"", 1);
+    setenv("MONO_MACSHACK_LAUNCH_DIR", gameDir.UTF8String, 1);
+    [request removeObjectForKey:@"args"];
+    request[@"run"] = @"C:\\macshack\\macshack-launch.exe";
+    request[@"setupStarted"] = [ours stringByAppendingPathComponent:@"started.txt"];   // the first-frame clock starts there (MadeiraEngine.m)
+    return steps;
+}
+
+// Writes the steps' results back once the script reaches the game (started.txt), so a session that ends any way keeps
+// them, or else when the engine returns. The block returned is that last chance; it records once, then copies the
+// script's own log (PlaySetupLogName: each step's command line, output and exit status, cmd's errors) into the report.
+static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NSString *prefix))(void) {
+    NSString *ours = [prefix stringByAppendingPathComponent:@"drive_c/macshack"];
+    static atomic_bool recorded;
+    atomic_store(&recorded, false);
+    void (^record)(void) = ^{
+        if (atomic_exchange(&recorded, true)) return;
+        note(@"%@", PlaySetupRecord(setupPath, steps, ^NSNumber *(NSDictionary *r) {
+            NSString *text = [NSString stringWithContentsOfFile:[ours stringByAppendingFormat:@"/status-%@.txt", r[@"entry"]] encoding:NSUTF8StringEncoding error:NULL];
+            text = [text stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet];
+            return text.length ? @(text.intValue) : nil;
+        }, ^BOOL(NSDictionary *r) {
+            return [NSFileManager.defaultManager fileExistsAtPath:[ours stringByAppendingFormat:@"/begun-%@.txt", r[@"entry"]]];
+        }));
+    };
+    dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 2);
+    dispatch_source_set_event_handler(timer, ^{
+        if (![NSFileManager.defaultManager fileExistsAtPath:[ours stringByAppendingPathComponent:@"started.txt"]]) return;
+        note(@"setup: the steps are over, the game starts");
+        record();
+        dispatch_source_cancel(timer);
+    });
+    dispatch_resume(timer);
+    return ^{
+        dispatch_source_cancel(timer);
+        record();
+        // cmd writes in the console's code page; an installer's output can run long, so its end only.
+        NSData *log = [NSData dataWithContentsOfFile:[ours stringByAppendingPathComponent:PlaySetupLogName]];
+        BOOL ran = log && [log rangeOfData:[@"cmd runs the setup script" dataUsingEncoding:NSUTF8StringEncoding] options:0 range:NSMakeRange(0, log.length)].location != NSNotFound;
+        if (log.length > 8000) log = [log subdataWithRange:NSMakeRange(log.length - 8000, 8000)];
+        NSString *text = log ? [[NSString alloc] initWithData:log encoding:NSUTF8StringEncoding] ?: [[NSString alloc] initWithData:log encoding:NSISOLatin1StringEncoding] : nil;
+        note(@"--- C:\\macshack\\%@%@\n%@", PlaySetupLogName, ran ? @"" : @" (cmd never ran the script)", text ?: @"(not written)");
+    };
+}
+
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     // Before anything asks MadeiraEngineDirectory: which engine this run loads.
     if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
@@ -445,6 +572,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
     if (meetMacShack()) { askJIT(); watchForQuit(^{
         note(@"Steam asked the program to stop");
+        clearAmazon(g_gamePrefix);   // Stop ends Play without the run's own clear after the engine
         reportExit(0);
         if (atomic_load(&g_background)) ShackExitProcess(0);   // MacShack is in front already (its Stop): just end
         backToMacShack();
@@ -465,9 +593,42 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         request[@"gameDir"] = install;
         request[@"gameExe"] = exe;   // its header: a .exe fixed at its link base gets a smaller pool (MadeiraEngine.m)
         request[@"run"] = [[exe substringFromIndex:install.length + 1] stringByReplacingOccurrencesOfString:@"/" withString:@"\\"];
-        request[@"prefix"] = [compat stringByAppendingPathComponent:@"pfx"];
+        request[@"prefix"] = g_gamePrefix = [compat stringByAppendingPathComponent:@"pfx"];
         note(@"%@", useSteamProfile(request[@"prefix"]));
         note(@"%@", ShackWineVCRuntime(request[@"prefix"]));   // before the engine starts: Wine reads system.reg then
+        // The five Amazon names out of the registry first, for every start: an earlier game's values must not stay.
+        clearAmazon(request[@"prefix"]);
+        if (query[@"amazon"].length) {
+            // nile's variables for an Amazon game, from the file the host wrote (not the URL: the account's name and
+            // entitlement id stay out of logs). The engine filters the Unix environment, so they go in the prefix's
+            // registry; only nile's SDK folder is linked (C:\macshack\amazon), not the whole home. Counts only in the note.
+            NSString *parent = g_group ? PlayAmazonFuelParent(query[@"amazon"], [g_group.path stringByAppendingPathComponent:@"Home"]) : nil;
+            NSString *link = nil;
+            if (parent) {
+                NSString *ours = [[request[@"prefix"] stringByAppendingPathComponent:@"drive_c"] stringByAppendingPathComponent:@"macshack"];
+                link = [ours stringByAppendingPathComponent:@"amazon"];
+                [NSFileManager.defaultManager createDirectoryAtPath:ours withIntermediateDirectories:YES attributes:nil error:NULL];
+                unlink(link.fileSystemRepresentation);
+                if (symlink(parent.fileSystemRepresentation, link.fileSystemRepresentation)) {
+                    note(@"amazon link failed: %s", strerror(errno));
+                    parent = nil;
+                }
+            }
+            NSUInteger leftOut = 0;
+            NSDictionary<NSString *, NSString *> *amazon = PlayAmazonEnvironment(query[@"amazon"],
+                parent ? @[@[parent, @"C:\\macshack\\amazon"]] : @[], &leftOut);
+            [NSFileManager.defaultManager removeItemAtPath:query[@"amazon"] error:NULL];
+            // Written once the engine has seeded the prefix and before its Wine server starts (MadeiraEngine.m): a new
+            // prefix's first start extracts Madeira's template, whose user.reg would replace one written now.
+            NSString *prefix = request[@"prefix"];
+            void (^write)(void) = ^{   // a strong block variable: copied off the stack, as it outlives this scope
+                NSString *registry = PlayRegistryEnvironment(prefix, PlayAmazonKeys(), amazon);
+                note(@"Amazon: %lu settings set (values not shown)%@%@", (unsigned long)(registry ? 0 : amazon.count),
+                     leftOut ? [NSString stringWithFormat:@", %lu folder(s) left out", (unsigned long)leftOut] : @"",
+                     registry ? [@"; registry: " stringByAppendingString:registry] : @"");
+            };
+            request[@"beforeServer"] = write;
+        }
         // Madeira's video decoder hands frames over in one format, and Media Foundation here has no converter (no
         // msvproc): it must be the one the game's sink asks for. GameMaker's (data.win beside the game) takes YUY2; with
         // ARGB32 its intro never ended (Victory Heat Rally). ARGB32 for the rest (Unity 6: Kami Quest). madeira.cfg's
@@ -475,6 +636,11 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         BOOL gameMaker = [NSFileManager.defaultManager fileExistsAtPath:[exe.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"data.win"]];
         setenv("MADEIRA_WG_VIDEO_FORMAT", gameMaker ? "yuy2" : "argb32", 1);
         setenv("MADEIRA_WG_64BIT", "1", 0);   // Madeira's ARM64EC winegstreamer for 64-bit games (it binds it only so)
+        // A Heroic game that starts in a folder below its own (GOG's workingDir): Madeira's working folder there.
+        NSString *workdir = query[@"workdir"];
+        if ([workdir hasPrefix:[install stringByAppendingString:@"/"]])
+            request[@"workdir"] = [NSString stringWithFormat:@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\%@\\%@", request[@"game"],
+                                   [[workdir substringFromIndex:install.length + 1] stringByReplacingOccurrencesOfString:@"/" withString:@"\\"]];
         if (query[@"appid"].length) {
             request[@"steamAppID"] = query[@"appid"];
             setenv("SteamAppId", query[@"appid"].UTF8String, 1);
@@ -508,6 +674,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         if (!request[@"steamAppID"] && query[@"appid"].length) request[@"steamAppID"] = query[@"appid"];
         request[@"wineDefaultShutdown"] = @YES;   // steam.exe exits once the game has (MadeiraEngine.m)
     }
+    NSArray<NSDictionary *> *setup = request[@"game"] && query[@"setup"].length ? stageSetup(query[@"setup"], request, install) : nil;
     if (query[@"steam"].length) setenv("WINEDLLOVERRIDES", "steamclient=n;steamclient64=n;lsteamclient=b", 1);   // NotProton's
     // A Steam game's settings (its launch options' KEY=VALUE tokens, Properties > Compatibility): the engine's own
     // variables are set before Play's defaults in MadeiraEngineRun, which never replace one that is set.
@@ -536,7 +703,10 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                         stringByAppendingPathComponent:@"wine"] stringByAppendingPathComponent:@"drive_c"] stringByAppendingPathComponent:query[@"result"]] : nil;
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
     watchGPUTrace(layer);
+    void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
     note(@"%@", MadeiraEngineRun(request, layer));
+    clearAmazon(request[@"prefix"]);   // the game's settings out again
+    if (recordSetup) recordSetup();
     if (result) note(@"C:\\%@:\n%@", query[@"result"], [NSString stringWithContentsOfFile:result encoding:NSUTF8StringEncoding error:NULL] ?: @"(not written)");
     reportExit(0);
     backToMacShack();
@@ -807,9 +977,10 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         return;
     }
     note(@"%@", ShackVAReport(NO));
-    if ([launch[@"steam"] boolValue]) {   // a game Steam started: Steam's launch environment and its own Steam API
-        NSDictionary<NSString *, NSString *> *env = launch[@"env"];
-        for (NSString *key in env) setenv(key.UTF8String, env[key].UTF8String, 1);
+    // The note's environment: MacShack's SHACK_* variables from a store's launch (Steam's or Heroic's), and Steam's own.
+    NSDictionary<NSString *, NSString *> *env = [launch[@"env"] isKindOfClass:NSDictionary.class] ? launch[@"env"] : @{};
+    for (NSString *key in env) if ([env[key] isKindOfClass:NSString.class]) setenv(key.UTF8String, env[key].UTF8String, 1);
+    if ([launch[@"steam"] boolValue]) {   // a game Steam started: its own Steam API
         ShackPlayMessage reply;
         kern_return_t kr = met ? ShackPlayCall(g_session, ShackPlaySteamIPC, 0, 5000, &reply) : MACH_SEND_INVALID_DEST;
         g_steamForGame = YES;   // PlaySteamForGame below, once the game's hooks are in

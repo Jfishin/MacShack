@@ -40,6 +40,11 @@ final class AppModel {
         return dir
     }
 
+    // Heroic's kit (heroic-kit/build.sh's zip, unpacked) and the Node binary it runs on: the set-up ones (HeroicKit). For
+    // --heroic before any setup, the ones copied with devicectl to Documents/HeroicKit and Documents/HeroicProbe/node.
+    static var heroicKit: URL { HeroicKit.installedDir ?? documents.appendingPathComponent("HeroicKit", isDirectory: true) }
+    static var heroicNode: URL { HeroicKit.installedDir != nil ? HeroicKit.nodeBinary : documents.appendingPathComponent("HeroicProbe/node") }
+
     static func executable(of url: URL) -> String {
         (NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist"))?["CFBundleExecutable"] as? String) ?? ""
     }
@@ -301,7 +306,7 @@ final class AppModel {
         do { try ShackLoader.launchSteamClient(withArguments: arguments) }
         catch let failure {
             NSLog("[MacShack] the Steam client did not start: %@", failure.localizedDescription)
-            error = failure.localizedDescription
+            error = HeroicKit.plainWords(failure.localizedDescription)   // "Quit Heroic first" in plain words
             launched = false
             GameOverlay.hide()
         }
@@ -335,6 +340,15 @@ final class AppModel {
             AutoConfig.prepare(game: Self.documents.appendingPathComponent("Games/\(name).app"))   // known launch arguments, as for a launch here
             DispatchQueue.global().async { ShackPlayMacRun(name, seconds, max(runs, 1), nil) }
         }
+        // `--node-probe`: nodejs.org's Node (Documents/HeroicProbe/node, copied there with devicectl) prepared and run in
+        // this process with the bundle's node-probe.js (host/ShackNode.m); Documents/Logs/node-probe.txt says how it went.
+        if args.contains("--node-probe") { DispatchQueue.global().async { ShackNodeProbe() } }
+        // `--python-probe`: the embedded Python runs gogdl from Documents/HeroicProbe/python (prep/python/push_probe.sh,
+        // copied there with devicectl; host/ShackPython.m); Documents/Logs/python-probe.txt says how it went.
+        if args.contains("--python-probe") { DispatchQueue.global().async { ShackPythonProbe() } }
+        // `--heroic`: Heroic Games Launcher at start, from the set-up kit (HeroicKit), else from the unpacked kit in
+        // Documents/HeroicKit with the Node in Documents/HeroicProbe/node (both copied there with devicectl).
+        if args.contains("--heroic") { openPage = .heroic }
         if let exe = value("--play-run") {
             var query = ["exe": exe]
             for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"), ("--play-screen", "screen"),

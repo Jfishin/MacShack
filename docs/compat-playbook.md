@@ -63,7 +63,7 @@ A game's `.args` file (`Documents/Games/<Name>.args`) holds one argument per lin
 host consumes these:
 
 - `--shack-env=NAME=VALUE` sets an environment variable before the game starts. Examples: `SHACK_OPENGL=1` (desktop GL on
-  ES), `SHACK_APP_THREAD=main` (Unreal), `SHACK_HID_GAMEPAD=0`, `SHACK_RENDER_SCALE`, and any `OCERZ_*` below.
+  ES; already on for Intel games, GameMaker's Mac runner and Godot 3, `ShackDrawsWithOpenGL`), `SHACK_APP_THREAD=main` (Unreal), `SHACK_HID_GAMEPAD=0`, `SHACK_RENDER_SCALE`, and any `OCERZ_*` below.
 - `--shack-watch`: stats every 10 s, stack samples and a frame PNG every minute (hitches: leave it off normally).
 - `--shack-gputrace[=S]`: Metal capture at launch; copy an empty file to `Documents/Logs/gputrace.request` to capture one frame.
 - `--shack-jit-mb=N`: JIT pool size, 16 to 1024 MB (default 128 MB; Intel games 512 MB, MonoKickstart games 1 GB).

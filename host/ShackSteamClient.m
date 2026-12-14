@@ -6,6 +6,7 @@
 #import "ShackHome.h"
 #import "ShackSteamClient.h"
 #import "ShackLoader.h"
+#import "ShackMacLaunchNote.h"
 #import <IOSurface/IOSurfaceRef.h>
 #import <UIKit/UIKit.h>
 #import "ShackHooks.h"
@@ -475,33 +476,20 @@ static void gameEnded(int status, NSString *exe) {   // the bridge's queue: Play
         EV_SET(&ev, kGamePid, EVFILT_USER, 0, NOTE_TRIGGER, 0, NULL);
         origKevent(gGame.kq, &ev, 1, NULL, 0, NULL);
     }
-    NSString *group = ShackHomeGroup(), *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-    if (group && exe) {   // the game's log where devicectl and AutoConfig read it
-        NSString *mine = [docs stringByAppendingFormat:@"/Logs/%@.log", exe];
-        [NSFileManager.defaultManager removeItemAtPath:mine error:NULL];
-        [NSFileManager.defaultManager copyItemAtPath:[group stringByAppendingFormat:@"/Logs/%@.log", exe] toPath:mine error:NULL];
-    }
     ShackHomePrefsSync();
-    ShackHomeMirrorLogs();
+    ShackHomeKeepGameLog(exe);   // the game's log where devicectl and AutoConfig read it
 }
 
 // Runs the game in app (a bundle in Steam's library) in MacShack Play with Steam's arguments (after argv[0]) and
 // environment. 0, or the errno Steam reports: a game that cannot be prepared for Play does not run, and MacShack says why.
-NSArray<NSString *> *ShackAutoConfigKnownArgs(NSString *app);   // AutoConfig.swift: the known launch arguments for the game
 static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDictionary<NSString *, NSString *> *environment) {
     if (gGame.state == 1) { say(@"a game is running; Steam starts another only after it ends"); return EAGAIN; }
     // MacShack's options in the launch options (`MTL_HUD_ENABLED=1 SHACK_FPS=40`, no %command%): Steam on a Mac hands them
     // to the game as arguments (with %command% it runs `MTL_HUD_ENABLED=1` as the program and fails), so they are taken
-    // out here as variables.
-    NSMutableArray<NSString *> *gameArgs = [NSMutableArray array];
-    NSMutableDictionary<NSString *, NSString *> *vars = [environment mutableCopy] ?: [NSMutableDictionary dictionary];
-    for (NSString *a in arguments) {
-        NSRange eq = [a rangeOfString:@"="];
-        NSString *key = eq.location != NSNotFound ? [a substringToIndex:eq.location] : nil;
-        if ([key isEqualToString:@"MTL_HUD_ENABLED"] || [key hasPrefix:@"SHACK_"]) vars[key] = [a substringFromIndex:NSMaxRange(eq)];
-        else [gameArgs addObject:a];
-    }
-    arguments = gameArgs; environment = vars;
+    // out here as variables (ShackMacLaunchNote.h).
+    NSDictionary<NSString *, NSString *> *vars;
+    arguments = ShackMacGameArguments(arguments, environment ?: @{}, &vars);
+    environment = vars;
     // One spelling for the game's paths: Steam's library sits behind Application Support's link into the shared home,
     // and checks that compare the bundle with listings inside it (GameMaker's) need the resolved one.
     app = app.stringByResolvingSymlinksInPath;
@@ -519,20 +507,16 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     }
     NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfFile:[group stringByAppendingFormat:@"/Guests/Play.Steam.%@/current.plist", name]];
     BOOL jit = [manifest[@"requiresJIT"] boolValue];
-    NSMutableArray<NSString *> *args = [NSMutableArray array];
-    for (NSString *a in arguments) [args addObject:viaSharedHome(a)];
-    NSMutableDictionary<NSString *, NSString *> *env = [NSMutableDictionary dictionary];
+    // The note every store's Mac game has (SHACK_FPS, SHACK_SCALE, SHACK_RES over the tile's; SHACK_* in env; the
+    // known fix), then Steam's own: its launch environment and the game's pid as Steam sees it.
+    NSMutableDictionary *launch = ShackMacLaunchNote(app, code, group, arguments, environment, arch != nil, jit, ^NSString *(NSString *v) { return viaSharedHome(v); });
+    NSArray<NSString *> *args = launch[@"args"];
+    NSMutableDictionary<NSString *, NSString *> *env = [launch[@"env"] mutableCopy];
     for (NSString *key in environment)
-        if ([key hasPrefix:@"Steam"] || [key hasPrefix:@"STEAM"] || [key hasPrefix:@"SHACK_"]) env[key] = viaSharedHome(environment[key]);   // SHACK_*: MacShack's own (ShackHID, ShackHooks...)
-    // MacShack's options in the game's Steam launch options, for that run, over the game tile's:
-    // `SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1` (frame cap, 0 = uncapped; render
-    // scale; a forced resolution, letterboxed; the Metal HUD).
-    NSString *fps = environment[@"SHACK_FPS"], *scale = environment[@"SHACK_SCALE"], *res = environment[@"SHACK_RES"]
-        ?: [NSUserDefaults.standardUserDefaults stringForKey:[@"displaySize." stringByAppendingString:name]] ?: @"";
-    NSDictionary *launch = @{@"app": app, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"args": args,
-        @"translate": @(arch != nil), @"requiresJIT": @(jit || arch), @"fpsCap": @(fps.length ? fps.intValue : ShackGameFrameCap(name, arch != nil)),
-        @"renderScale": @(scale.doubleValue > 0 ? scale.doubleValue : ShackGameRenderScale(name, arch != nil)), @"displaySize": res, @"metalHUD": @([NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]),
-        @"swapMB": @0, @"steam": @YES, @"steamPid": @(kGamePid), @"env": env, @"fixArgs": ShackAutoConfigKnownArgs(app) ?: @[]};
+        if ([key hasPrefix:@"Steam"] || [key hasPrefix:@"STEAM"]) env[key] = viaSharedHome(environment[key]);
+    launch[@"env"] = env;
+    launch[@"steam"] = @YES;
+    launch[@"steamPid"] = @(kGamePid);
     say([@"Steam for the game in Play: " stringByAppendingString:ShackSteamPreparePlayFiles([NSURL fileURLWithPath:group], play)]);   // after a Steam update too
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
     [NSFileManager.defaultManager createDirectoryAtPath:notes withIntermediateDirectories:YES attributes:nil error:NULL];

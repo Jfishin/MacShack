@@ -386,6 +386,8 @@ targets:
           - "steam-compat-panel.js"
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
         buildPhase: resources
+      - path: prep/node/node-probe.js   # --node-probe's script (host/ShackNode.m)
+        buildPhase: resources
       - path: vendor/zsign/src
         includes:
           - archo.cpp
@@ -446,8 +448,11 @@ targets:
         SWIFT_VERSION: "5.0"   # Swift 5 language mode
         CLANG_CXX_LANGUAGE_STANDARD: c++17
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/vendor/zsign/src $(SRCROOT)/vendor/zsign/src/common"
+        CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER: NO   # Python.h's own includes, as Python's iOS documentation says
     dependencies:
       - package: OpenSSL
+      - framework: vendor/Python.xcframework   # CPython (prep/python/fetch_python.sh, host/ShackPython.m)
+        embed: true
       - target: MacShackJIT
       - framework: vendor/StikJIT/StikJIT.xcframework
         link: false
@@ -589,3 +594,28 @@ targets:
           - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackAVFoundation.dylib
           - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackSystem.dylib
         basedOnDependencyAnalysis: false   # host/Guests changes are not tracked as inputs
+      - name: Install Python
+        script: |
+          # Python's iOS documentation's "Process Python libraries" step: the framework's own utils.sh copies the
+          # standard library into the app's python folder (ShackPython.m's home) and makes each extension module a
+          # signed framework in Frameworks, with a .fwork file where the .so was.
+          set -e
+          source "$SRCROOT/vendor/Python.xcframework/build/utils.sh"
+          install_python vendor/Python.xcframework
+          # Python's test suite, IDLE, Tk and pip's bootstrap are of no use here: 190 MB of the standard library's 240.
+          for d in "$CODESIGNING_FOLDER_PATH"/python/lib/python3.*/; do
+            rm -rf "$d"test "$d"idlelib "$d"tkinter "$d"turtledemo "$d"ensurepip
+          done
+          # pycryptodomex (prep/python/fetch_pycryptodomex.sh), whose AES legendary needs, is native code signed with
+          # the app: into the Python home's site-packages, where site finds it, its libraries made frameworks as the
+          # standard library's are. It is built for devices only.
+          if [ "$EFFECTIVE_PLATFORM_NAME" = "-iphonesimulator" ]; then
+            echo "warning: pycryptodomex is built for devices only (prep/python/fetch_pycryptodomex.sh): Epic downloads (legendary) will not work in the Simulator"
+          elif [ -d "$SRCROOT/vendor/python-packages/Cryptodome" ]; then
+            PY_LIB=python/lib/$(cd "$CODESIGNING_FOLDER_PATH/python/lib" && ls -d python3.*)
+            rsync -a "$SRCROOT/vendor/python-packages/" "$CODESIGNING_FOLDER_PATH/$PY_LIB/site-packages/"
+            process_dylibs vendor/Python.xcframework "$PY_LIB/site-packages"
+          else
+            echo "warning: vendor/python-packages is missing (prep/python/fetch_pycryptodomex.sh): Epic downloads (legendary) will not work"
+          fi
+        basedOnDependencyAnalysis: false

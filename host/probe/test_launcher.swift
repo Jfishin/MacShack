@@ -3,7 +3,7 @@
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/Launcher.app; mkdir -p $A
 // swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S host/Launcher.swift host/PadNav.swift \
 //   host/probe/test_launcher.swift -o $A/Launcher && cp host/probe/test_launcher.plist $A/Info.plist && codesign -fs - $A
-// xcrun simctl install booted $A && xcrun simctl launch booted com.example.launcher-preview [-steamReady NO]
+// xcrun simctl install booted $A && xcrun simctl launch booted com.example.launcher-preview [-steamReady NO] [-heroicReady NO]
 // xcrun simctl io booted screenshot /tmp/launcher.png
 import SwiftUI
 
@@ -15,8 +15,9 @@ struct LauncherPreview: App {
     var body: some Scene {
         WindowGroup {
             LauncherScreen(steamReady: UserDefaults.standard.string(forKey: "steamReady") != "NO",
-                           bigPicture: { pressed = "Big Picture" }, localGames: { pressed = "Local Games" },
-                           settings: { pressed = "Settings" })
+                           heroicReady: UserDefaults.standard.string(forKey: "heroicReady") != "NO",
+                           bigPicture: { pressed = "Big Picture" }, heroic: { pressed = "Heroic Games Launcher" },
+                           localGames: { pressed = "Local Games" }, settings: { pressed = "Settings" })
                 .overlay(alignment: .bottom) { Text(pressed).foregroundStyle(.white).padding() }
                 .environment(pad)
                 .onAppear { pad.start() }

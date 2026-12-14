@@ -2,6 +2,7 @@
 #import "ShackDotNet.h"
 #import "ShackHome.h"
 #import "ShackHooks.h"
+#import "ShackMask.h"
 #import "ShackMetal.h"
 #import "ShackSwap.h"
 #import <dlfcn.h>
@@ -86,6 +87,25 @@ NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> 
         setenv("METALGLDRV_HIDE_EXTENSIONS", "GL_ARB_* GL_KHR_* GL_AMD_* GL_ATI_* GL_NV_* GL_NVX_* GL_INTEL_* GL_MESA_* GL_OES_*", 0);
     }
     return unity && !renderer ? [args arrayByAddingObject:@"-force-metal"] : args;
+}
+
+// GameMaker's Mac runner (its data is game.ios) and Godot 3 draw only with OpenGL; neither has a Metal path to fall back
+// to. A Godot game's .pck starts "GDPC", the pack format, then the engine's major version (32-bit little-endian). Godot
+// 4's default renderers (Forward+, Mobile) use Metal; its Compatibility renderer is OpenGL and is not detected here.
+BOOL ShackDrawsWithOpenGL(NSString *appPath) {
+    NSString *resources = [appPath stringByAppendingPathComponent:@"Contents/Resources"];
+    if ([NSFileManager.defaultManager fileExistsAtPath:[resources stringByAppendingPathComponent:@"game.ios"]]) return YES;
+    for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:resources error:NULL]) {
+        if (![name.pathExtension isEqualToString:@"pck"]) continue;
+        NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:[resources stringByAppendingPathComponent:name]];
+        NSData *head = [file readDataUpToLength:12 error:NULL];
+        [file closeFile];
+        if (head.length < 12 || memcmp(head.bytes, "GDPC", 4)) continue;
+        uint32_t major;
+        memcpy(&major, (const uint8_t *)head.bytes + 8, 4);
+        if (major >= 1 && major <= 3) return YES;
+    }
+    return NO;
 }
 
 // Translated x86 fills a pool faster than Mono (Hades: 51 MB in its first 14 s; Celeste's x86 Mono JIT: 256 MB in
@@ -230,6 +250,16 @@ NSArray<NSString *> *ShackLaunchArgs(NSDictionary *launch, BOOL *watchOut, int *
     return args;
 }
 
+NSString *ShackLaunchArgsForLog(NSArray<NSString *> *args) {
+    // Each argument masked on its own, one with spaces quoted first: the line is space-joined, and a quoted argument
+    // is masked to its closing quote (legendary's "-epicusername=<display name>" can hold spaces).
+    NSMutableArray<NSString *> *shown = [NSMutableArray arrayWithCapacity:args.count];
+    for (NSString *arg in args)
+        [shown addObject:ShackMaskSecrets([arg rangeOfCharacterFromSet:NSCharacterSet.whitespaceCharacterSet].location == NSNotFound
+                                          ? arg : [NSString stringWithFormat:@"\"%@\"", arg])];
+    return [shown componentsJoinedByString:@" "];
+}
+
 NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     // The guest sees its bundle at a standardized path, as on a Mac, where the two agree: directory listings give
     // /private/var/..., which -stringByStandardizingPath turns into /var/... GameMaker's file sandbox compares the two
@@ -260,7 +290,7 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     BOOL watchArg = NO; int jitMB = 0, traceSec = 0;
     NSArray *args = ShackLaunchArgs(launch, &watchArg, &jitMB, &traceSec);
     if (!jitMB) jitMB = translate ? ShackTranslatedJITMB(appPath) : ShackIsDotNetApp(exePath) ? 1024 : 128;
-    NSLog(@"[MacShack] args %@", [args componentsJoinedByString:@" "]);
+    NSLog(@"[MacShack] args %@", ShackLaunchArgsForLog(args));
     if (traceSec) {
         setenv("MTL_CAPTURE_ENABLED", "1", 1);
         NSLog(@"[MacShack] GPU traces enabled%@", traceSec > 0 ? [NSString stringWithFormat:@", one frame in %d s", traceSec] : @"");
@@ -282,9 +312,7 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
         setenv("SteamGameId", text.UTF8String, 1);
         break;
     }
-    // GameMaker's Mac runner (its data is game.ios) draws only with OpenGL; it has no Metal path to fall back to.
-    if ([NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/game.ios"]])
-        setenv("SHACK_OPENGL", "1", 0);
+    if (ShackDrawsWithOpenGL(appPath)) setenv("SHACK_OPENGL", "1", 0);
     ShackHomePrefsSync();   // the game's settings as the other app last left them
     ShackHooksInstall(appPath, exePath, codeRoot);
     ShackMetalSetFrameCap([launch[@"fpsCap"] intValue]);

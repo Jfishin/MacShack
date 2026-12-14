@@ -1,4 +1,5 @@
-// Mac check of the shared home (host/ShackHome.m) on scratch folders, never the Mac's own Library:
+// Mac check of the shared home (host/ShackHome.m) on scratch folders, never the Mac's own Library (and a game's log
+// copied masked):
 //   clang -fobjc-arc -Ihost host/ShackHome.m host/probe/test_home.m -framework Foundation -o /tmp/t && /tmp/t
 // expect `home move ok`.
 #import "ShackHome.h"
@@ -186,6 +187,22 @@ int main(void) {
               [regText containsString:@"\n[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64]\n"] &&
               [regText containsString:@"\"Version\"=\"v14.44.35211.00\"\n"], "VC++ runtime: Wine's registry format, both views, header kept");
         check([ShackWineVCRuntime(pfx) hasSuffix:@"present"] && [readText(reg) isEqual:regText], "VC++ runtime: once only");
+        // A game's log copied where the user can share it (Documents/Logs) is masked: a game can print its own
+        // arguments, an Epic game's exchange code and account among them (Brotato). The original is left as it is.
+        NSString *gameLog = [scratch stringByAppendingPathComponent:@"group/Logs/Game.log"], *keptLog = [container stringByAppendingPathComponent:@"Documents/Logs/Game.log"];
+        NSString *raw = @"[MacShack] launching Game\nargs: -AUTH_PASSWORD=SECRET-X \"-epicusername=Some SECRET-N\" -epicuserid=SECRET-I\nnaïve ok\n";
+        writeText(gameLog, raw);
+        writeText(keptLog, @"the last run's");
+        check(ShackHomeCopyLogMasked(gameLog, keptLog) &&
+              [readText(keptLog) isEqual:@"[MacShack] launching Game\nargs: -AUTH_PASSWORD=<masked> \"-epicusername=<masked>\" -epicuserid=<masked>\nnaïve ok\n"] &&
+              [readText(gameLog) isEqual:raw], "a game's log copied masked, replacing the last copy; the original as it was");
+        const char *latinBytes = "caf\xe9 -epicuserid=SECRET-I\n", *maskedBytes = "caf\xe9 -epicuserid=<masked>\n";
+        NSData *latin = [NSData dataWithBytes:latinBytes length:strlen(latinBytes)];
+        [latin writeToFile:gameLog atomically:YES];
+        check(ShackHomeCopyLogMasked(gameLog, keptLog) &&
+              [[NSData dataWithContentsOfFile:keptLog] isEqual:[NSData dataWithBytes:maskedBytes length:strlen(maskedBytes)]],
+              "a log that is not UTF-8 is masked, its other bytes kept");
+        check(!ShackHomeCopyLogMasked([scratch stringByAppendingPathComponent:@"none.log"], keptLog), "no log: nothing copied");
         [fm removeItemAtPath:scratch error:NULL];
         puts("home move ok");
     }

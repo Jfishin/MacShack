@@ -1,0 +1,67 @@
+MacShack's seventh change to Heroic, applied after 0001-0006 (GPL-3.0 like Heroic): Console Mode's top bar keeps its
+buttons on screen and their labels on one line. Labels broke onto two lines on an iPad in portrait, an iPhone in
+landscape, and with a controller's button glyphs on an iPad 11" in landscape; now each chip and button keeps its
+label on one line. In a window narrower than Heroic's own wide breakpoint (for-wide-window in
+src/frontend/styles/_breakpoints.scss), one row is too narrow for the logo, the store filters and the buttons, so the
+filters take a row of their own under the logo and the buttons, and there, as the last resort, the buttons wrap as the
+filters already do rather than run past the edge. Wider windows keep Heroic's one row, with the buttons on one line:
+where the row is too tight for the two sides to be equal (an iPhone at its default Zoom), the filters give way.
+No button or label changes; it is one stylesheet, src/frontend/screens/ConsoleMode/index.scss.
+
+diff --git a/src/frontend/screens/ConsoleMode/index.scss b/src/frontend/screens/ConsoleMode/index.scss
+--- a/src/frontend/screens/ConsoleMode/index.scss
++++ b/src/frontend/screens/ConsoleMode/index.scss
+@@ -1,4 +1,5 @@
+ @use 'sass:list';
++@use '../../styles/breakpoints';
+ 
+ .ConsoleMode {
+   --console-card-width: clamp(160px, 13vw, 220px);
+@@ -59,6 +60,31 @@
+   align-items: center;
+   gap: var(--space-md, 12px);
+   padding: 24px 32px 12px;
++
++  // MacShack: in a window narrower than Heroic's wide breakpoint (an iPad in portrait, an iPhone at a large Zoom) one
++  // row is too narrow for the logo, the store filters and the buttons, so the filters take a row of their own. Wider,
++  // the buttons stay on one line in one row: when the two sides cannot be equal, the filters give way to them.
++  @include breakpoints.for-wide-window {
++    grid-template-columns: auto 1fr;
++    grid-template-areas:
++      'logo actions'
++      'filters filters';
++
++    > .consoleLogo {
++      grid-area: logo;
++    }
++
++    > .consoleFilters {
++      grid-area: filters;
++    }
++
++    > .consoleTopRight {
++      grid-area: actions;
++      // The last resort, as the filters do: buttons wrap rather than run past the edge.
++      flex-wrap: wrap;
++      justify-content: flex-end;
++    }
++  }
+ }
+ 
+ .consoleLogo {
+@@ -105,6 +131,7 @@
+   padding: 10px 20px;
+   border-radius: var(--radius-sm);
+   font-size: 1rem;
++  white-space: nowrap; // MacShack: a label breaking onto two lines made a cramped, tall chip
+   font-weight: var(--weight-medium);
+   cursor: pointer;
+   transition:
+@@ -156,6 +183,7 @@
+   padding: 8px 16px;
+   border-radius: var(--radius-sm);
+   font-weight: var(--weight-semibold);
++  white-space: nowrap; // MacShack: as the chips
+   cursor: pointer;
+   transition:
+     background 140ms ease,

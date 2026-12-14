@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Strict type check of the stand-ins and their tests (heroic-kit/test_shell.sh); the kit build compiles them with Heroic's own toolchain.
+// DOM: the page's stand-ins (renderer/, webview/) run in the web view.
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "types": ["node"],
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "isolatedModules": true
+  },
+  "include": ["*.ts", "electron", "child_process", "renderer", "webview", "test"]
+}

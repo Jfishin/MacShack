@@ -1,0 +1,40 @@
+MacShack's one change to Heroic's build (heroic-kit/build.sh applies it to the clone at HEROIC_TAG; GPL-3.0 like
+Heroic). The backend (main) build becomes one CommonJS file, build/main/main.js: Heroic's dynamic imports are inlined
+and its dependencies bundled instead of left to node_modules, which MacShack does not ship. electron, electron-updater
+and child_process resolve to MacShack's stand-ins through macshack/vite.alias.ts, which build.sh copies from
+heroic-kit/shell. The preload and frontend builds are unchanged.
+
+diff --git a/electron.vite.config.ts b/electron.vite.config.ts
+index 4b5a619..e905884 100644
+--- a/electron.vite.config.ts
++++ b/electron.vite.config.ts
+@@ -2,6 +2,7 @@ import { defineConfig, externalizeDepsPlugin } from 'electron-vite'
+ import react from '@vitejs/plugin-react-swc'
+ import svgr from 'vite-plugin-svgr'
+ import path from 'path'
++import { macshackStandIns } from './macshack/vite.alias'
+ 
+ const srcAliases = ['backend', 'frontend', 'common'].map((aliasName) => ({
+   find: aliasName,
+@@ -21,7 +22,9 @@ export default defineConfig(({ mode }) => ({
+         input: 'src/backend/main.ts',
+         output: {
+           chunkFileNames: `chunks/[name].js`,
+-          assetFileNames: `chunks/[name].[ext]`
++          assetFileNames: `chunks/[name].[ext]`,
++          // MacShack: one file, backend/main.js, with Heroic's dynamic imports inlined
++          inlineDynamicImports: true
+         }
+       },
+       outDir: 'build/main',
+@@ -29,7 +32,9 @@ export default defineConfig(({ mode }) => ({
+       sourcemap: 'inline'
+     },
+     resolve: { alias: srcAliases },
+-    plugins: [externalizeDepsPlugin({ exclude: dependenciesToNotExternalize })]
++    // MacShack: the dependencies are bundled too (MacShack ships no node_modules), and electron, electron-updater and
++    // child_process resolve to MacShack's stand-ins
++    plugins: [macshackStandIns()]
+   },
+   preload: {
+     build: {

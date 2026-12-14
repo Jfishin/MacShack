@@ -10,7 +10,7 @@ notes.
 
 **Apple silicon (native)**
 
-Coromon · Crimson Desert · Cyberpunk 2077 · Dave the Diver · Factorio · Hades II · Lies of P · Mina the Hollower ·
+Brotato · Coromon · Crimson Desert · Cyberpunk 2077 · Dave the Diver · Factorio · Hades II · Lies of P · Mina the Hollower ·
 Nine Sols · Skate Story · Stray · TetherGeist
 
 Crimson Desert and Stray are not yet retested from Big Picture (Valve's Steam).
@@ -29,8 +29,8 @@ Pepper Grinder · Shovel Knight · Titan Souls
 
 **Windows (MacShack Play)**
 
-Advent NEON · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 · Death's Door · Decline's Drops · Furi ·
-Go Mecha Ball · Goobies 2 · HoloCure · Kami Quest · Lunistice · Marvel Cosmic Invasion · Megabonk · Nano Apostle ·
+Advent NEON · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 · Death's Door · Decline's Drops · Furi ·
+Go Mecha Ball · Goobies 2 · HoloCure · Kami Quest · Lunistice · Marvel Cosmic Invasion · Megabonk · Midnight Fight Express · Nano Apostle ·
 Neon White · Ninja Gaiden: Ragebound · Penny's Big Breakaway · Pizzapocalypse 2 · Queen's Domain · Ravenswatch ·
 Remnant: From the Ashes · SHINOBI: Art of Vengeance · Spark 2 · Thymesia · Toree 3D · Victory Heat Rally ·
 Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
@@ -59,6 +59,21 @@ Dehdehbon needs retesting.
 On the D3DMetal engine ("MacShack Play (D3DMetal)" in the game's Compatibility, Apple's Game Porting Toolkit 4.0
 beta 4; 12-11, iPad Pro M5): Penny's Big Breakaway plays; ANIMAL WELL plays (it imports `xpsprint.dll`, which
 Madeira 0.2.0 leaves out: the D3DMetal engine carries Wine's). A Direct3D 12 clear-and-present test holds 60 fps.
+Midnight Fight Express (GOG, from Heroic; 12-13) plays on D3DMetal and freezes on the default DXMT engine.
+
+From Heroic (12-13, iPad Pro M5): Alex Kidd in Miracle World DX (Epic, Windows) reaches its main menu, started with
+Epic's sign-in code as the Epic launcher gives it; Brotato (Epic, Mac) plays (below). Snakebird Complete (Epic, Mac,
+Unity) asks once for Epic's permission page: Epic's own library opens it in Safari, the game keeps running behind it, and
+after Allow it carries on, so a game's web page needs no browser inside MacShack. Teenage Mutant Ninja Turtles:
+Shredder's Revenge (Epic, Windows) quits after about 16 s with no frame; Heroic's known fixes say it needs winetricks
+packages (d3dcompiler_47, vcrun2017, dotnet46), which MacShack has no way to install yet. KILL KNIGHT (Epic, Windows) downloads
+(its download needs more memory than most: MacShack allows up to 1 GiB on Heroic's retry) and boots to its splash
+screen, then shows only flat colour on both engines.
+
+Amazon, from Heroic (12-13, iPad Pro M5): sign-in works and the library shows; installs show Heroic's
+progress. Afterimage (Amazon, Windows 64-bit) installs and plays. Twinkle Star Sprites (Amazon, Windows 32-bit) installs,
+then MacShack Play stops about 16 s in: its engine cannot set up 32-bit Windows yet (table below).
+Amazon's variables (12-13): the ones nile sets (FUEL_DIR, AMAZON_GAMES_SDK_PATH, the three AMAZON_GAMES_FUEL_*) are set in the game prefix's registry (not yet tried on a device or with a game that uses Amazon's game SDK): MacShack Play writes them to HKCU\Environment, the two folders as Windows paths under `C:\macshack\amazon`; they are removed when the game ends or is stopped, and after a killed run usually stay until that game's next start. Afterimage does not use the SDK.
 
 Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
 needs the iPad on Full Screen Apps.
@@ -94,7 +109,8 @@ Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each ru
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
-| Voidigo | 32-bit | Black, never draws (11-14) | Its process ends while starting. Windows setup leaves out Madeira's 32-bit set (`i386-windows`, 173 MB: `host/WindowsKit.swift`), so no 32-bit game can start yet |
+| Voidigo | 32-bit | Black, never draws (11-14) | Its process ends while starting. Windows setup leaves out Madeira's 32-bit set (`i386-windows`, 173 MB: `host/WindowsKit.swift`), an older lead; Twinkle Star Sprites (next row) shows the current device evidence for 32-bit games |
+| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Installs, then Play's engine cannot set up 32-bit Windows (WoW64) on iOS. Madeira's log (12-13): `[va-scan] FAILED window=0x10000..0x80000000 … errno=12`, `[alloc-fail] … STAGE=fixed-map at 0x10000`, then `Assertion failed: (!status), function build_wow64_parameters, file env_ios.c, line 1976`: memory below 2 GB can't be mapped. Likely true of any 32-bit Windows game; Voidigo (above) may be the same, or the missing 32-bit set |
 | Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
 
@@ -121,6 +137,7 @@ differ now, so retest those from Big Picture.
 | Mina the Hollower | SDL2 | Played (9-26) | Falls back to local saves without Steam |
 | Factorio 2.0 | SDL2, Metal | Plays (10-08), 60 fps with audio | |
 | Cosmic Call | Godot 3.5, GLES3 via `ShackGL`, GodotSteam | Playable (9-26) | Needs two data files: an `override.cfg` beside the executable with `[rendering]` `quality/reflections/high_quality_ggx=false`, `texture_array_reflections=false`, `irradiance_max_size=64` (the desktop radiance filter locked up the GPU), and the game's own `savefile.ini` and `config.ini` (from `Contents/Resources/UI/main/`) copied into its Godot user-data folder |
+| Brotato (Epic, from Heroic) | Godot 3.7, GLES via `ShackGL` | Plays (12-13) | Godot 3 draws only with OpenGL: MacShack turns it on for a game whose `.pck` says Godot 3 (`ShackDrawsWithOpenGL`); before that it quit at once with `pixelFormat == nullptr` |
 | Parking Garage Rally Circuit | Godot 4.5, Metal | Playable at 60 fps after a first-run shader compile (9-26) | Needs `--rendering-method` `forward_plus` in `.args` (upstream godot#123060) |
 | Coromon | Solar2D / CoronaCards, native GL | Plays (10-08) | Touch input is rough |
 | Crimson Desert | Pearl Abyss BlackSpace, Metal 4, Swift/AppKit | Plays its own save at 960x540 with MetalFX (9-30) | AutoConfig supplies its arguments (`SHACK_MAC_CODESIGN`, a virtual display). Applying settings can hit a GPU InvalidInput error. The touch controller is not seen by it: use a Bluetooth controller |

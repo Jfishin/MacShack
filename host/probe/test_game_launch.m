@@ -1,5 +1,5 @@
-// Mac check of the game start MacShack and MacShack Play share (host/ShackGameLaunch.m): a game's .args, the virtual pad's
-// identity.
+// Mac check of the game start MacShack and MacShack Play share (host/ShackGameLaunch.m): a game's .args, the arguments as
+// its log shows them (an Epic game's exchange code and account masked), the virtual pad's identity.
 //   clang -fobjc-arc -Ihost host/ShackGameLaunch.m host/probe/test_game_launch.m -framework Foundation \
 //     -Wl,-undefined,dynamic_lookup -o /tmp/t && /tmp/t
 // expect `game launch ok` (the rest of the file needs the iOS host; nothing here calls it).
@@ -17,6 +17,14 @@ int main(void) {
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Unity.app/Contents/Resources/Data"] withIntermediateDirectories:YES attributes:nil error:NULL];
         [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"Plain.app/Contents/MacOS"] withIntermediateDirectories:YES attributes:nil error:NULL];
         BOOL watch = YES; int jit = 0, trace = 0;
+        // The arguments line of the game's log: an Epic Mac game's exchange code masked (Heroic's launch through legendary).
+        // The account's id and display name are masked too, a name with spaces whole (an argument with spaces is
+        // quoted).
+        NSString *shown = ShackLaunchArgsForLog(@[@"-AUTH_LOGIN=unused", @"-AUTH_PASSWORD=SECRET", @"-AUTH_TYPE=exchangecode", @"-epicusername=Some Name",
+                                                  @"-epicuserid=0123abcd", @"-epiclocale=en"]);
+        check([shown isEqual:@"-AUTH_LOGIN=unused -AUTH_PASSWORD=<masked> -AUTH_TYPE=exchangecode \"-epicusername=<masked>\" -epicuserid=<masked> -epiclocale=en"],
+              "the log's arguments: -AUTH_PASSWORD, -epicusername (with its spaces) and -epicuserid masked");
+        check([ShackLaunchArgsForLog(@[@"-epicusername=Name", @"-windowed"]) isEqual:@"-epicusername=<masked> -windowed"], "a one-word display name masked");
         // No .args yet: Unity's flags for a Unity game, written so the user can edit them; nothing for other games.
         NSString *unity = [dir stringByAppendingPathComponent:@"Unity.args"], *plain = [dir stringByAppendingPathComponent:@"Plain.args"];
         check([ShackGuestArgs(unity, &watch, &jit, &trace) isEqual:(@[@"-stdout", @"-FullStdOutLogOutput", @"-nosplash"])] && !watch && !jit && !trace, "Unity defaults");
@@ -31,11 +39,14 @@ int main(void) {
         check(!strcmp(getenv("SHACK_TEST_ENV") ?: "", "a=b"), "--shack-env sets the variable");
         [@"--shack-gputrace\n--shack-jit-mb=256\n" writeToFile:plain atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         check([ShackGuestArgs(plain, &watch, &jit, &trace) isEqual:@[]] && trace == -1 && jit == 256, "GPU traces on request, JIT size");
-        // A launch from Steam carries Steam's arguments: used as they are, no .args file read or written.
+        // A launch from Steam carries Steam's arguments, no .args file read or written. MacShack's own options work in
+        // Steam's launch options too: read and stripped, the game's own passed on.
         NSString *never = [dir stringByAppendingPathComponent:@"Never.args"];
-        watch = YES; jit = 7; trace = 7;
-        check([ShackLaunchArgs(@{@"args": @[@"-x", @"--shack-watch"], @"argsFile": never}, &watch, &jit, &trace) isEqual:(@[@"-x", @"--shack-watch"])] &&
-              !watch && !jit && !trace && ![fm fileExistsAtPath:never], "Steam's arguments as they are");
+        watch = NO; jit = 7; trace = 7;
+        check([ShackLaunchArgs(@{@"args": @[@"-x", @"--shack-watch", @"--shack-gputrace=5"], @"argsFile": never}, &watch, &jit, &trace) isEqual:@[@"-x"]] &&
+              watch && !jit && trace == 5 && ![fm fileExistsAtPath:never], "Steam's arguments, MacShack's options in them read and stripped");
+        check([ShackLaunchArgs(@{@"args": @[@"-x"]}, &watch, &jit, &trace) isEqual:@[@"-x"]] && !watch && !jit && !trace,
+              "Steam's arguments without MacShack's options: as they are, every option off");
         [@"-windowed\n" writeToFile:plain atomically:YES encoding:NSUTF8StringEncoding error:NULL];
         check([ShackLaunchArgs(@{@"argsFile": plain}, &watch, &jit, &trace) isEqual:@[@"-windowed"]], "else the game's .args");
         // Steam's arguments with MacShack's known fix for the game: the fix's options replace Steam's, its tokens are read.
@@ -54,6 +65,25 @@ int main(void) {
             writeToFile:[old stringByAppendingFormat:@"/%@/SDL2", sdl] atomically:YES encoding:NSASCIIStringEncoding error:NULL];
         check(!ShackPadIdentity(old), "an SDL2 that knows the Xbox Wireless pad: the default");
         check(!ShackPadIdentity([dir stringByAppendingPathComponent:@"Plain.app"]), "no SDL2: the default");
+        // Godot 3 draws only with OpenGL (Brotato: no pixel format, the game quit); Godot 4 has Metal. Its version is in
+        // the .pck's header: "GDPC", the pack format, then the engine's major, minor and patch (32-bit little-endian).
+        NSData *(^pck)(uint32_t, uint32_t) = ^(uint32_t format, uint32_t major) {
+            uint32_t h[5] = {0x43504447, format, major, 5, 0};
+            return [NSData dataWithBytes:h length:sizeof h];
+        };
+        NSString *g3 = [dir stringByAppendingPathComponent:@"Brotato.app"], *g4 = [dir stringByAppendingPathComponent:@"Rally.app"];
+        for (NSString *app in @[g3, g4])
+            [fm createDirectoryAtPath:[app stringByAppendingPathComponent:@"Contents/Resources"] withIntermediateDirectories:YES attributes:nil error:NULL];
+        [pck(1, 3) writeToFile:[g3 stringByAppendingPathComponent:@"Contents/Resources/Brotato.pck"] atomically:YES];
+        [pck(3, 4) writeToFile:[g4 stringByAppendingPathComponent:@"Contents/Resources/Rally.pck"] atomically:YES];
+        check(ShackDrawsWithOpenGL(g3), "a Godot 3 game draws with OpenGL");
+        check(!ShackDrawsWithOpenGL(g4), "a Godot 4 game does not");
+        check(!ShackDrawsWithOpenGL([dir stringByAppendingPathComponent:@"Plain.app"]), "nor a game with no .pck");
+        [@"GDPC" writeToFile:[g4 stringByAppendingPathComponent:@"Contents/Resources/Rally.pck"] atomically:YES encoding:NSASCIIStringEncoding error:NULL];
+        check(!ShackDrawsWithOpenGL(g4), "a .pck too short for a version: not counted");
+        [fm createDirectoryAtPath:[dir stringByAppendingPathComponent:@"GM.app/Contents/Resources"] withIntermediateDirectories:YES attributes:nil error:NULL];
+        [NSData.data writeToFile:[dir stringByAppendingPathComponent:@"GM.app/Contents/Resources/game.ios"] atomically:YES];
+        check(ShackDrawsWithOpenGL([dir stringByAppendingPathComponent:@"GM.app"]), "GameMaker's Mac runner draws with OpenGL");
         [fm removeItemAtPath:dir error:NULL];
         puts("game launch ok");
     }

@@ -1,4 +1,5 @@
 #import "ShackHome.h"
+#import "ShackMask.h"
 #include <errno.h>
 #include <stdio.h>
 
@@ -195,7 +196,25 @@ NSString *ShackHomePrefsSync(void) {
     return report;
 }
 
-void ShackHomeMirrorLogs(void) {
+BOOL ShackHomeCopyLogMasked(NSString *from, NSString *to) {
+    NSData *data = [NSData dataWithContentsOfFile:from];
+    if (!data) return NO;
+    NSStringEncoding encoding = NSUTF8StringEncoding;
+    NSString *text = [[NSString alloc] initWithData:data encoding:encoding];
+    if (!text) text = [[NSString alloc] initWithData:data encoding:(encoding = NSISOLatin1StringEncoding)];
+    return [[ShackMaskSecrets(text) dataUsingEncoding:encoding] writeToFile:to atomically:YES];
+}
+
+// The masked copies read each log whole and run regexes over it: a big log would hold up the launch or a game's end, so
+// the copying runs on one background queue, in order, and nothing waits for it.
+static dispatch_queue_t logQueue(void) {
+    static dispatch_queue_t queue;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{ queue = dispatch_queue_create("shack.home.logs", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_UTILITY, 0)); });
+    return queue;
+}
+
+static void mirrorLogs(void) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     NSString *to = [docs stringByAppendingPathComponent:@"Logs/Shared"];
@@ -214,7 +233,25 @@ void ShackHomeMirrorLogs(void) {
     [fm createDirectoryAtPath:[to stringByAppendingPathComponent:@"Play logs"] withIntermediateDirectories:YES attributes:nil error:NULL];
     for (NSString *name in group ? [fm contentsOfDirectoryAtPath:playLogs error:NULL] : nil)
         if ([name.pathExtension isEqualToString:@"log"])
-            [fm copyItemAtPath:[playLogs stringByAppendingPathComponent:name] toPath:[to stringByAppendingFormat:@"/Play logs/%@", name] error:NULL];
+            ShackHomeCopyLogMasked([playLogs stringByAppendingPathComponent:name], [to stringByAppendingFormat:@"/Play logs/%@", name]);
+}
+
+void ShackHomeMirrorLogs(void) {
+    dispatch_async(logQueue(), ^{ mirrorLogs(); });
+}
+
+static void keepGameLog(NSString *exe) {
+    NSString *group = ShackHomeGroup(), *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
+    if (group && exe.length) {
+        NSString *mine = [docs stringByAppendingFormat:@"/Logs/%@.log", exe];
+        [NSFileManager.defaultManager removeItemAtPath:mine error:NULL];   // no log this time: no stale one either
+        ShackHomeCopyLogMasked([group stringByAppendingFormat:@"/Logs/%@.log", exe], mine);
+    }
+    mirrorLogs();
+}
+
+void ShackHomeKeepGameLog(NSString *exe) {
+    dispatch_async(logQueue(), ^{ keepGameLog(exe); });
 }
 
 NSString *ShackShareGameData(NSString *games, NSString *shared) {

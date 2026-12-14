@@ -1,0 +1,30 @@
+MacShack's third change to Heroic's build, applied after 0001 and 0002 (GPL-3.0 like Heroic). The preload build
+becomes Heroic's preload for MacShack's web view, through macshack/vite.preload.ts (copied by build.sh from
+heroic-kit/shell): its entry registers MacShack's <webview> stand-in and then runs Heroic's src/preload/index.ts
+unchanged; electron, electron-store and the Node modules it reads resolve to MacShack's page-side stand-ins and are
+bundled; the output, build/preload/preload.js, requires nothing. MacShack's host injects it at document start, after
+its IPC bridge, so Heroic's frontend runs unmodified. Heroic's webview preload is not built (MacShack's store pages are
+native web views). The backend and frontend builds do not change.
+
+diff --git a/electron.vite.config.ts b/electron.vite.config.ts
+--- a/electron.vite.config.ts
++++ b/electron.vite.config.ts
+@@ -4,6 +4,7 @@
+ import path from 'path'
+ import { macshackStandIns } from './macshack/vite.alias'
+ import { macshackModuleList } from './macshack/vite.modules'
++import { macshackPreload } from './macshack/vite.preload'
+ 
+ const srcAliases = ['backend', 'frontend', 'common'].map((aliasName) => ({
+   find: aliasName,
+@@ -54,7 +55,9 @@
+       sourcemap: mode === 'development' ? 'inline' : false
+     },
+     resolve: { alias: srcAliases },
+-    plugins: [externalizeDepsPlugin({ exclude: dependenciesToNotExternalize })]
++    // MacShack: the preload for MacShack's web view, build/preload/preload.js, with the <webview> stand-in and nothing
++    // left to require
++    plugins: [macshackPreload()]
+   },
+   renderer: {
+     root: '.',
