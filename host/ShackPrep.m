@@ -360,6 +360,9 @@ static NSUInteger PatchREDPoolReservations(NSMutableData *data) {
         if (convert && cmd == LC_SEGMENT_64 && !memcmp(p + 8, "__PAGEZERO\0", 11)) {
             W64(p + 24, 0x100000000ULL - 0x4000); W64(p + 32, 0x4000);
         }
+        // iOS 27's dyld refuses "__DATA_CONST segment missing SG_READ_ONLY flag"; older linkers left it off
+        // (Resident Evil Village, issue #2). dyld then makes the segment read-only after fixups, as on every newer build.
+        if (cmd == LC_SEGMENT_64 && !memcmp(p + 8, "__DATA_CONST\0", 13)) W32(p + 68, U32(p + 68) | SG_READ_ONLY);
         if (convert && cmd == LC_LOAD_DYLINKER && !seenID) {
             c = NamedCommand(LC_ID_DYLIB, nil, @"guest", 24); p = c.mutableBytes;
             W32(p + 16, 0x10000); W32(p + 20, 0x10000); seenID = YES;

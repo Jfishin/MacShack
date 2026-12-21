@@ -59,6 +59,7 @@ MACOS_ONLY = {"AppKit", "Cocoa", "Carbon", "AudioUnit", "ApplicationServices", "
 MH_MAGIC_64, FAT_MAGIC = 0xFEEDFACF, 0xCAFEBABE
 MH_EXECUTE, MH_DYLIB = 2, 6
 MH_PIE, MH_NO_REEXPORTED_DYLIBS = 0x200000, 0x100000
+SG_READ_ONLY = 0x10
 LC_SEGMENT_64, LC_ID_DYLIB, LC_LOAD_DYLINKER, LC_LOAD_DYLIB = 0x19, 0xD, 0xE, 0xC
 
 class PrepError(Exception): pass
@@ -125,6 +126,20 @@ def exec_to_dylib(path):
                 f.seek(off); f.write(body.ljust(cmdsize, b"\0")); seen_id = True
             off += cmdsize
         if not seen_id: raise PrepError(f"{path}: no LC_LOAD_DYLINKER to repurpose as LC_ID_DYLIB")
+
+def data_const_read_only(path):
+    """iOS 27's dyld refuses "__DATA_CONST segment missing SG_READ_ONLY flag"; older linkers left it off
+    (Resident Evil Village). Set it, as every newer linker does: dyld makes the segment read-only after fixups."""
+    with open(path, "r+b") as f:
+        magic, _, _, _, ncmds, _, _, _ = struct.unpack("<IiiIIIII", f.read(32))
+        if magic != MH_MAGIC_64: raise PrepError(f"{path}: not a thin 64-bit Mach-O")
+        off = 32
+        for _ in range(ncmds):
+            f.seek(off); cmd, cmdsize = struct.unpack("<II", f.read(8))
+            if cmd == LC_SEGMENT_64 and f.read(16).rstrip(b"\0") == b"__DATA_CONST":
+                f.seek(off + 68); flags, = struct.unpack("<I", f.read(4))
+                f.seek(off + 68); f.write(struct.pack("<I", flags | SG_READ_ONLY))
+            off += cmdsize
 
 def link_libsystem(path):
     """iOS dyld rejects a dylib with no LC_LOAD_DYLIB (Unity's Burst output links nothing). Add libSystem, making
@@ -245,6 +260,7 @@ def prep_bundle(app, out, link_map=LINK_MAP, binaries_only=False):
             os.remove(p); print(f"note: no arm64 slice, dropped: {os.path.relpath(p, out)}", file=sys.stderr); continue
         thin_arm64(p); set_ios_platform(p)
         if os.path.realpath(p) == os.path.realpath(main): exec_to_dylib(p)
+        data_const_read_only(p)
         link_libsystem(p)
         rewrite_links(p, link_map, os.path.dirname(main))
     shutil.rmtree(os.path.join(out, "Contents", "_CodeSignature"), ignore_errors=True)   # stale seal from the Mac build

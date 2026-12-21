@@ -93,6 +93,7 @@ class NativePrepTests(unittest.TestCase):
         shackprep.set_ios_platform(str(reference))
         if main:
             shackprep.exec_to_dylib(str(reference))
+        shackprep.data_const_read_only(str(reference))
         shackprep.link_libsystem(str(reference))
         shackprep.rewrite_links(str(reference), shackprep.LINK_MAP, str(self.exe_dir))
         return reference.read_bytes()
@@ -243,6 +244,34 @@ class NativePrepTests(unittest.TestCase):
         self.exe.write_bytes(data)
         actual = self.assertEquivalent(main=False)
         self.assertIn(b'@rpath/libShackSystem.dylib\0', actual)
+
+    def segment_flags(self, data, name):
+        for cmd, body in commands(data):
+            if cmd == 0x19 and body[8:24].rstrip(b'\0') == name:
+                return struct.unpack_from('<I', body, 68)[0]
+        self.fail(f'no {name.decode()} segment')
+
+    def clear_read_only(self, path):
+        """An older linker's output (Resident Evil Village, issue #2): __DATA_CONST without SG_READ_ONLY."""
+        data = bytearray(path.read_bytes())
+        off = 32
+        for cmd, body in commands(data):
+            if cmd == 0x19 and body[8:24].rstrip(b'\0') == b'__DATA_CONST':
+                struct.pack_into('<I', data, off + 68, struct.unpack_from('<I', body, 68)[0] & ~0x10)
+            off += len(body)
+        path.write_bytes(data)
+        self.assertEqual(self.segment_flags(data, b'__DATA_CONST') & 0x10, 0)
+
+    def test_data_const_made_read_only(self):
+        # iOS 27's dyld refuses an image whose __DATA_CONST lacks SG_READ_ONLY; macOS loads it.
+        self.clear_read_only(self.exe)
+        actual = self.assertEquivalent()
+        self.assertEqual(self.segment_flags(actual, b'__DATA_CONST') & 0x10, 0x10)
+        lib = self.exe_dir / 'lib.dylib'
+        self.compile(lib, '-dynamiclib')
+        self.clear_read_only(lib)
+        actual = self.assertEquivalent(lib, main=False)
+        self.assertEqual(self.segment_flags(actual, b'__DATA_CONST') & 0x10, 0x10)
 
     def test_mono_marker(self):
         self.exe.write_bytes(b'padding explicit/43035fcf more')
