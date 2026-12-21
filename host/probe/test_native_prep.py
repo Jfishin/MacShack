@@ -119,6 +119,12 @@ class NativePrepTests(unittest.TestCase):
                      '-Wl,-rpath,@executable_path', '-Wl,-rpath,@executable_path/../Frameworks')
         self.assertNotIn(b'GLUT.framework', self.assertEquivalent())   # GameMaker's runner; iOS has no GLUT
 
+    def test_exception_handling_maps_to_the_appkit_shim(self):   # Resident Evil Village; iOS has no such framework
+        self.compile(self.exe, '-framework', 'ExceptionHandling')
+        actual = self.assertEquivalent()
+        self.assertNotIn(b'ExceptionHandling.framework', actual)
+        self.assertIn(b'@rpath/libShackAppKit.dylib\0', actual)
+
     def test_dylib_relative_links_and_rpaths_match_python(self):
         lib = self.exe_dir.parent / 'Frameworks/lib.dylib'
         lib.parent.mkdir()

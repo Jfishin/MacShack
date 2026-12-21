@@ -236,3 +236,18 @@ SHACK_SAFETY_NET
 SHACK_SAFETY_NET
 + (instancetype)sharingServiceNamed:(NSString *)name { return nil; }   // no services on iOS: a game hides its share button
 @end
+
+// ExceptionHandling.framework, which iOS lacks (Resident Evil Village links it): crash logging for Mac apps. The masks and
+// the delegate are kept and read back, with macOS's initial values. ponytail: the delegate is never called, so a game's
+// own crash report is not written; an uncaught exception ends the game and MacShack Play's log has it.
+NSString *NSStackTraceKey = @"NSStackTraceKey";
+NSString *NSUncaughtSystemExceptionException = @"NSUncaughtSystemExceptionException";
+NSString *NSUncaughtRuntimeErrorException = @"NSUncaughtRuntimeErrorException";
+void NSExceptionHandlerResume(void) {}   // resumes a process hung for a debugger; none ever is
+@interface NSExceptionHandler : NSObject
+@property (nonatomic) NSUInteger exceptionHandlingMask, exceptionHangingMask; @property (nonatomic, weak) id delegate;
+@end
+@implementation NSExceptionHandler
+SHACK_SAFETY_NET
++ (NSExceptionHandler *)defaultExceptionHandler { static NSExceptionHandler *h; static dispatch_once_t o; dispatch_once(&o, ^{ h = [self new]; }); return h; }
+@end

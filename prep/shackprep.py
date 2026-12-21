@@ -39,6 +39,7 @@ LINK_MAP = {
     "SecurityFoundation": "@rpath/libShackSecurity.dylib",
     # Umbrella over CoreGraphics and HIServices; games bind HIServices bits (TransformProcessType) the CG shim adds.
     "ApplicationServices": "@rpath/libShackCG.dylib",
+    "ExceptionHandling": "@rpath/libShackAppKit.dylib",  # crash logging for Mac apps (Resident Evil Village); Stubs.m
     # The CV shim re-exports Metal and adds the macOS-only device observer (Factorio).
     "Metal": "@rpath/libShackCV.dylib",
     # No OpenCL or LDAP on iOS: stubs that report no platform / no server (Factorio's GPU probe, libcurl's LDAP).
@@ -54,7 +55,7 @@ LINK_MAP = {
 # Frameworks that do not exist on iOS at all. Presence without a LINK_MAP entry aborts.
 MACOS_ONLY = {"AppKit", "Cocoa", "Carbon", "AudioUnit", "ApplicationServices", "OpenGL", "AGL", "ForceFeedback",
               "CoreWLAN", "DiscRecording", "InstallerPlugins", "Quartz", "ScreenSaver", "SecurityFoundation",
-              "SecurityInterface", "OpenCL", "LDAP"}
+              "SecurityInterface", "OpenCL", "LDAP", "ExceptionHandling"}
 
 MH_MAGIC_64, FAT_MAGIC = 0xFEEDFACF, 0xCAFEBABE
 MH_EXECUTE, MH_DYLIB = 2, 6
