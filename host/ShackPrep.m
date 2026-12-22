@@ -200,7 +200,7 @@ static NSDictionary<NSString *, NSString *> *LinkMap(void) {
              @"OpenGL": @"OpenGL", @"AGL": @"OpenGL", @"GLUT": @"OpenGL", @"Security": @"Security", @"AVFoundation": @"AVFoundation",
              @"libSystem": @"System", @"SwiftUI": @"SwiftUI", @"ForceFeedback": @"IOKit", @"Quartz": @"AppKit", @"QuartzCore": @"AppKit",
              @"SecurityFoundation": @"Security", @"ApplicationServices": @"CG", @"Metal": @"CV",
-             @"ExceptionHandling": @"AppKit", @"OpenCL": @"System", @"LDAP": @"System", @"CFNetwork": @"System", @"libswiftCore": @"System", @"libcurl": @"System"};   // see LINK_MAP in prep/shackprep.py
+             @"ExceptionHandling": @"AppKit", @"GameKit": @"GameKit", @"OpenCL": @"System", @"LDAP": @"System", @"CFNetwork": @"System", @"libswiftCore": @"System", @"libcurl": @"System"};   // see LINK_MAP in prep/shackprep.py
 }
 static NSString *FrameworkName(NSString *path) {
     NSArray *parts = [path componentsSeparatedByString:@"/"];

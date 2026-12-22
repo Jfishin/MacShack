@@ -40,6 +40,7 @@ LINK_MAP = {
     # Umbrella over CoreGraphics and HIServices; games bind HIServices bits (TransformProcessType) the CG shim adds.
     "ApplicationServices": "@rpath/libShackCG.dylib",
     "ExceptionHandling": "@rpath/libShackAppKit.dylib",  # crash logging for Mac apps (Resident Evil Village); Stubs.m
+    "GameKit": "@rpath/libShackGameKit.dylib",           # re-exports GameKit + the macOS-only GKDialogController
     # The CV shim re-exports Metal and adds the macOS-only device observer (Factorio).
     "Metal": "@rpath/libShackCV.dylib",
     # No OpenCL or LDAP on iOS: stubs that report no platform / no server (Factorio's GPU probe, libcurl's LDAP).
@@ -334,6 +335,7 @@ REEXPORTS = {
     "libShackAVFoundation.dylib": ["AVFoundation"],
     "libShackSystem.dylib": ["libSystem", "CFNetwork", "libswiftCore"],
     "libShackSwiftUI.dylib": ["SwiftUI"],
+    "libShackGameKit.dylib": ["GameKit"],
 }
 
 def bind_targets(macho):

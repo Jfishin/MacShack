@@ -166,6 +166,10 @@ CFTypeRef CGEventSourceCreate(int32_t stateID) { return CFDataCreate(NULL, NULL,
 // arrives as NSEvents, so only a game that polls this for its cursor would want the last touch here.
 CFTypeRef CGEventCreate(CFTypeRef source) { return CFDataCreate(NULL, NULL, 0); }
 CGPoint CGEventGetLocation(CFTypeRef event) { return CGPointZero; }
+CGPoint CGEventGetUnflippedLocation(CFTypeRef event) {   // the same point, measured from the bottom left (Resident Evil Village)
+    CGPoint p = CGEventGetLocation(event);
+    return CGPointMake(p.x, CGDisplayBounds(1).size.height - p.y);
+}
 // Steam's on-screen keyboard (steamclient on its IPC thread) types into the app in front by posting key-downs: key code 0
 // with each character as the event's Unicode string, or Return (36), Delete (51) and the arrows (123-126) alone. The
 // event is a CF object (a NULL one crashed MacShack in CFRelease, 2026-10-04); libShackAppKit delivers it as an NSEvent.
@@ -220,6 +224,9 @@ CGError CGGetDisplaysWithRect(CGRect rect, uint32_t maxDisplays, CGDirectDisplay
     if (displays && maxDisplays && n) displays[0] = 1;
     if (count) *count = displays ? (n < maxDisplays ? n : maxDisplays) : n;
     return kCGErrorSuccess;
+}
+CGError CGGetDisplaysWithPoint(CGPoint point, uint32_t maxDisplays, CGDirectDisplayID *displays, uint32_t *count) {   // Resident Evil Village
+    return CGGetDisplaysWithRect((CGRect){point, {1, 1}}, maxDisplays, displays, count);
 }
 boolean_t CGDisplayIsMain(CGDirectDisplayID display) { return display == 1; }
 CGDirectDisplayID CGDisplayMirrorsDisplay(CGDirectDisplayID display) { return 0; }   // kCGNullDirectDisplay: not mirrored

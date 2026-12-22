@@ -10,6 +10,9 @@ typedef struct CGDisplayMode *CGDisplayModeRef;
 CFArrayRef CGDisplayCopyAllDisplayModes(uint32_t display, CFDictionaryRef options);
 int32_t CGDisplaySetDisplayMode(uint32_t display, CGDisplayModeRef mode, CFDictionaryRef options);
 size_t CGDisplayModeGetWidth(CGDisplayModeRef mode);
+int32_t CGGetDisplaysWithPoint(CGPoint point, uint32_t max, uint32_t *displays, uint32_t *count);
+CGPoint CGEventGetLocation(CFTypeRef event);
+CGPoint CGEventGetUnflippedLocation(CFTypeRef event);
 void ShackAppKitPostKey(unsigned short keyCode, NSString *characters, BOOL down) {}   // ShackCG.m's key path; unused here
 
 // The AppKit shim's NSScreen, as ShackCG.m sees it: a 17 Pro Max at Full Retina.
@@ -34,5 +37,12 @@ int main(void) {
     Check(NSScreen.mainScreen.glScale == 1, "the HiDPI desktop mode: 1x");
     CGDisplaySetDisplayMode(1, NULL, NULL);
     Check(NSScreen.mainScreen.glScale == 1, "no mode: unchanged");
+    // Which display is under a point, and an event's place from the bottom left (Resident Evil Village).
+    uint32_t ids[2] = {0, 0}, n = 9;
+    Check(CGGetDisplaysWithPoint(CGPointMake(955, 439), 2, ids, &n) == 0 && n == 1 && ids[0] == 1, "point on the display");
+    Check(CGGetDisplaysWithPoint(CGPointMake(956, 10), 2, ids, &n) == 0 && n == 0, "point past the right edge");
+    Check(CGGetDisplaysWithPoint(CGPointZero, 0, NULL, &n) == 0 && n == 1, "count only");
+    CGPoint top = CGEventGetLocation(NULL), bottom = CGEventGetUnflippedLocation(NULL);
+    Check(top.x == bottom.x && top.y + bottom.y == 440, "unflipped location");
     puts("cg modes ok");
 }

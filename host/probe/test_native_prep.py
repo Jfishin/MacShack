@@ -125,6 +125,12 @@ class NativePrepTests(unittest.TestCase):
         self.assertNotIn(b'ExceptionHandling.framework', actual)
         self.assertIn(b'@rpath/libShackAppKit.dylib\0', actual)
 
+    def test_gamekit_maps_to_its_shim(self):   # Resident Evil Village; iOS's GameKit has no GKDialogController
+        self.compile(self.exe, '-framework', 'GameKit')
+        actual = self.assertEquivalent()
+        self.assertNotIn(b'GameKit.framework', actual)
+        self.assertIn(b'@rpath/libShackGameKit.dylib\0', actual)
+
     def test_dylib_relative_links_and_rpaths_match_python(self):
         lib = self.exe_dir.parent / 'Frameworks/lib.dylib'
         lib.parent.mkdir()

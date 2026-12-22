@@ -116,6 +116,21 @@ targets:
         SKIP_INSTALL: YES
         GCC_PREFIX_HEADER: ""
         OTHER_LDFLAGS: "-Wl,-reexport_framework,SwiftUI"
+  ShackGameKit:
+    type: library.dynamic
+    platform: iOS
+    sources: [shims/GameKit]
+    dependencies:
+      - target: ShackAppKit
+    settings:
+      base:
+        PRODUCT_NAME: ShackGameKit
+        EXECUTABLE_PREFIX: lib
+        DYLIB_INSTALL_NAME_BASE: "@rpath"
+        LD_DYLIB_INSTALL_NAME: "@rpath/libShackGameKit.dylib"
+        SKIP_INSTALL: YES
+        GCC_PREFIX_HEADER: ""
+        OTHER_LDFLAGS: "-Wl,-reexport_framework,GameKit"
   ShackIOKit:
     type: library.dynamic
     platform: iOS
@@ -328,6 +343,9 @@ targets:
       - target: ShackSwiftUI
         link: false
         embed: false
+      - target: ShackGameKit
+        link: false
+        embed: false
     preBuildScripts:
       - name: Build metalgldrv
         script: |
@@ -341,7 +359,7 @@ targets:
           # runs Mac games too).
           FW="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$FW"
-          for n in SteamClient AppKit Carbon CG CV IOKit Security System OpenGL CoreAudio AudioToolbox AVFoundation SwiftUI; do
+          for n in SteamClient AppKit Carbon CG CV IOKit Security System OpenGL CoreAudio AudioToolbox AVFoundation SwiftUI GameKit; do
             cp -f "$BUILT_PRODUCTS_DIR/libShack$n.dylib" "$FW/" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$FW/libShack$n.dylib" || exit 1
           done
           cp -f "$BUILT_PRODUCTS_DIR/libOcerz.dylib" "$FW/" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$FW/libOcerz.dylib" || exit 1
@@ -475,6 +493,9 @@ targets:
       - target: ShackSwiftUI
         link: false
         embed: false
+      - target: ShackGameKit
+        link: false
+        embed: false
       - target: ShackIOKit
         link: true
         embed: false
@@ -578,6 +599,7 @@ targets:
           - $(BUILT_PRODUCTS_DIR)/libShackAudioToolbox.dylib
           - $(BUILT_PRODUCTS_DIR)/libShackOpenGL.dylib
           - $(BUILT_PRODUCTS_DIR)/libShackSwiftUI.dylib
+          - $(BUILT_PRODUCTS_DIR)/libShackGameKit.dylib
           - $(BUILT_PRODUCTS_DIR)/libShackSecurity.dylib
           - $(BUILT_PRODUCTS_DIR)/libShackAVFoundation.dylib
           - $(BUILT_PRODUCTS_DIR)/libShackSystem.dylib
