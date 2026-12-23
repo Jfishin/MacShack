@@ -1,0 +1,41 @@
+# Windows games
+
+[Back to the README](../README.md)
+
+Until you set them up, Steam is exactly as Valve ships it for Mac: Windows games show in your library but can't be
+installed. Setting them up enables Steam Play's compatibility tools, through
+[NotProton](https://github.com/NotProtonNot/NotProton). How well a game runs mostly depends on Madeira.
+
+1. [Build and install](building.md#build-and-install) **MacShack Play**.
+2. Open MacShack Play and tap **Set up Windows games**. It opens MacShack's Windows games screen (also in MacShack's
+   Settings). It shows who made each piece, then downloads and checks:
+
+   | Piece | Downloaded from |
+   |---|---|
+   | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.2.0 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
+   | Windows kit: Steam bridge, `steam.exe` and helpers ([windows-kit/](../windows-kit/)); the D3DMetal engine's pieces: Madeira with a small patch, and Apple's Game Porting Toolkit files, unmodified | this repository's `windows-kit` release |
+   | Steam's Windows files | Valve's servers |
+
+   Each download is checked against a pinned checksum. MacShack then applies NotProton's small patch to your copy of
+   the engine, makes the second engine (below) and signs both with your certificate for MacShack Play.
+3. **Restart MacShack** (swipe it away in the app switcher and open it again). Steam now offers Windows games: install
+   one to the "MacShack Play" library and press Play. It runs in MacShack Play, with Steam behind it in MacShack.
+
+A Windows game's settings are in Steam, as on a Mac with NotProton: the game's **Properties > Compatibility** has
+MacShack Play's section (resolution and scaling, frame rate limit, MetalFX upscaling, the Metal HUD, and the engine's
+compatibility switches, each with a note on what it does). They are kept in the game's launch options. With nothing
+chosen a game gets a size that fills this screen. A hardware keyboard, mouse or trackpad reaches the game as itself,
+not as a controller, and the on-screen controller hides while one is in use.
+
+**Two engines.** Every Windows game runs on Madeira's Wine and FEX. For Direct3D there are two choices, picked per
+game in Steam, under **Properties > Compatibility > Force the use of a specific Steam Play compatibility tool**:
+
+- **MacShack Play** (the default): Madeira as Will Faust publishes it, Direct3D 11 through DXMT.
+- **MacShack Play (D3DMetal)**: Apple's D3DMetal from the [Game Porting Toolkit](https://developer.apple.com/games/game-porting-toolkit/),
+  Direct3D 11 and 12. Some games only run on one of the two; [docs/compat-status.md](compat-status.md) says which.
+  The kit carries Apple's files as Apple publishes them; your device converts them for iOS (their platform and links,
+  as MacShack does for Mac games) and signs them. Apple's license allows this for non-commercial use only.
+
+**Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
+its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
+them too.

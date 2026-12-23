@@ -1,49 +1,61 @@
 import SwiftUI
 
 struct HomeView: View {
-    @Environment(AppModel.self) private var app
-    @Environment(PadNav.self) private var pad
     let close: () -> Void   // back to the first screen (also B)
     static let columns = [GridItem(.adaptive(minimum: 100, maximum: 160), spacing: 16, alignment: .top)]
+
+    var body: some View {
+        NavigationStack {
+            LocalGamesContent()
+            .navigationTitle("Local Games")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } }
+        }
+        .padHandler { press in   // B closes
+            guard press == .b else { return false }
+            close()
+            return true
+        }
+    }
+}
+
+// Local Games' grid, status and staged games: HomeView's page, and the desktop's Local Games window.
+struct LocalGamesContent: View {
+    @Environment(AppModel.self) private var app
+    @Environment(PadNav.self) private var pad
     @State private var focus = 0
     @State private var gridWidth: CGFloat = 0
     @State private var options: URL?
 
     var body: some View {
-        NavigationStack {
-            ScrollViewReader { scroll in
-            ScrollView {
-                StatusBanner()
-                if !app.staged.isEmpty {
-                    Text("Ready to prepare").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
-                    LazyVGrid(columns: Self.columns, spacing: 20) { ForEach(app.staged, id: \.self) { StagedTile(url: $0) } }
-                        .padding(.horizontal)
-                }
-                LazyVGrid(columns: Self.columns, spacing: 20) {
-                    ForEach(Array(app.games.enumerated()), id: \.element) { i, url in
-                        GameTile(url: url, focused: pad.active && i == focus).id(url)
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
-                .padding()
-                if app.games.isEmpty && app.staged.isEmpty {
-                    ContentUnavailableView("No games yet", systemImage: "gamecontroller",
-                        description: Text("Copy an unmodified .app, or the game's whole Mac folder, into MacShack/Staging with Files."))
+        ScrollViewReader { scroll in
+        ScrollView {
+            StatusBanner()
+            if !app.staged.isEmpty {
+                Text("Ready to prepare").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
+                LazyVGrid(columns: HomeView.columns, spacing: 20) { ForEach(app.staged, id: \.self) { StagedTile(url: $0) } }
+                    .padding(.horizontal)
+            }
+            LazyVGrid(columns: HomeView.columns, spacing: 20) {
+                ForEach(Array(app.games.enumerated()), id: \.element) { i, url in
+                    GameTile(url: url, focused: pad.active && i == focus).id(url)
                 }
             }
-            .themed(picture: true)
-            .onChange(of: focus) { _, i in
-                if app.games.indices.contains(i) { withAnimation { scroll.scrollTo(app.games[i], anchor: .center) } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
+            .padding()
+            if app.games.isEmpty && app.staged.isEmpty {
+                ContentUnavailableView("No games yet", systemImage: "gamecontroller",
+                    description: Text("Copy an unmodified .app, or the game's whole Mac folder, into MacShack/Staging with Files."))
             }
-            }
-            .navigationTitle("Local Games")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } }
-            .refreshable { app.scan() }
-            .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) { if let options { GameOptions(url: options) } }
         }
-        .padHandler { press in   // A plays, Y opens the frame cap and memory swap, B closes
-            if press == .b { close(); return true }
+        .themed(picture: true)
+        .onChange(of: focus) { _, i in
+            if app.games.indices.contains(i) { withAnimation { scroll.scrollTo(app.games[i], anchor: .center) } }
+        }
+        }
+        .refreshable { app.scan() }
+        .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) { if let options { GameOptions(url: options) } }
+        .padHandler { press in   // A plays, Y opens the frame cap and memory swap
             let games = app.games
             guard !games.isEmpty else { return false }
             focus = min(focus, games.count - 1)
@@ -245,7 +257,7 @@ struct StatusBanner: View {
                 }.font(.footnote)
             }
             if app.ended {
-                Label("Steam closed. Close and reopen MacShack to open Big Picture again.", systemImage: "checkmark.circle").font(.footnote)
+                Label(LauncherView.steamEnded, systemImage: "checkmark.circle").font(.footnote)
             }
             if app.preparing { ProgressView { Text(app.preparationStatus) } }
             else if !app.preparationStatus.isEmpty { Text(app.preparationStatus).font(.footnote).foregroundStyle(.secondary) }

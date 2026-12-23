@@ -376,7 +376,8 @@ int main(int argc, char **argv) {
         check([logText containsString:@"\"access_token\": \"<masked>\", \"refresh_token\": \"<masked>\", \"user_id\": \"7\""], @"auth's tokens masked");
         check([logText containsString:@"--- #11 gogdl stderr\nConnection failed 404 for url: https://cdn.example/token=<masked>~dirs=4~token=<masked>/x?wsSecret=<masked>&b=1\n"],
               @"a CDN link's tokens masked");
-        check([logText containsString:@"--- #11 gogdl stdout\ntail\n=== #11 gogdl exit 0 after "], @"a last line without a newline is kept");
+        // Under its stream's marker, or right after stdout's first line when stderr's was read before both.
+        check([logText containsString:@"\ntail\n=== #11 gogdl exit 0 after "], @"a last line without a newline is kept");
         // A launch's own arguments as Heroic could pass them (its launcher arguments go after the app name): the header
         // goes through the same rules as the output.
         peerWrite(line(@{@"t": @"spawn", @"id": @14, @"bin": @"legendary", @"args": @[@"launch", @"App", @"-AUTH_PASSWORD=SECRET-H"], @"env": @{}, @"cwd": NSNull.null}));

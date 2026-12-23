@@ -2,7 +2,7 @@
 
 Most changes can be checked on a Mac before they go near a device. Put a Mac-runnable check beside new logic
 (`host/probe/test_*`, or a `check_*` program for AArchX) and run the checks for the code you touched. Building and
-installing the app is described in [README.md](README.md); debugging a game is described in
+installing the app is described in [docs/building.md](docs/building.md); debugging a game is described in
 [docs/compat-playbook.md](docs/compat-playbook.md).
 
 ## Device safety
@@ -75,6 +75,11 @@ or iOS kills dyld on a cached invalid page.
 | Main-nib parsing | header of `host/probe/test_nib.m` |
 | Quit sequence (`terminate:`, `applicationShouldTerminate:`) | `clang -fobjc-arc shims/AppKit/ShackTerminate.m host/probe/test_terminate.m -framework Foundation -o /tmp/t && /tmp/t` (expect `terminate ok`) |
 | MacShack's first screen (iOS simulator preview) | header of `host/probe/test_launcher.swift` |
+| Controller presses for MacShack's own screens | `swiftc -parse-as-library host/PadNav.swift host/probe/test_pad_nav.swift -o /tmp/t && /tmp/t` (expect `pad nav ok`) |
+| The desktop's windows, layout, preferences, dock routing, pictures and dock icons | `swiftc -parse-as-library host/DesktopModel.swift host/DesktopPicture.swift host/probe/test_desktop_model.swift -o /tmp/t && /tmp/t` (expect `desktop model ok`) |
+| The desktop's Files browser: listing, links, places, prefixes, sizes, previews | `swiftc -parse-as-library host/FilesModel.swift host/ICNS.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t` (expect `files model ok`) |
+| Games and folders pinned to the desktop: Steam's manifests, keeping them, layout | header of `host/probe/test_desktop_pins.swift` (expect `desktop pins ok`) |
+| MacShack's desktop (iOS simulator preview) | header of `host/probe/test_desktop.swift` |
 
 ### Input
 
@@ -97,6 +102,7 @@ or iOS kills dyld on a cached invalid page.
 |---|---|
 | Steam client setup: Valve's manifest, unpacking, compared with Valve's own install (downloads ~412 MB once) | header of `host/probe/test_steam_setup.swift` (expect `steam setup ok`) |
 | Big Picture fingers as Chromium touches (`host/ShackSteamTouch.m`, fake CEF structs) | `clang -fobjc-arc host/ShackSteamTouch.m host/probe/test_steam_touch.m -framework Foundation -o /tmp/t && /tmp/t` (expect `steam touch ok`) |
+| Silent Steam: which launch questions are answered, and its places in a Steam build's `steamui.dylib` (run it on the build in `host/steam_client_osx.manifest` when that changes) | header of `host/probe/test_steam_silent.m` (expect `steam silent ok`) |
 | In-process semaphores and shared memory for Steam (`shims/SteamClient/SteamIPC.c`) | `clang host/probe/test_steam_ipc.c shims/SteamClient/SteamIPC.c -o /tmp/t && /tmp/t` (expect `steam ipc ok`) |
 | Steam's pthread keys beyond the process's 512 (`shims/SteamClient/SteamTSD.c`) | `clang host/probe/test_steam_tsd.c shims/SteamClient/SteamTSD.c -o /tmp/t && /tmp/t` (expect `steam tsd ok`) |
 | An Intel game's Steam API under AArchX (Steam running) | header of `prep/aarchx/check_steam_api.c` (expect `steam api ok` with the same hash as Rosetta) |

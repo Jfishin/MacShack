@@ -79,6 +79,9 @@ static inline NSString *ShackPlayUsage(void) {
 // without reporting one. One program at a time: another while one is out gets EAGAIN at once. Documents/Logs/
 // play-<mode>.txt has MacShack's lines, then Play's report when MacShack is back in front.
 void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query, void (^_Nullable ended)(int status));
+// Keeps MacShack running in the background with no program out: iOS ends it within seconds otherwise, and with it a
+// launch silent Steam is on, or the saves Steam uploads after a game.
+void ShackPlayHold(BOOL on);
 // Steam's Stop: the program's next ping tells MacShack Play to quit.
 void ShackPlayRequestQuit(void);
 // MacShack only: a game did not start, in plain words. Logged, and posted on the main queue as ShackGameNotStarted

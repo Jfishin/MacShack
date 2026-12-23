@@ -78,7 +78,8 @@ static void note(NSString *format, ...) {   // from any queue
     [NSFileManager.defaultManager createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:NULL];
     [text writeToFile:[logs stringByAppendingPathComponent:[name stringByAppendingString:@".txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     if (g_group) [text writeToURL:[g_group URLByAppendingPathComponent:[name stringByAppendingString:@"-play.txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-    dispatch_async(dispatch_get_main_queue(), ^{ g_status.text = [@"MacShack Play test\n" stringByAppendingString:line]; });
+    if (![g_mode isEqualToString:@"back"])   // on its way back at once: it says so itself (start)
+        dispatch_async(dispatch_get_main_queue(), ^{ g_status.text = [@"MacShack Play test\n" stringByAppendingString:line]; });
 }
 
 // What Game Mode gives the frontmost app: 6 GB at launch, 8 GB once it is on (about 2 s).
@@ -758,6 +759,15 @@ static void showHome(UIView *view) {
     g_home.center = CGPointMake(CGRectGetMidX(view.bounds), CGRectGetMaxY(view.bounds) - 80);
 }
 
+// MacShack starts afresh (Steam runs once per process, and iOS lets no app restart itself): it opens this app, hears that
+// it is here and ends, and is opened again.
+static void bounce(void) {   // g_queue
+    if (!meetMacShack()) { backToMacShack(); return; }   // MacShack stays as it is and says so when its wait is over
+    reportExit(0);
+    sleep(1);   // MacShack ends on that report
+    backToMacShack();
+}
+
 // What address space a game would get here: one piece of 32/16/8/4 GB (AArchX's arena tries 16, 8, 4) and the total
 // free in 1 GB pieces.
 static NSString *addressSpace(void) {
@@ -1056,7 +1066,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     NSURL *url = context.URL;
     NSString *mode = url.host;
     if (started || !([mode isEqualToString:@"probe"] || [mode isEqualToString:@"run"] || [mode isEqualToString:@"steam"] ||
-                     [mode isEqualToString:@"core"] || [mode isEqualToString:@"mac"])) return;
+                     [mode isEqualToString:@"core"] || [mode isEqualToString:@"mac"] || [mode isEqualToString:@"back"])) return;
     // iOS sets sourceApplication only for apps of the same team: MacShack opens Play for runs, so another app (or none
     // iOS names) gets nothing, and a program or probe never starts from a link elsewhere. The line shows what the first
     // run on a device gets. A bare <id>.play:// (no mode) only shows the home, from anyone.
@@ -1074,6 +1084,9 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
         g_status.hidden = YES;   // the program has the screen
         showTouchControls(g_view);
         dispatch_async(g_queue, ^{ runGame(query); });
+    } else if ([mode isEqualToString:@"back"]) {
+        g_status.text = @"Opening Steam…";
+        dispatch_async(g_queue, ^{ bounce(); });
     } else if ([mode isEqualToString:@"steam"]) {
         dispatch_async(g_queue, ^{ runSteam(query); });
     } else if ([mode isEqualToString:@"mac"]) {

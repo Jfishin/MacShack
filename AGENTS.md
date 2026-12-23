@@ -9,6 +9,6 @@ run under AArchX, and Valve's macOS Steam client runs inside the app (Big Pictur
   Any command that deletes on the user's device needs their yes first.
 - Keep personal ids (team, bundle id, device ids, home-folder paths) out of tracked files: your signing goes in
   `Signing.local.xcconfig` (git-ignored), which overrides `Signing.xcconfig`.
-- Read next: [README.md](README.md) (what it is, how to build), [CONTRIBUTING.md](CONTRIBUTING.md) (every check and
+- Read next: [README.md](README.md) (what it is), [docs/building.md](docs/building.md) (how to build), [CONTRIBUTING.md](CONTRIBUTING.md) (every check and
   the rules for changes), [docs/compat-playbook.md](docs/compat-playbook.md) (debugging a game),
   [docs/compat-status.md](docs/compat-status.md) (what runs).

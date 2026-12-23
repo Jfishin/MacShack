@@ -17,6 +17,7 @@
 #import <sys/event.h>
 #import "ShackSteamProbe.h"
 #import "ShackSteamPlay.h"
+#import "ShackSteamSilent.h"
 #import "ShackSteamTouch.h"
 #import "ShackPlay.h"
 #import "vendor/fishhook.h"
@@ -426,6 +427,10 @@ static pid_t startHelper(char *const argv[], char *const envp[]) {
 
 // tier0's process API: a process handle is its pid. Flags 0x8 execv(argv) and 0x10 execvp(argv) carry an argv.
 static pid_t steamCreateSimpleProcess(void *argvOrCommand, uint32_t flags, char **envp, const char *cwd) {
+    if ((flags & 0x18) && isHelperBrowser(argvOrCommand) && ShackSteamSilentActive()) {
+        say(@"Steam Helper not started: silent Steam");
+        return 0;
+    }
     if ((flags & 0x18) && isHelperBrowser(argvOrCommand)) return startHelper(argvOrCommand, envp ? envp : *_NSGetEnviron());
     return origCreateSimpleProcess(argvOrCommand, flags, envp, cwd);   // its fork fails cleanly (libShackSteamClient)
 }
@@ -470,6 +475,7 @@ static NSDictionary<NSString *, NSString *> *environmentOf(char *const envp[]) {
 static void gameEnded(int status, NSString *exe) {   // the bridge's queue: Play reported the end, or its process went
     if (gGame.state != 1) return;
     gGame.status = status; gGame.state = 2;
+    ShackSteamSilentGame(NO);
     say([NSString stringWithFormat:@"the game in MacShack Play ended (%d): back to Steam", status]);
     if (gGame.kq >= 0) {
         struct kevent ev;
@@ -524,6 +530,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSString *exe = [NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleExecutable"];
     gGame.app = app;
     gGame.state = 1;
+    ShackSteamSilentGame(YES);
     ShackHomePrefsSync();   // the game's settings for Play
     say([NSString stringWithFormat:@"%@ runs in MacShack Play as pid %d (%lu arguments, %lu Steam variables%@)", name, kGamePid,
          (unsigned long)args.count, (unsigned long)env.count, arch ? @", Intel" : jit ? @", JIT" : @""]);
@@ -580,9 +587,11 @@ static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[],
     gWindows.state = 1;
     say([NSString stringWithFormat:@"Steam Play: %s runs in MacShack Play%@ as pid %d", argv[2],
          query[@"engine"].length ? @" (D3DMetal)" : @"", kWindowsPid]);
+    ShackSteamSilentGame(YES);
     ShackPlayStart(@"run", query, ^(int status) {
         gWindows.status = status;
         gWindows.state = 2;
+        ShackSteamSilentGame(NO);
         say([NSString stringWithFormat:@"Steam Play: the Windows program ended (%d)", status]);
     });
     if (pid) *pid = kWindowsPid;

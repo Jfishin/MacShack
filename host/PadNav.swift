@@ -6,7 +6,7 @@ import GameController
 // (`.padHandler`); the newest gets a press first (a sheet over its page).
 @Observable @MainActor
 final class PadNav {
-    enum Press { case up, down, left, right, a, b, x, y }
+    enum Press { case up, down, left, right, a, b, x, y, menu }
 
     var active = false            // a pad was used: tiles show a focus ring
     @ObservationIgnored var suspended: () -> Bool = { false }   // a game is running
@@ -39,31 +39,42 @@ final class PadNav {
         if pad.buttonB.isPressed { down.insert(.b) }
         if pad.buttonX.isPressed { down.insert(.x) }
         if pad.buttonY.isPressed { down.insert(.y) }
+        if pad.buttonMenu.isPressed { down.insert(.menu) }
         let now = ProcessInfo.processInfo.systemUptime
         for p in down {
-            if !held.contains(p) { fire(p); repeatAt[p] = now + 0.4 }   // new press
-            else if [.up, .down, .left, .right].contains(p), let at = repeatAt[p], now >= at { fire(p); repeatAt[p] = now + 0.11 }
+            if !held.contains(p) { dispatch(p); repeatAt[p] = now + 0.4 }   // new press
+            else if [.up, .down, .left, .right].contains(p), let at = repeatAt[p], now >= at { dispatch(p); repeatAt[p] = now + 0.11 }
         }
         held = down
     }
 
-    private func fire(_ p: Press) {
+    // A press to the newest handler that takes it. Internal for host/probe/test_pad_nav.swift.
+    func dispatch(_ p: Press) {
         if !active { active = true; return }   // the first press only shows where the focus is
         for h in handlers.reversed() where h.fn(p) { return }
     }
 }
 
+extension EnvironmentValues {
+    // false: the .padHandlers below stop listening (a desktop window that is not in front); true again pushes them anew, newest.
+    @Entry var padActive = true
+}
+
 extension View {
-    // Handles pad presses while this view is on screen; return true when the press was used.
+    // Handles pad presses while this view is on screen and padActive; return true when the press was used.
     func padHandler(_ fn: @escaping (PadNav.Press) -> Bool) -> some View { modifier(PadHandlerModifier(fn: fn)) }
 }
 
 private struct PadHandlerModifier: ViewModifier {
     @Environment(PadNav.self) private var pad
+    @Environment(\.padActive) private var padActive
     @State private var id = UUID()
     let fn: (PadNav.Press) -> Bool
     func body(content: Content) -> some View {
-        content.onAppear { pad.push(id, fn) }.onDisappear { pad.remove(id) }
+        content
+            .onAppear { if padActive { pad.push(id, fn) } }
+            .onChange(of: padActive) { _, on in if on { pad.push(id, fn) } else { pad.remove(id) } }
+            .onDisappear { pad.remove(id) }
     }
 }
 

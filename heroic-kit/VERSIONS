@@ -1,7 +1,7 @@
 # What the Heroic kit is built from (heroic-kit/build.sh sources this file, and the zip carries a copy). Each source is
 # public and fetched at its pin. gogdl's, nile's, legendary's and Node's pins repeat those in python/fetch_tools.sh and
 # prep/node/fetch_node.sh, which fetch them; build.sh stops if they differ.
-KIT_VERSION=1
+KIT_VERSION=2
 HEROIC_URL=https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher.git
 HEROIC_TAG=v3.0.0-beta.3   # Heroic 3.0 Beta 3 (pre-release, 2026-12-11), the newest 3.0 release; 3.0 adds Humble Bundle
 HEROIC_COMMIT=f2fc3e3ce294c1d9adfa4b810de5dd558e969342

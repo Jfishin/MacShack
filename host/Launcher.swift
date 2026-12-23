@@ -12,6 +12,7 @@ struct LauncherScreen: View {
     let heroic: () -> Void
     let localGames: () -> Void
     let settings: () -> Void
+    var desktop: (() -> Void)? = nil   // set: a Desktop button at the bottom, and the Menu button, switch to the desktop
 
     private let height: CGFloat = 52
 
@@ -27,9 +28,23 @@ struct LauncherScreen: View {
         .buttonStyle(.plain)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { LauncherBackground() }
+        .overlay(alignment: .bottom) {
+            if let desktop {
+                Button(action: desktop) {
+                    Label("Desktop", systemImage: "menubar.dock.rectangle").font(.headline).foregroundStyle(.white)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                }
+                .buttonStyle(.plain)
+                .glassEffect(.regular.interactive(), in: .capsule)
+                .padding(24)
+            }
+        }
         .padHandler { press in
             guard !modal else { return false }
             switch press {
+            case .menu:
+                guard let desktop else { return false }
+                desktop()
             case .a: bigPicture()
             case .b: heroic()
             case .x: localGames()
@@ -76,6 +91,21 @@ struct LauncherScreen: View {
     }
 
     private func hint(_ key: String) -> some View { Image(systemName: "\(key).circle.fill").font(.subheadline).opacity(0.8) }
+}
+
+// From a tap on Steam until Steam's own screen takes over, as Heroic shows "Starting Heroic…" (HeroicView).
+struct SteamStarting: View {
+    var body: some View {
+        VStack(spacing: 12) {
+            ProgressView().tint(Color(.lightGray))
+            Text("Starting Steam…").foregroundStyle(Color(.lightGray))
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.black)
+        .ignoresSafeArea()
+        .statusBarHidden()
+        .persistentSystemOverlays(.hidden)
+    }
 }
 
 // Steam's dark blue with a soft glow of its light blue from the top left: the first screen, and behind Steam setup.

@@ -34,7 +34,7 @@ struct HeroicSetupView: View {
                         Button(failure == nil ? "Set up Heroic Games Launcher" : "Try again", action: start)
                     }
                 } header: { Text("Heroic Games Launcher") } footer: {
-                    Text("Downloads about 60 MB and needs 500 MB free while it sets up. GOG games only, for now.")
+                    Text("Downloads about 60 MB and needs 500 MB free while it sets up. GOG, Epic and Amazon games.")
                 }
             }
             .themed()

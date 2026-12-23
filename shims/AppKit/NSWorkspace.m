@@ -1,6 +1,7 @@
 #import "ShackAppKit.h"
 #import <Accelerate/Accelerate.h>
 #import <ImageIO/ImageIO.h>
+#import <objc/message.h>
 
 @interface NSWorkspace : NSObject
 + (NSWorkspace *)sharedWorkspace;
@@ -28,16 +29,40 @@ SHACK_SAFETY_NET
 + (instancetype)configuration { return [self new]; }
 @end
 
-// ponytail: no Apple events on iOS; handlers are accepted and never called.
+// No Apple events on iOS, but for one: a URL the host hands the app as macOS would (ShackAppKitOpenURL: silent Steam's
+// steam:// launches). Every other handler is accepted and never called.
+// The event as a GetURL handler reads it: [[event paramDescriptorForKeyword:keyDirectObject] stringValue].
+@interface ShackURLEvent : NSObject
+@property (nonatomic, copy) NSString *stringValue;
+@end
+@implementation ShackURLEvent
+SHACK_SAFETY_NET
+- (id)paramDescriptorForKeyword:(FourCharCode)keyword { return keyword == '----' ? self : nil; }
+- (id)descriptorForKeyword:(FourCharCode)keyword { return keyword == '----' ? self : nil; }   // Steam's way to it
+- (FourCharCode)eventClass { return 'GURL'; }
+- (FourCharCode)eventID { return 'GURL'; }
+@end
 @interface NSAppleEventManager : NSObject
 + (NSAppleEventManager *)sharedAppleEventManager;
 - (void)setEventHandler:(id)handler andSelector:(SEL)sel forEventClass:(FourCharCode)eventClass andEventID:(FourCharCode)eventID;
 @end
-@implementation NSAppleEventManager
+@implementation NSAppleEventManager { @package __weak id _urlHandler; SEL _urlSelector; }   // weak: the real one does not retain it either
 SHACK_SAFETY_NET
 + (NSAppleEventManager *)sharedAppleEventManager { static NSAppleEventManager *m; static dispatch_once_t o; dispatch_once(&o, ^{ m = [self new]; }); return m; }
-- (void)setEventHandler:(id)handler andSelector:(SEL)sel forEventClass:(FourCharCode)eventClass andEventID:(FourCharCode)eventID {}
+- (void)setEventHandler:(id)handler andSelector:(SEL)sel forEventClass:(FourCharCode)eventClass andEventID:(FourCharCode)eventID {
+    if (eventClass == 'GURL' && eventID == 'GURL') { _urlHandler = handler; _urlSelector = sel; }
+}
 @end
+// On the app's own main thread (ShackAppKitPerform), as macOS delivers it. NO: the app has no handler (yet).
+__attribute__((visibility("default"))) BOOL ShackAppKitOpenURL(NSString *url) {
+    NSAppleEventManager *m = NSAppleEventManager.sharedAppleEventManager;
+    id handler = m->_urlHandler;
+    if (!handler || ![handler respondsToSelector:m->_urlSelector]) return NO;
+    ShackURLEvent *event = [ShackURLEvent new];
+    event.stringValue = url;
+    ((void (*)(id, SEL, id, id))objc_msgSend)(handler, m->_urlSelector, event, nil);
+    return YES;
+}
 
 @interface NSColorSpace : NSObject + (instancetype)sRGBColorSpace; @end   // Stubs.m
 @interface NSBitmapImageRep : NSObject

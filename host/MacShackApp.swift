@@ -7,6 +7,7 @@ struct MacShackApp: App {
     @State private var app = AppModel()
     @State private var pad = PadNav()
     @State private var look = Appearance()
+    @State private var shell = ShellSettings(phone: UIDevice.current.userInterfaceIdiom == .phone)   // desktop or classic, dock, menu bar
     @State private var password = ""
     // The first screen, unless MacShack starts with arguments: then Local Games.
     private static let onHome = ProcessInfo.processInfo.arguments.contains { $0.hasPrefix("--") }
@@ -25,16 +26,17 @@ struct MacShackApp: App {
                     }
                 } else {
                     // Starting Steam replaces this whole view: the AppKit shim installs Steam's own root view controller.
-                    LauncherView(start: app.showProbe ? .settings : Self.onHome ? .games : nil)
+                    LauncherView(start: app.showProbe ? .settings : Self.onHome ? .games : nil, desktop: shell.mode == .desktop)
                 }
             }
             .environment(app)
             .environment(pad)
             .environment(look)
+            .environment(shell)
             .tint(look.accent)
             // Also runs again when onboarding hands over to the launcher (the Group's content changes): keep it idempotent.
             .onAppear {
-                pad.suspended = { [app] in app.launched && !app.ended }
+                pad.suspended = { [app] in app.steamOnScreen }
                 pad.start()
                 _ = DeviceInfo.chip   // read the chip name now: Steam's Metal hooks come later
                 _ = GCController.controllers()   // start controller discovery long before Steam's first HID scan

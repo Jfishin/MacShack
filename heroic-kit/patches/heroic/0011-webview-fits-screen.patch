@@ -1,0 +1,35 @@
+MacShack's eleventh change to Heroic, applied after 0001-0010 (GPL-3.0 like Heroic): the store and sign-in pages
+(Heroic's WebView screen) fit the screen. MacShack shows each such page in a native web view laid over the <webview>
+element, at the element's size (shell/webview/webview-element.ts). In WebKit the screen's box, height: 100% of the
+content, kept the height of the screen shown before it, so after a long library a store page's element was thousands
+of points tall: the native view was as tall, its page never scrolled, and its bottom was far below the screen. On an
+iPhone, the offline banner also pushed the element's bottom below the screen. Now the page is no taller than the
+screen while the WebView screen is shown, and the screen's box takes the content's height by flex.
+
+diff --git a/src/frontend/screens/WebView/index.css b/src/frontend/screens/WebView/index.css
+index 95aa6cb..cbb7b2a 100644
+--- a/src/frontend/screens/WebView/index.css
++++ b/src/frontend/screens/WebView/index.css
+@@ -1,7 +1,21 @@
++/* MacShack: the store and sign-in pages fit the screen. The page is never taller than the screen while one is shown,
++   and the page's box takes the content's height by flex, not by a percentage: in WebKit, height: 100% here kept the
++   height of the screen shown before (a long library made a store page as tall as the library, its bottom far below
++   the screen, where nothing could scroll to it). */
++.App:has(> .content > .WebView) {
++  height: 100vh;
++  height: 100dvh;
++}
++
++.App .content:has(> .WebView) {
++  min-height: 0;
++}
++
+ .WebView {
+   grid-area: content;
+   position: relative;
+-  height: 100%;
++  flex: 1;
++  min-height: 0;
+   display: flex;
+   flex-direction: column;
+ 

@@ -1,27 +1,82 @@
 import SwiftUI
+import GameController
 
 // Wires the first screen (host/Launcher.swift) to MacShack. Local Games (HomeView) and Settings take its place rather than
 // sit over it: a game's AppKit shim replaces the window's root view controller, and a presented page would stay on
-// top. Steam setup (missing or not current Steam) covers everything, then Big Picture opens.
+// top. Steam setup (missing or not current Steam) covers everything, then Big Picture opens. In desktop mode the desktop
+// (DesktopScreen) is the first screen: Local Games and Settings are its windows, Steam and Heroic still take the screen.
 struct LauncherView: View {
     @Environment(AppModel.self) private var app
+    @Environment(ShellSettings.self) private var shell
     @State private var page: Page?
+    @State private var desk = LauncherView.newDesk()   // here, so the windows are still there when Steam or Heroic gives the screen back
+    @State private var status = LauncherView.menuStatus()
     @State private var setupMode: SteamSetup.Mode?   // SteamSetupView over the launcher
+    @State private var quitter = GameOverlayModel()   // Quit Steam while a pinned game has the screen
     @State private var bootAfterSetup = false   // Big Picture once the setup cover is gone
     enum Page { case games, settings, windowsGames, heroic, heroicSetup }
 
-    init(start: Page?) { _page = State(initialValue: start) }
+    // desktop: MacShack opens on the desktop, where Local Games and Settings are windows.
+    init(start: Page?, desktop: Bool = false) {
+        guard desktop, let start, start != .heroic, start != .heroicSetup else { _page = State(initialValue: start); return }
+        let desk = Self.newDesk()
+        Self.route(start, desk: desk, probe: start == .settings)   // Settings at launch only comes from the self-test
+        _desk = State(initialValue: desk)
+    }
+
+    // Files sees the App Group (shared home, Windows, Steam's library) whichever way the desktop is made.
+    private static func newDesk() -> DesktopState {
+        let desk = DesktopState()
+        desk.fileRoots.group = WindowsSetup.group
+        return desk
+    }
 
     var body: some View {
         Group {
             switch page {
             case nil:
-                LauncherScreen(steamReady: AppModel.steamClientReady, heroicReady: HeroicKit.installedDir != nil, modal: setupMode != nil,
-                               bigPicture: openBigPicture, heroic: openHeroic, localGames: { page = .games }, settings: { page = .settings })
-                    // Errors raised here (Big Picture did not start) have no other place on this screen.
-                    .alert("Something went wrong", isPresented: Binding(get: { app.error != nil }, set: { if !$0 { app.error = nil } })) {
-                        Button("OK", role: .cancel) {}
-                    } message: { Text(app.error ?? "") }
+                Group {
+                    // From the tap until Steam's own screen replaces MacShack's (or it fails), and while Steam runs: only
+                    // "Starting Steam…". The desktop or first screen (pictures, glass, window contents) is let go before
+                    // Steam takes the screen, so games get that memory; `desk` keeps where the windows were.
+                    if app.steamOnScreen {
+                        if let game = app.silentGame {   // a pinned game: Steam has no screen of its own
+                            SilentSteamScreen(title: game.title, text: game.text, playing: game.playing, quitting: quitter.quitting && !app.handingOver,
+                                              stuck: quitter.showForceQuit, opening: app.handingOver, openNow: app.canOpenNow ? { app.canOpenNow = false } : nil,
+                                              quit: { app.stopFollowing(); quitter.quit() }, forceQuit: quitter.forceQuit)
+                        } else {
+                            SteamStarting()
+                        }
+                    } else if shell.mode == .desktop {
+                        DesktopScreen(state: desk, status: status, notice: Binding { app.error } set: { app.error = $0 },
+                                      launch: launch, play: play) { window in
+                            switch window {
+                            case .games:
+                                VStack(spacing: 0) {   // the count under the title, on the window's own gray
+                                    Text(app.games.count == 1 ? "1 game" : "\(app.games.count) games")
+                                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity).padding(.bottom, 4)
+                                    LocalGamesContent()
+                                }
+                            // equatable: a window drag redraws the desktop, not the Settings panes (they read files)
+                            case .settings: DesktopSettings(pane: $desk.pane, setUpSteam: { setupMode = $0 }).equatable()
+                            default: EmptyView()
+                            }
+                        }
+                        .environment(\.unthemed, true)
+                    } else {
+                        LauncherScreen(steamReady: AppModel.steamClientReady, heroicReady: HeroicKit.installedDir != nil, modal: setupMode != nil,
+                                       bigPicture: openBigPicture, heroic: openHeroic, localGames: { page = .games }, settings: { page = .settings },
+                                       desktop: { shell.mode = .desktop })
+                    }
+                }
+                .environment(\.padActive, setupMode == nil)   // Steam setup covers the screen: no presses behind it
+                // Errors raised here (Big Picture did not start, Steam or Heroic can't open again) have no other place.
+                // The desktop shows them as a card under its menu bar instead (DeskNotice), which doesn't block it.
+                .alert("Something went wrong", isPresented: Binding(get: { app.error != nil && shell.mode != .desktop },
+                                                                    set: { if !$0 { app.error = nil } })) {
+                    Button("OK", role: .cancel) {}
+                } message: { Text(app.error ?? "") }
             case .games: HomeView(close: { page = nil })
             case .settings: SettingsView(close: { page = nil }, setUpSteam: { page = nil; setupMode = $0 }, windowsGames: { page = .windowsGames })
             case .windowsGames: WindowsGamesView(close: { page = nil })
@@ -33,13 +88,25 @@ struct LauncherView: View {
             case .heroicSetup: HeroicSetupView(close: { page = nil }, done: { page = nil; openHeroic() })
             }
         }
-        .preferredColorScheme(.dark)
+        // The desktop's windows follow the system's light or dark mode (its menu bar and dock stay dark over the picture).
+        .preferredColorScheme(page == nil && shell.mode == .desktop ? nil : .dark)
+        // A self-test at start opened as a pane on the desktop: classic Settings mustn't push it again later.
+        .onAppear { if shell.mode == .desktop { app.showProbe = false } }
         .onChange(of: app.openPage, initial: true) { _, wanted in   // initial: asked for before this view appeared (onboarding)
             guard let wanted else { return }
-            page = wanted
+            if shell.mode == .desktop, wanted != .heroic, wanted != .heroicSetup {
+                page = nil
+                Self.route(wanted, desk: desk, probe: app.showProbe)
+                app.showProbe = false   // the desktop shows the self-test as a pane, not a pushed page
+            } else {
+                page = wanted
+            }
             app.openPage = nil
         }
-        .fullScreenCover(item: $setupMode, onDismiss: { if bootAfterSetup { bootAfterSetup = false; app.openBigPicture() } }) { mode in
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in status = Self.menuStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in status = Self.menuStatus() }
+        .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in status = Self.menuStatus() }
+        .fullScreenCover(item: $setupMode, onDismiss: { if bootAfterSetup { bootAfterSetup = false; afterSetup() } }) { mode in
             SteamSetupView(mode: mode, done: { bootAfterSetup = true; setupMode = nil }, close: { setupMode = nil })
                 .background(LauncherBackground())
                 .preferredColorScheme(.dark)
@@ -47,16 +114,82 @@ struct LauncherView: View {
     }
 
     // Set up: Heroic opens, unless Steam or Heroic already ran in this process (neither can unload). Else setup first.
-    private func openHeroic() {
-        guard HeroicKit.installedDir != nil else { page = .heroicSetup; return }
-        if app.launched { app.error = HeroicKit.steamOpen; return }
-        if ShackHeroic.shared().everStarted { app.error = HeroicKit.heroicOnce; return }
-        page = .heroic
-    }
+    private func openHeroic() { launch(.heroic) }
 
     // Set up and current: Big Picture at once. Otherwise setup first (install, the tested version, or Valve's latest).
-    private func openBigPicture() {
-        if ShackHeroic.shared().everStarted { app.error = HeroicKit.heroicOpen; return }
-        if SteamSetup.isCurrent { app.openBigPicture() } else { setupMode = .open }
+    // Steam quit earlier in this process: it can't start again until MacShack does.
+    private func openBigPicture() { launch(.steam) }
+
+    // A dock icon, or a first-screen button (dockAction decides for both).
+    private func launch(_ which: DeskApp) {
+        switch dockAction(which, launchState) {
+        case .bigPicture: app.openBigPicture()
+        case .steamSetup: setupMode = .open
+        case .heroic: page = .heroic
+        case .heroicSetup: page = .heroicSetup
+        case .window(let w): desk.open(w)
+        case .classic: shell.mode = .classic
+        case .restart(let why): explain(why)
+        }
+    }
+
+    private func explain(_ why: Restart) {
+        switch why {
+        case .steamEnded: app.error = Self.steamEnded
+        case .steamSilent: app.openSteamAfresh()
+        case .steamOpen: app.error = HeroicKit.steamOpen
+        case .heroicOpen: app.error = HeroicKit.heroicOpen
+        case .heroicOnce: app.error = HeroicKit.heroicOnce
+        }
+    }
+
+    // A game pinned to the desktop.
+    private func play(_ pin: DeskPin) {
+        guard let steamApp = pin.app else {
+            if let url = pin.url(desk.fileRoots) { app.launch(url) }
+            return
+        }
+        var s = launchState
+        s.steamCurrent = SteamSetup.isReady
+        switch pinAction(s) {
+        case .play: app.playSilently(steamApp, title: pin.title)
+        case .steamSetup: setupMode = .open
+        case .restart(let why): explain(why)
+        }
+    }
+
+    private var launchState: LaunchState {
+        LaunchState(steamLaunched: app.launched, steamEnded: app.ended, steamCurrent: SteamSetup.isCurrent,
+                    heroicInstalled: HeroicKit.installedDir != nil, heroicEverStarted: ShackHeroic.shared().everStarted,
+                    steamSilent: app.silentSteam)
+    }
+
+    // Setup (first, update or repair) just finished: Big Picture, unless Steam or Heroic already ran in this process.
+    // Then the dock's reason why it can't open (an update to Valve's latest isn't "current", so it isn't asked about).
+    private func afterSetup() {
+        if case .restart = dockAction(.steam, launchState) { launch(.steam) } else { app.openBigPicture() }
+    }
+
+    static let steamEnded = "Steam closed. Close and reopen MacShack to open Big Picture again."
+
+    // A page asked for (onboarding, a link, a launch argument) as the desktop shows it: Local Games and Settings windows.
+    private static func route(_ page: Page, desk: DesktopState, probe: Bool) {
+        switch page {
+        case .games: desk.open(.games)
+        case .settings:
+            if probe { desk.pane = .selftest }
+            desk.open(.settings)
+        case .windowsGames:
+            desk.pane = .windows
+            desk.open(.settings)
+        case .heroic, .heroicSetup: break   // pages: the caller shows them
+        }
+    }
+
+    // The menu bar's controller and battery. Battery level is -1 where it isn't known (the simulator).
+    private static func menuStatus() -> MenuStatus {
+        UIDevice.current.isBatteryMonitoringEnabled = true
+        let level = UIDevice.current.batteryLevel
+        return MenuStatus(controller: !GCController.controllers().isEmpty, battery: level < 0 ? nil : level)
     }
 }

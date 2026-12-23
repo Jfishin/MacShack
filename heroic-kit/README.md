@@ -49,6 +49,10 @@ verifier, the device serial, the client id) in its own log files, which the host
 (info) and "Got register data:" (debug). In MacShack the options' values are redacted in the command line and the two data
 lines keep the keys and log `<redacted by MacShack>` for each value. nile's own stderr line naming the client id is
 rewritten in `python/macshack_run.py`, so it never reaches Heroic's log.
+`0011-webview-fits-screen.patch` fits the store and sign-in pages to the screen. MacShack lays a native web view over
+the `<webview>` element at the element's size; in WebKit, Heroic's `height: 100%` there kept the height of the screen
+shown before (a long library), so the page's bottom was far below the screen and could not be scrolled to. The page is
+now no taller than the screen while one is shown, and the element takes the space left by flex.
 
 Pins (`VERSIONS`, which the zip carries): Heroic v3.0.0-beta.3, heroic-gogdl v1.4.1, nile v1.2.0, legendary 0.21.1 (its wheel,
 checked against its tag), filelock, requests, urllib3, idna, charset-normalizer, certifi, protobuf, json5 and platformdirs by hash

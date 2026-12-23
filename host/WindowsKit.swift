@@ -1,6 +1,6 @@
 import Foundation
 
-// Windows games' pieces (README, "Windows games"; windows-kit/README.md): what is downloaded and from whom,
+// Windows games' pieces (docs/windows-games.md; windows-kit/README.md): what is downloaded and from whom,
 // and how it is laid out in the App Group's Windows folder for MacShack Play. No UI and no signing here
 // (WindowsSetup.swift), so the Mac check runs all of it: host/probe/test_windows_setup.swift.
 enum WindowsKit {

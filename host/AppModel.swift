@@ -31,7 +31,21 @@ final class AppModel {
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?   // Local Games asks to set up auto-config (AutoConfig.swift)
     @ObservationIgnored private var hostRoot: UIViewController?
 
-    var busy: Bool { (launched && !ended) || preparing || signingBusy }
+    // Silent Steam (ShackSteamSilent.h): this process's Steam runs without its UI, for games pinned to the desktop. A
+    // game on its way or running has the screen; between games MacShack does, and Steam stays signed in behind it.
+    struct SilentGame: Equatable { var title: String; var text: String; var playing = false }
+    var silentSteam = false
+    var silentGame: SilentGame?
+    // Steam needs its UI for that game (a dialog): MacShack is on its way to starting afresh with Big Picture.
+    var handingOver = false
+    var canOpenNow = false   // that waits for Steam to finish (a game's saves may still upload): the player may stop waiting
+    @ObservationIgnored private var silentPlayed = false   // a game ran over this silent Steam
+
+    var steamRunning: Bool { launched && !ended }   // its files must stay as they are
+
+    // Steam (or a pinned game over it) has the screen.
+    var steamOnScreen: Bool { handingOver || launched && !ended && (!silentSteam || silentGame != nil) }
+    var busy: Bool { steamOnScreen || preparing || signingBusy }
 
     static var documents: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0] }
     static var logs: URL {
@@ -58,7 +72,7 @@ final class AppModel {
         NotificationCenter.default.addObserver(forName: Notification.Name("ShackGameNotStarted"), object: nil, queue: .main) { [weak self] note in
             let why = note.object as? String
             MainActor.assumeIsolated {   // over Big Picture the island overlay says it (GameOverlay.swift)
-                guard let self, !self.launched || self.ended else { return }
+                guard let self, !self.launched || self.ended || self.silentSteam else { return }
                 self.error = why
             }
         }
@@ -70,7 +84,9 @@ final class AppModel {
     // Steam quit (its main returned): MacShack's own screen comes back. Big Picture needs a fresh process.
     private func gameEnded() {
         guard launched, !ended else { return }
+        if silentSteam, !handingOver { release() }
         GameOverlay.hide()
+        if !handingOver { silentGame = nil }
         _ = ShackHomePrefsSync()   // Steam's settings for MacShack Play
         ShackHomeMirrorLogs()
         if let root = hostRoot, let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first {
@@ -82,7 +98,7 @@ final class AppModel {
     }
 
     func scan() {
-        guard !preparing && (!launched || ended) else { return }
+        guard !preparing && !steamOnScreen else { return }
         pairingReady = Self.hasPairingFile   // a pairing file can also arrive by Files or devicectl
         do { try ShackInstaller.recoverInterruptedInstalls() } catch { self.error = error.localizedDescription }
         games = apps(in: "Games")
@@ -300,19 +316,160 @@ final class AppModel {
     // Big Picture and over the games Steam starts.
     func launchSteamClient(arguments: [String]) {
         guard !launched else { return }
-        launched = true
+        launched = true   // LauncherView shows "Starting Steam…" from here until Steam's own screen replaces MacShack's
         hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
-        GameOverlay.show()
-        do { try ShackLoader.launchSteamClient(withArguments: arguments) }
-        catch let failure {
-            NSLog("[MacShack] the Steam client did not start: %@", failure.localizedDescription)
-            error = HeroicKit.plainWords(failure.localizedDescription)   // "Quit Heroic first" in plain words
-            launched = false
-            GameOverlay.hide()
+        // A moment first, so "Starting Steam…" is on screen before the client's setup holds this thread. By then the
+        // desktop's views are gone (LauncherView); hand their freed heap back to the system for Steam and its games.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+            _ = malloc_zone_pressure_relief(nil, 0)
+            GameOverlay.show()
+            do { try ShackLoader.launchSteamClient(withArguments: arguments) }
+            catch let failure {
+                NSLog("[MacShack] the Steam client did not start: %@", failure.localizedDescription)
+                error = HeroicKit.plainWords(failure.localizedDescription)   // "Quit Heroic first" in plain words
+                launched = false
+                GameOverlay.hide()
+            }
         }
     }
 
     func openBigPicture() { launchSteamClient(arguments: ["-gamepadui"]) }
+
+    // A Steam game pinned to the desktop: Steam starts without its UI, or the silent one that runs starts another game.
+    // A Steam build that ShackSteamSilent doesn't know opens Big Picture instead, as Steam always did.
+    func playSilently(_ steamApp: UInt32, title: String) {
+        guard !busy, !launched || (silentSteam && !ended) else { return }
+        guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
+        error = nil
+        if launched { silentGame = SilentGame(title: title, text: "Preparing the game…"); followSilently(steamApp); return }
+        guard ShackLoader.canStartSteamSilently() else {
+            openBigPicture()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) {   // once the island overlay is up to say it
+                NotificationCenter.default.post(name: Notification.Name("ShackGameNotStarted"),
+                                                object: "This version of Steam only starts with its own screen. Start \(title) here.")
+            }
+            return
+        }
+        silentGame = SilentGame(title: title, text: "Signing in to Steam…")
+        silentSteam = true
+        launched = true
+        hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in   // as launchSteamClient
+            _ = malloc_zone_pressure_relief(nil, 0)
+            do {
+                try ShackLoader.launchSilentSteam()
+                followSilently(steamApp)
+            } catch let failure {
+                NSLog("[MacShack] silent Steam did not start: %@", failure.localizedDescription)
+                error = HeroicKit.plainWords(failure.localizedDescription)
+                silentGame = nil
+                if ShackSteamSilentActive() { ended = true; return }   // half in place: Big Picture could not start over it
+                silentSteam = false
+                launched = false
+            }
+        }
+    }
+
+    @ObservationIgnored private var silentApp: UInt32?
+    @ObservationIgnored private var holds = 0   // the latest hold: an older one's release does not count
+    private func hold() { holds += 1; ShackPlayHold(true) }
+    private func release(after seconds: Double = 0) {
+        let mine = holds
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            if holds == mine { ShackPlayHold(false) }
+        }
+    }
+
+    private func followSilently(_ steamApp: UInt32) {
+        hold()   // the launch goes on if the player looks at another app meanwhile
+        silentApp = steamApp
+        ShackSteamSilentPlay(steamApp) { phase, text in
+            MainActor.assumeIsolated { self.silentStep(phase, text) }   // reported on the main queue
+        }
+    }
+
+    private func silentStep(_ phase: ShackSilentPhase, _ text: String?) {
+        guard let game = silentGame else { return }
+        switch phase {
+        case .starting: silentGame?.text = "Signing in to Steam…"
+        case .launching: if let text { silentGame?.text = text }
+        case .playing:
+            silentPlayed = true
+            silentGame = SilentGame(title: game.title, text: "Running in MacShack Play", playing: true)
+        case .asks:
+            if let silentApp { openForAnswer(silentApp, game.title, why: text ?? "Steam needs its own window.") }
+        case .failed:
+            if error == nil { error = text }   // MacShack's own reason (ShackGameNotStarted) says more than Steam's
+            silentGame = nil
+        default: silentGame = nil
+        }
+        if silentGame == nil {
+            release(after: silentPlayed ? 120 : 0)   // Steam uploads the game's saves now
+            scan()
+        }
+    }
+
+    // Quit Steam, on a pinned game's screen: what that launch does from here on must not bring Steam's UI up.
+    func stopFollowing() {
+        silentApp = nil
+        ShackSteamSilentForget()
+    }
+
+    // The dock's Steam over an idle silent one: that one quits properly and Big Picture opens in a fresh MacShack.
+    func openSteamAfresh() { openForAnswer(nil, "Steam", why: nil) }
+
+    // Steam's own UI must take over, and it cannot come up in a Steam that started without it: silent Steam quits, MacShack
+    // Play opens MacShack afresh (only another app can), and that one starts Big Picture with the game (resumeForAnswer),
+    // where Steam shows what it wants.
+    private static let answerKey = "steam.answer"
+    private func openForAnswer(_ steamApp: UInt32?, _ title: String, why: String?) {
+        guard !handingOver, steamRunning else { return }
+        handingOver = true
+        let reason = why.map { $0 + "\n" } ?? ""
+        silentGame = SilentGame(title: title, text: reason + "Opening Steam…")
+        ShackAppKitRequestQuit()
+        Task {
+            // A Steam stuck at a dialog may not quit: 15 s. After a game it may still upload saves: 2 minutes, or until told.
+            for step in 0..<(silentPlayed ? 480 : 60) where !ended {
+                if step == 60 {
+                    silentGame?.text = reason + "Waiting for Steam to finish. It may still be uploading saves."
+                    canOpenNow = true
+                }
+                if step > 60, !canOpenNow { break }
+                try? await Task.sleep(for: .milliseconds(250))
+            }
+            canOpenNow = false
+            silentGame?.text = reason + "Opening Steam…"
+            while UIApplication.shared.applicationState != .active { try? await Task.sleep(for: .milliseconds(250)) }   // only the app in front may open another
+            NSLog("[MacShack] opening Steam for app %u: %@ (Steam %@)", steamApp ?? 0, why ?? "from the dock", ended ? "quit" : "did not quit")
+            ShackPlayStart("back", [:]) { status in
+                if status == 0 {
+                    let defaults = UserDefaults.standard
+                    defaults.set(["app": Int(steamApp ?? 0),   // 0: no game
+                                   "at": Date().timeIntervalSince1970], forKey: Self.answerKey)
+                    defaults.synchronize()
+                    ShackQuickExit(0)
+                }
+                DispatchQueue.main.async {   // MacShack Play is missing or older than MacShack
+                    self.handingOver = false
+                    self.release()
+                    self.silentGame = nil
+                    self.error = (why.map { $0 + " " } ?? "") + "Close and reopen MacShack, then open Steam from the dock" + (steamApp == nil ? "." : " and start \(title) there.")
+                }
+            }
+        }
+    }
+
+    // MacShack was just opened again for that: Big Picture, with the game (Steam starts it once it is signed in).
+    private func resumeForAnswer() -> Bool {
+        guard let note = UserDefaults.standard.dictionary(forKey: Self.answerKey) else { return false }
+        UserDefaults.standard.removeObject(forKey: Self.answerKey)
+        guard let steamApp = note["app"] as? Int, let at = note["at"] as? Double,
+              (0..<60).contains(Date().timeIntervalSince1970 - at), SteamSetup.isReady else { return false }
+        launchSteamClient(arguments: ["-gamepadui"] + (steamApp == 0 ? [] : ["-applaunch", String(steamApp)]))
+        return true
+    }
 
     // devicectl testing hooks.
     func handleLaunchArguments() {
@@ -325,6 +482,7 @@ final class AppModel {
             return
         }
         scan()
+        if !launched, resumeForAnswer() { autoLaunched = true; return }
         // MacShack Play (host/ShackPlay.m): `--play-probe [minutes]` (the bridge checks), `--play-core [seconds]` (the checks for
         // Mac games in Play) or `--play-run <exe> [--play-jit MB]
         // [--play-seconds N] [--play-screen WxH] [--play-hud]` (a Windows program in Play); beside --steam-run they wait
@@ -402,6 +560,8 @@ final class AppModel {
             launchSteamClient(arguments: Array(args[(i + 1)...]))
             return
         }
+        // `--steam-silent <app id>`: that Steam game as a pin on the desktop starts it (Documents/Logs/steam_osx.log).
+        if let id = value("--steam-silent").flatMap({ UInt32($0) }) { autoLaunched = true; playSilently(id, title: "Steam game \(id)"); return }
         // `--copy-out <path under Steam's steamapps/common>`: that file to Documents/Logs/copied, where devicectl reaches
         // it; Steam's library itself is in the App Group, which it does not (a game's own library, to read on a Mac).
         if let path = value("--copy-out") {

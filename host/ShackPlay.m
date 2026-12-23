@@ -7,7 +7,7 @@
 #import <stdatomic.h>
 #import <sys/resource.h>
 
-// MacShack's side of MacShack Play (README, "Windows games"): Play runs a Windows
+// MacShack's side of MacShack Play (docs/windows-games.md): Play runs a Windows
 // program (or the bridge checks, `--play-probe`) in front with Game Mode while MacShack, with Steam, keeps running in the background
 // on silent audio and answers Play through their App Group's Mach service. Timestamped lines in
 // Documents/Logs/play-<mode>.txt, rewritten after each line.
@@ -23,6 +23,7 @@ static NSMutableArray<NSString *> *g_report;
 static CFAbsoluteTime g_start, g_awayAt;
 static BOOL g_returned;            // Play's report merged for this program
 static AVAudioEngine *g_silence;
+static BOOL g_held;               // ShackPlayHold: silence without a program
 static NSURL *g_group;
 static NSString *g_mode = @"run";
 static BOOL g_running;             // a program is out in MacShack Play
@@ -73,7 +74,7 @@ static void heartbeat(void) {
     lastCPU = cpu;
 }
 
-// Silence on a mixable playback session while a program is out: with UIBackgroundModes audio, iOS keeps a playing app
+// Silence on a mixable playback session while a program is out, or silent Steam works on one (ShackPlayHold): with UIBackgroundModes audio, iOS keeps a playing app
 // running in the background; mixable, so neither MacShack nor the game interrupts the other's audio.
 static void startSilence(void) {
     if (g_silence) return;
@@ -91,7 +92,15 @@ static void startSilence(void) {
     [g_silence attachNode:zeros];
     [g_silence connect:zeros to:g_silence.mainMixerNode format:format];
     ok = ok && [g_silence startAndReturnError:&error];
-    note(@"keep-alive audio (playback, mix with others): %@", ok ? @"playing" : error.localizedDescription);
+    NSString *said = ok ? @"playing" : error.localizedDescription;
+    if (g_running) note(@"keep-alive audio (playback, mix with others): %@", said);
+    else NSLog(@"[MacShack] keep-alive audio: %@", said);   // no program: no report to write it in
+}
+
+static void stopSilence(void) {   // MacShack may be suspended in the background again, once nothing needs it
+    if (g_running || g_held) return;
+    [g_silence stop];
+    g_silence = nil;
 }
 
 // The program's end, reported once: Play's own Exited, or Play's process gone without one (-1).
@@ -99,8 +108,7 @@ static void finish(int status) {
     if (!g_running) return;
     g_running = NO;
     note(@"MacShack Play's program ended (%d)", status);
-    [g_silence stop];   // MacShack may be suspended in the background again: nothing is out
-    g_silence = nil;
+    stopSilence();
     if (g_ended) g_ended(status);
     g_ended = nil;
 }
@@ -220,6 +228,10 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
         finish(EBUSY);
         return;
     }
+    if (atomic_load(&g_state) != UIApplicationStateActive) {   // only the app in front may open another: once the player is back
+        if (g_running && start == g_starts) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), g_queue, ^{ openPlay(play, stepsLeft, start); });
+        return;
+    }
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIApplication.sharedApplication openURL:play options:@{} completionHandler:^(BOOL ok) {
             dispatch_async(g_queue, ^{
@@ -237,7 +249,7 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
     });
 }
 
-void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query, void (^ended)(int status)) {
+static void setUp(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{   // the bridge and the watchers, for the process's life
         g_queue = dispatch_queue_create("macshack.play", DISPATCH_QUEUE_SERIAL);
@@ -262,6 +274,18 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
             dispatch_resume(timer);
         });
     });
+}
+
+void ShackPlayHold(BOOL on) {
+    setUp();
+    dispatch_async(g_queue, ^{
+        g_held = on;
+        if (on) startSilence(); else stopSilence();
+    });
+}
+
+void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query, void (^ended)(int status)) {
+    setUp();
     // A Mac game's frame cap picked in Play's island menu (PlayFrameCap): kept as the game's own when it ends.
     NSString *game = [mode isEqualToString:@"mac"] ? query[@"name"] : nil;
     if (game) {

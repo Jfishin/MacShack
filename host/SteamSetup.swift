@@ -60,6 +60,14 @@ final class SteamSetup {
         return lockTested && stamp.version == pin?.version && stamp.prep == prepVersion
     }
 
+    // Set up with today's prepare, at the tested version while locked: a pinned game can start it. Unlocked (latest), it
+    // starts as it is; only opening Steam itself asks Valve for a newer one.
+    static var isReady: Bool {
+        guard AppModel.steamClientReady else { return false }
+        guard let stamp else { return true }
+        return stamp.prep == prepVersion && (!lockTested || stamp.version == pin?.version)
+    }
+
     // Steam settings: what is installed.
     static var installedLabel: String {
         guard AppModel.steamClientReady else { return "Not set up" }

@@ -58,7 +58,7 @@ on the phone shows one of them, it comes back with that game as its test.
 
 `make apis` generates the API databases from the macOS SDK and reads its version with `xcrun --show-sdk-version`, which
 the Command Line Tools SDK does not answer: point `DEVELOPER_DIR` at a full Xcode. MacShack's databases come from the
-macOS 27 SDK (Xcode 27, a beta at the time of writing). The `prebuilt-deps` download in the main README carries them
+macOS 27 SDK (Xcode 27, a beta at the time of writing). The `prebuilt-deps` download in docs/building.md carries them
 ready-made.
 
 ```sh

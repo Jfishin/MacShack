@@ -190,6 +190,13 @@ NOP(requestUserAttention:(NSInteger)t) NOP(cancelUserAttentionRequest:(NSInteger
 #undef NOP
 @end
 
+// Runs on the app's own main thread, between its events (the host's: silent Steam's launches and answers).
+__attribute__((visibility("default"))) void ShackAppKitPerform(dispatch_block_t block) {
+    CFRunLoopRef loop = NSApp ? [NSApp shack_appLoop] : CFRunLoopGetMain();
+    CFRunLoopPerformBlock(loop, kCFRunLoopCommonModes, block);
+    CFRunLoopWakeUp(loop);
+}
+
 // Called by the host's quit panel (GameOverlay.swift): the game gets the Mac quit sequence and saves before it exits.
 void ShackAppKitRequestQuit(void) { if (NSApp) [NSApp shack_requestQuit]; else exit(0); }
 

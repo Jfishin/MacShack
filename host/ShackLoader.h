@@ -3,6 +3,9 @@
 void ShackGuestEnded(int code);
 void ShackExitProcess(int code);
 void ShackAppKitRequestQuit(void);
+void ShackAppKitPerform(dispatch_block_t block);   // libShackAppKit: on the running app's own main thread
+BOOL ShackAppKitOpenURL(NSString *url);   // libShackAppKit: as macOS opens a URL in the app; on its main thread
+void ShackAppKitSetNoWindows(BOOL on);   // libShackAppKit: the app's windows never take the screen
 void ShackAppKitToggleKeyboard(void);   // libShackAppKit: the iOS keyboard for the running game
 // Power: frame caps and render scales (ShackLoader.m), live where it can be (ShackMetal.m, libShackCV, libShackAppKit).
 int ShackGameFrameCap(NSString *name, BOOL translate);
@@ -24,6 +27,10 @@ BOOL ShackSteamClientStarted(void);
 /// its code the copy SteamSetup prepared in Library/Guests/SteamClient. Started like a game; extra arguments go
 /// to steam_osx after Steam's own switches.
 + (BOOL)launchSteamClientWithArguments:(NSArray<NSString *> *)extra error:(NSError **)error;
+/// The same without its UI (ShackSteamSilent.h). canStartSteamSilently is NO for a Steam build it does not know how to
+/// run that way: start that one with its UI.
++ (BOOL)launchSilentSteamWithError:(NSError **)error;
++ (BOOL)canStartSteamSilently;
 /// Run a guest main() synchronously on a 64 MB thread and return its exit status (self-test).
 + (NSNumber *)runGuestMainAtPath:(NSString *)exePath home:(NSString *)home argv0:(NSString *)argv0 error:(NSError **)error;
 @end

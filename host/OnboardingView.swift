@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-// First run, before the launcher (README "Building" and "Using MacShack"): the signing certificate, the JIT pairing
+// First run, before the launcher (docs/building.md and docs/using-macshack.md): the signing certificate, the JIT pairing
 // file (Not now skips it), then Steam, one landscape page each. Files come by AirDrop (MacShackApp's onOpenURL) or the
 // Files picker, both through AppModel.receive. No Back: Settings > Advanced > JIT & signing replaces or adds either file.
 // ponytail: touch only; controller presses come with the launcher.

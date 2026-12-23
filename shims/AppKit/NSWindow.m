@@ -108,7 +108,12 @@ static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its
     if (next.shack_mainThreadWindow && !NSThread.isMainThread) dispatch_async(dispatch_get_main_queue(), ^{ [next makeKeyWindow]; });
     else [next makeKeyWindow];
 }
+// Silent Steam: no window ever gets the screen (Steam's own "steamwebhelper is not responding" would, with its helper
+// refused); MacShack's stays. Set before the app starts, for the process's life.
+static BOOL gNoWindows;
+__attribute__((visibility("default"))) void ShackAppKitSetNoWindows(BOOL on) { gNoWindows = on; }
 - (void)orderFront:(id)s {
+    if (gNoWindows) { NSLog(@"[ShackAppKit] window %ld (%@) \"%@\" kept off the screen", (long)_number, self.class, self.title); _visible = YES; [NSApp shack_addWindow:self]; return; }
     // A window wholly off the screen is invisible on macOS too (Steam's VGUI windows: 1x1 at -15000,-15000): it is
     // ordered in, but never takes the screen from one that shows. One with no size yet still does (sized later).
     if (!_host && !CGRectIsEmpty(_frame) && !CGRectIntersectsRect(_frame, NSScreen.mainScreen.frame)) { _visible = YES; [NSApp shack_addWindow:self]; return; }

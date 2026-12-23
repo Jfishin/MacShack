@@ -77,14 +77,20 @@ extension View {
     func themed(picture: Bool = false) -> some View { modifier(Themed(picture: picture)) }
 }
 
+extension EnvironmentValues {
+    // The desktop's windows keep their own gray (LauncherView sets it): Appearance's themes are the classic screens'.
+    @Entry var unthemed = false
+}
+
 private struct Themed: ViewModifier {
     @Environment(Appearance.self) private var look
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.unthemed) private var unthemed
     let picture: Bool
 
     func body(content: Content) -> some View {
-        let image = picture ? look.picture : nil
-        let palette = look.palette
+        let image = picture && !unthemed ? look.picture : nil
+        let palette = unthemed ? nil : look.palette
         content
             .scrollContentBackground(palette == nil && image == nil ? .automatic : .hidden)
             .background {

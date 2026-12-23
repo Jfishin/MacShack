@@ -261,7 +261,8 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     // The element's rect is in CSS pixels of the page's viewport, and one CSS pixel is pageZoom points (Heroic's Zoom
     // setting, page.zoom). The rect is kept so a new zoom can place the view again: the page sends a rect only when the
-    // CSS-pixel one changes.
+    // CSS-pixel one changes. The view's own page stays at 1: a page with width=device-width (Amazon's) is laid out at
+    // the view's width in points whatever the pageZoom, so at Heroic's 80% it filled only 80% of the view.
     private func place(_ child: HeroicWebview, _ rect: [String: Any]) {
         child.rect = rect
         func value(_ key: String) -> CGFloat { CGFloat((rect[key] as? NSNumber)?.doubleValue ?? 0) * web.pageZoom }

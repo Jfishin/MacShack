@@ -1,15 +1,15 @@
 import Foundation
 
-// Heroic Games Launcher's pieces (README, "Heroic Games Launcher"; heroic-kit/README.md): MacShack's Heroic kit (GPL-3.0,
+// Heroic Games Launcher's pieces (docs/heroic.md; heroic-kit/README.md): MacShack's Heroic kit (GPL-3.0,
 // heroic-kit/build.sh's zip, a release of this repository) and nodejs.org's Node, each pinned by sha256. They are
 // downloaded, checked and unpacked into Library/Application Support/MacShack/HeroicKit, and Node is prepared and signed
 // (ShackNodePrepare). Nothing of either is built into MacShack. Log: Documents/Logs/heroic-setup.log.
 enum HeroicKit {
     // heroic-kit/VERSIONS' KIT_VERSION. The sha256 is that of the zip build.sh makes from the committed heroic-kit/.
-    static let kitVersion = 1
+    static let kitVersion = 2
     static let kit = WindowsKit.Download(name: "MacShack Heroic kit \(kitVersion)",
                                          url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/heroic-kit-\(kitVersion)/heroic-kit-\(kitVersion).zip")!,
-                                         sha256: "f484818449cdc9eabbc3753d4e7a68f74beca2ee1d43bc1a3f21320a670536d6")
+                                         sha256: "ca9a8d6fa55368eacd8fb94d91cbb11262dc7b78057e88c520d2dc7e63a8a8af")
     // As prep/node/fetch_node.sh pins it (and heroic-kit/VERSIONS repeats it).
     static let nodeVersion = "22.24.0"
     static let node = WindowsKit.Download(name: "Node.js \(nodeVersion)",

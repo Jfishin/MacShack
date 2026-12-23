@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-// "Set up Windows games" (README, "Windows games"): Madeira's engine, MacShack's
+// "Set up Windows games" (docs/windows-games.md): Madeira's engine, MacShack's
 // Windows kit and Valve's Windows files downloaded and checked, laid out in the App Group's Windows folder
 // (WindowsKit.layOut), the libraries signed for MacShack Play, setup.json last. Steam Play follows at the next Steam
 // start (ShackLoader.m, ShackWindowsGamesOn). Remove takes it out again. Log: Documents/Logs/windows-setup.log.
