@@ -11,18 +11,18 @@ enum WindowsKit {
 
     // Will Faust's release, as he publishes it (GPL-3.0-or-later): only its engine is kept. Since 0.2.0 the engine is the
     // app's executable, which layOut makes a library MacShack Play can load (ShackPrep: the Mach-O header only).
-    static let madeiraVersion = "0.2.0"
+    static let madeiraVersion = "0.3.4"
     static let madeira = Download(name: "Madeira \(madeiraVersion)",
-                                  url: URL(string: "https://github.com/willfaust/Madeira/releases/download/v0.2.0/Madeira-0.2.0.ipa")!,
-                                  sha256: "7cdab35d6029b9a7701775ac794ac2674cac501ec6503465775e7a35ae046154")
+                                  url: URL(string: "https://github.com/willfaust/Madeira/releases/download/v0.3.4/Madeira-0.3.4.ipa")!,
+                                  sha256: "39d468d67f649e9dbd72eb35de9958154dd29ce4a80a83b3acb4debe211c6839")
     static let engineLibrary = "MadeiraEngine.dylib"   // what MacShack Play opens (play/MadeiraEngine.m)
     // Apple's Game Porting Toolkit whose redist files the kit carries (windows-kit/d3dmetal/build.sh).
     static let d3dmetalVersion = "4.0b4"
     // windows-kit/release.sh's zip, a release of this repository (GPL-3.0; its SOURCE names its exact source).
-    static let kitVersion = 3
+    static let kitVersion = 4
     static let kit = Download(name: "MacShack Windows kit \(kitVersion)",
-                              url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-3/macshack-windows-kit-3.zip")!,
-                              sha256: "b22a5638209c548408f788824967511d2b86d271e5113473fc96fe68f8e25cdc")
+                              url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-4/macshack-windows-kit-4.zip")!,
+                              sha256: "9d12bf5856c5efc0b6895008c921221ef0bb897a99f3a33ee6bd34dd279d3ded")
     // Valve's Steam client packages NotProton v1.0.3 takes Steam's Windows files from (its valve-packages.manifest), from
     // the CDN Steam setup uses (SteamSetup.cdn). Downloaded on this device, never redistributed.
     static let valveCDN = URL(string: "https://client-update.fastly.steamstatic.com/")!
@@ -39,13 +39,14 @@ enum WindowsKit {
         ValveFile(name: "tier0_s64.dll", package: 1, path: "tier0_s64.dll", sha256: "30f7bb8d9b86006852493c26124ba253bd9e7ffd40a8b3c7254f86a9032c3be3"),
         ValveFile(name: "vstdlib_s64.dll", package: 1, path: "vstdlib_s64.dll", sha256: "99efb4c2ad47f90c803b5ee0bd6424916b28facb9fa2568845b1b1f58a36062a"),
     ]
-    // The kit first: a kit not (yet) published fails before the 177 MB Madeira download. layOut reads the cache by file name.
+    // The kit first: a kit not (yet) published fails before the 426 MB Madeira download. layOut reads the cache by file name.
     static var downloads: [Download] { [kit, madeira] + valvePackages }
 
     // From Madeira's app: its engine and the files it reads beside it (gl: desktop OpenGL through Zink, d3d9 on wined3d;
-    // compat: LuaJIT for LÖVE games). Not: i386-windows (173 MB, until a 32-bit game needs it), vulkan and x86_64-opengl
-    // (opt-in in madeira.cfg), Madeira's own app, JIT extension and frameworks.
-    static let engineItems = ["Madeira", "default.metallib", "aarch64-windows", "arm64ec-windows", "gl", "compat",
+    // compat: LuaJIT for LÖVE games; fonts, openal, soundfont: since 0.3). Not: vulkan, opencl and x86_64-opengl (opt-in in
+    // madeira.cfg), its Linux engine, Madeira's own app, JIT extension and frameworks.
+    static let engineItems = ["Madeira", "default.metallib", "aarch64-windows", "arm64ec-windows", "i386-windows", "gl", "compat",
+                              "fonts-arial", "openal", "soundfont",
                               "nls", "d3d12", "prefix-template.tar.gz", "cacert.pem", "legal", "licenses"]
 
     // Who made each piece: shown before anything downloads (WindowsGamesView).

@@ -1,12 +1,12 @@
 // Mac check for host/WindowsKit.swift: the downloads and their pins, the layout MacShack Play reads, NotProton's ntdll
 // detour (applied once, "already patched" after, refused on another file), the libraries to sign, the credits.
 // Downloads Madeira's IPA and Valve's two packages once into ~/Library/Caches/MacShackWindowsSetupTest; the kit zip is
-// the argument: the windows-kit-3 release's macshack-windows-kit-3.zip, or windows-kit/release.sh's build of it. From
+// the argument: the windows-kit-4 release's macshack-windows-kit-4.zip, or windows-kit/release.sh's build of it. From
 // the repository root:
 // clang -fobjc-arc -c host/ShackSteamSetup.m -o /tmp/ss.o && clang -fobjc-arc -c host/ShackPrep.m -o /tmp/sp.o && \
 //   swiftc -parse-as-library -import-objc-header host/probe/windows_setup_bridge.h host/VDFParser.swift \
 //   host/SteamClientManifest.swift host/WindowsKit.swift host/probe/test_windows_setup.swift /tmp/ss.o /tmp/sp.o \
-//   -larchive -o /tmp/t && /tmp/t windows-kit/build/macshack-windows-kit-3.zip
+//   -larchive -o /tmp/t && /tmp/t windows-kit/build/macshack-windows-kit-4.zip
 // Expect `windows setup ok`.
 import Foundation
 
@@ -22,7 +22,7 @@ import Foundation
         let kitCopy = cache.appendingPathComponent(WindowsKit.kit.file)
         try? fm.removeItem(at: kitCopy)
         try! fm.copyItem(at: URL(fileURLWithPath: CommandLine.arguments[1]), to: kitCopy)
-        check(WindowsKit.downloads.first == WindowsKit.kit, "the kit is fetched first: an unpublished kit fails before Madeira's 177 MB")
+        check(WindowsKit.downloads.first == WindowsKit.kit, "the kit is fetched first: an unpublished kit fails before Madeira's 426 MB")
         for d in WindowsKit.downloads where d != WindowsKit.kit {
             let file = cache.appendingPathComponent(d.file)
             if SteamClientManifest.sha256(of: file) == d.sha256 { continue }
@@ -48,7 +48,6 @@ import Foundation
         check(!fm.fileExists(atPath: engine.appendingPathComponent("Madeira").path), "Madeira's executable is gone, made a library")
         let header = try! FileHandle(forReadingFrom: engine.appendingPathComponent(WindowsKit.engineLibrary)).read(upToCount: 16)!
         check(header.withUnsafeBytes { $0.load(fromByteOffset: 12, as: UInt32.self) } == 6, "the engine is an MH_DYLIB")
-        check(!fm.fileExists(atPath: engine.appendingPathComponent("i386-windows").path), "no i386-windows")
         for notice in ["LICENSE", "NOTICE", "SOURCE", "notproton/NOTICE", "ntdll.patch.json"] {
             check(fm.fileExists(atPath: root.appendingPathComponent("kit/\(notice)").path), "kit/\(notice) is kept")
         }

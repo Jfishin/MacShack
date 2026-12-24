@@ -470,7 +470,7 @@ static NSArray<NSDictionary *> *stageSetup(NSString *setupPath, NSMutableDiction
     for (NSDictionary *step in steps) if (!step[@"error"] && !step[@"skip"]) runnable++;
     note(@"setup: %lu step%@ from %@ (%lu runnable)", (unsigned long)steps.count, steps.count == 1 ? @"" : @"s", setupPath, (unsigned long)runnable);
     // The engine takes a launch's Windows programs from one folder, chosen by the first program's architecture: Play's
-    // launcher is x86_64, so arm64ec-windows. Madeira 0.2.0 ships cmd.exe (and regedit.exe) in aarch64-windows only,
+    // launcher is x86_64, so arm64ec-windows. Madeira 0.3.4 ships cmd.exe (and regedit.exe) in aarch64-windows only,
     // and the prefix has no system32 copies, so the launcher's CreateProcess of cmd failed and the game never started
     // (12-12, Death's Door). Without cmd there, the steps fail here and the game starts directly. MadeiraEngineDirectory
     // is this run's engine (runGame set MACSHACK_ENGINE first); the D3DMetal engine is a copy of the first with GPTK's
@@ -648,7 +648,11 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
             setenv("SteamGameId", query[@"appid"].UTF8String, 1);
         }
     } else if ([exe hasPrefix:@"/"]) {
-        request[@"run"] = [@"Z:" stringByAppendingString:[exe stringByReplacingOccurrencesOfString:@"/" withString:@"\\"]];   // Wine's Z: is /
+        // Under a drive_c (Play's own prefix, Documents/wine): its C: path. Else Wine's Z:, which is /; Madeira 0.3.4
+        // no longer opens a program there ("failed to open").
+        NSRange c = [exe rangeOfString:@"/drive_c/"];
+        NSString *path = c.length ? [@"C:/" stringByAppendingString:[exe substringFromIndex:NSMaxRange(c)]] : [@"Z:" stringByAppendingString:exe];
+        request[@"run"] = [path stringByReplacingOccurrencesOfString:@"/" withString:@"\\"];
     } else if (testIsFile) {
         // a test program (a file) from the kit (Windows/engine): Wine cannot open the App Group's folder via Z:
         NSString *driveC = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]

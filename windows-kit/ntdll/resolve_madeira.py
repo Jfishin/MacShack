@@ -17,8 +17,7 @@ here:
   those jump targets;
 - NtProtectVirtualMemory's export is the x64 syscall stub: the ARM64EC thunk into it that build_module itself calls
   (NotProton's guest-syscall search, as for its guest copy);
-- the cave ends where .text is mapped (VirtualSize, page-rounded): Madeira executes .text from a copy in its JIT pool
-  made of those pages only.
+- the payload goes in the padding after the ARM64EC code (ec_code_end), not after .text.
 """
 import hashlib
 import os
@@ -32,13 +31,26 @@ import resolve as NP  # noqa: E402  (NotProton's)
 PAYLOAD_MAX = 1024   # NotProton's aarch64 payload is 868 bytes; ours drops the second site
 PAGE = 0x1000
 
-# Madeira v0.2.0's arm64ec-windows/ntdll.dll (windows-kit/fetch.sh): the values this resolver found, kept as a self-test.
-# (v0.1.3's, 59c15237: the same site 0x124 bytes lower, NtProtectVirtualMemory at 0x80e60.)
+# Madeira v0.3.4's arm64ec-windows/ntdll.dll (windows-kit/fetch.sh): the values this resolver found, kept as a self-test.
 PINNED = {
-    '596ba0e4853e56ed61e006a20651edfb86cf49162bb0ac9bedc91d5873d43ada':
-        {'hookRVA': 0x376cc, 'wm': 'x22', 'load_path': -0x80, 'build_module': 0x37220,
-         'LdrGetDllHandle': 0x2ce3c, 'LdrLoadDll': 0x2e964, 'NtProtectVirtualMemory': 0x80f40},
+    '482b8631e10e4263c78959c43395cb4a376430e0cb21fa80af4ca8d6852cdb35':
+        {'hookRVA': 0x3abe4, 'wm': 'x26', 'load_path': -0xb0, 'build_module': 0x3a6b8,
+         'LdrGetDllHandle': 0x2cefc, 'LdrLoadDll': 0x2e9f8, 'NtProtectVirtualMemory': 0x9d430},
 }
+
+
+def ec_code_end(pe):
+    """The end of the ARM64EC range in the image's code map (load config, CHPEMetadataPointer at 0xc8)."""
+    word = lambda rva, fmt='<I': struct.unpack_from(fmt, pe.d, pe.off(rva))[0]   # noqa: E731
+    opt = struct.unpack_from('<I', pe.d, 0x3c)[0] + 24
+    load_config = struct.unpack_from('<I', pe.d, opt + 112 + 8 * 10)[0]
+    chpe = word(load_config + 0xc8, '<Q') - pe.imagebase
+    code_map, count = word(chpe + 4), word(chpe + 8)
+    ranges = [(word(code_map + 8 * i), word(code_map + 8 * i + 4)) for i in range(count)]
+    ends = [(start & ~3) + length for start, length in ranges if start & 3 == 1]   # 1: ARM64EC
+    if len(ends) != 1:
+        raise SystemExit(f"{pe.path}: {len(ends)} ARM64EC code ranges, want 1")
+    return ends[0]
 
 
 def thunk_target(pe, rva):
@@ -72,19 +84,18 @@ def resolve(path):
     if len(protect) != 1:
         raise SystemExit(f"{path}: build_module calls {len(protect)} NtProtectVirtualMemory thunks, want 1")
 
-    _, vrva, vsize, roff, rsize = pe.sec('.text')
-    cave = vrva + vsize
+    # The payload ends the last page of the ARM64EC code (the image's own code map), zero padding the linker leaves
+    # before the x64 stubs: ARM64EC to every reader of that map, and copied with .text into the JIT pool. Not the end of
+    # .text, where kits 2 and 3 put it: Madeira may use that padding itself (its [pc2fh] trampoline, virtual_ios.c), and
+    # in 0.3.4 it holds only 699 bytes.
+    cave = ec_code_end(pe)
     mapped_end = (cave + PAGE - 1) & ~(PAGE - 1)
-    # The payload ends the cave: since 0.2.0 Madeira puts its own trampoline at the cave's start (its [pc2fh] patch of
-    # RtlPcToFileHeader, 48 bytes 16 past .text's 16-aligned end, virtual_ios.c), in the JIT-pool copy every process
-    # runs, and wrote it over the payload's first bytes when the payload began there: the hook then jumped to
-    # 0xfffffffffffffffe (macshack-launch.exe, before steam.exe).
     payload = (mapped_end - PAYLOAD_MAX) & ~15
-    if payload < ((cave + 15) & ~15) + 16 + 48:
-        raise SystemExit(f"{path}: the cave after .text ({cave:#x}..{mapped_end:#x}) has no room past Madeira's trampoline")
+    if payload < cave:
+        raise SystemExit(f"{path}: the padding after the ARM64EC code ({cave:#x}..{mapped_end:#x}) is too small")
     return {**site, 'pe': pe, 'imageBase': pe.imagebase, 'sha256': hashlib.sha256(pe.d).hexdigest(),
             'LdrGetDllHandle': get_handle, 'LdrLoadDll': load_dll, 'NtProtectVirtualMemory': protect.pop(),
-            'caveRVA': cave, 'payloadRVA': payload, 'room': mapped_end - payload, 'fill': pe.d[roff + vsize]}
+            'caveRVA': cave, 'payloadRVA': payload, 'room': mapped_end - payload, 'fill': 0}
 
 
 def syscall_thunks(pe, md, stub):

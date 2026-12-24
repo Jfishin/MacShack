@@ -62,8 +62,8 @@ final class WindowsSetup {
         guard let root = Self.root else { throw WindowsKit.Failure("MacShack has no App Group container: build it with project.yml's App Group.") }
         let free = (try? URL(fileURLWithPath: NSHomeDirectory()).resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?
             .volumeAvailableCapacityForImportantUsage ?? 0
-        guard free >= 2_000_000_000 else {
-            throw WindowsKit.Failure(String(format: "Setting up Windows games needs 2 GB free; this device has %.1f GB.", Double(free) / 1e9))
+        guard free >= 3_000_000_000 else {
+            throw WindowsKit.Failure(String(format: "Setting up Windows games needs 3 GB free; this device has %.1f GB.", Double(free) / 1e9))
         }
         let fm = FileManager.default, cache = Self.cache
         try fm.createDirectory(at: cache, withIntermediateDirectories: true)
@@ -72,7 +72,7 @@ final class WindowsSetup {
         state = .working("Unpacking")
         let new = root.appendingPathExtension("new")
         let old = root.appendingPathExtension("old")
-        do {   // a failure anywhere from here leaves no partial Windows.new (about 1 GB)
+        do {   // a failure anywhere from here leaves no partial Windows.new (about 1.6 GB)
             let libraries = try await offMainThrowing { try WindowsKit.layOut(cache: cache, into: new, unzip: { ShackSteamUnzip($0, $1) }) }
             guard !libraries.isEmpty else { throw WindowsKit.Failure("Madeira's engine has no libraries to sign.") }
             state = .working("Signing for MacShack Play")

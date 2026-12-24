@@ -1,7 +1,7 @@
 #!/bin/sh
 # Mac check: Madeira's engine as MacShack downloads it (host/WindowsKit.swift's pin; since 0.2.0 the app's executable,
 # made a library on the device) exports every entry point MacShack Play finds with dlsym (play/MadeiraEngine.m).
-#   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.2.0.ipa
+#   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.4.ipa
 # Expect `engine symbols ok`.
 set -eu
 tmp=$(mktemp -d)

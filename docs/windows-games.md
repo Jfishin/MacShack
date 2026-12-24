@@ -12,7 +12,7 @@ installed. Setting them up enables Steam Play's compatibility tools, through
 
    | Piece | Downloaded from |
    |---|---|
-   | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.2.0 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
+   | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.3.4 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
    | Windows kit: Steam bridge, `steam.exe` and helpers ([windows-kit/](../windows-kit/)); the D3DMetal engine's pieces: Madeira with a small patch, and Apple's Game Porting Toolkit files, unmodified | this repository's `windows-kit` release |
    | Steam's Windows files | Valve's servers |
 
@@ -36,6 +36,6 @@ game in Steam, under **Properties > Compatibility > Force the use of a specific 
   The kit carries Apple's files as Apple publishes them; your device converts them for iOS (their platform and links,
   as MacShack does for Mac games) and signs them. Apple's license allows this for non-commercial use only.
 
-**Remove Windows games** on the same screen deletes the Windows parts (about 400 MB) and turns Steam back to stock at
+**Remove Windows games** on the same screen deletes the Windows parts (about 1.6 GB) and turns Steam back to stock at
 its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
 them too.

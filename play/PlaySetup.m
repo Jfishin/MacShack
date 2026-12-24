@@ -366,3 +366,17 @@ NSString *PlayRegistryEnvironment(NSString *prefix, NSArray<NSString *> *names, 
     if (mode) [fm setAttributes:@{NSFilePosixPermissions: mode} ofItemAtPath:path error:NULL];
     return nil;
 }
+
+NSUInteger PlayRemoveDeadEngineLinks(NSString *prefix) {
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSUInteger removed = 0;
+    for (NSString *folder in @[@"system32", @"system32/wbem", @"sysx64", @"sysx64/wbem", @"sysaa64", @"syswow64", @"syswow64/wbem"]) {
+        NSString *dir = [[prefix stringByAppendingPathComponent:@"drive_c/windows"] stringByAppendingPathComponent:folder];
+        for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:NULL]) {
+            NSString *link = [dir stringByAppendingPathComponent:name], *target = [fm destinationOfSymbolicLinkAtPath:link error:NULL];
+            if (![target containsString:@"/Windows/engine"] || [fm fileExistsAtPath:target]) continue;
+            removed += [fm removeItemAtPath:link error:NULL];
+        }
+    }
+    return removed;
+}

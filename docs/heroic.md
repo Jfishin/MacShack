@@ -11,7 +11,7 @@ starts at 80%.
 
 Its Windows games run in MacShack Play, so they need [**Set up Windows games**](windows-games.md) first; until then Heroic says
 "Windows games are not set up yet". Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys) are
-recorded but cannot run yet: Madeira 0.2.0 has no x86_64 `cmd.exe`.
+recorded but cannot run yet: Madeira (0.3.4) has no x86_64 `cmd.exe`.
 
 A Windows game's own settings choose the engine, as Steam's Compatibility page
 does: the Wine tab's **Wine version** offers **MacShack Play** (the default, DXMT) and, once the D3DMetal engine is set

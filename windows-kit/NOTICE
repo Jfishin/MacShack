@@ -29,15 +29,15 @@ notproton/, kept as it ships them):
   at that commit.
   mingw-w64 runtime (from llvm-mingw): macshack-launch.exe and steamapi-test.exe contain it, statically linked
   (licenses/mingw-w64-runtime.txt). msi.dll is built without it.
-  Madeira v0.2.0's ntdll.dll (https://github.com/willfaust/Madeira, GPL-3.0-or-later): read for the detour's
+  Madeira v0.3.4's ntdll.dll (https://github.com/willfaust/Madeira, GPL-3.0-or-later): read for the detour's
   addresses; the kit carries only the detour's bytes, applied on the device.
-  Madeira v0.2.0's build/madeira_cfg.h (GPL-3.0-or-later): a header Madeira's Wine includes, there only so Wine's
+  Madeira v0.3.4's build/madeira_cfg.h (GPL-3.0-or-later): a header Madeira's Wine includes, there only so Wine's
   build configures; none of it is in the kit.
 
 The D3DMetal engine's pieces (d3dmetal/, kit folder d3dmetal/):
-  Madeira (https://github.com/willfaust/Madeira) v0.2.0, GPL-3.0-or-later with the Madeira Converter Exception, with
+  Madeira (https://github.com/willfaust/Madeira) v0.3.4, GPL-3.0-or-later with the Madeira Converter Exception, with
   d3dmetal/madeira-d3dmetal.patch (same license): its app's executable, built with Madeira's own build. Its source is
-  Madeira v0.2.0 and that patch.
+  Madeira v0.3.4 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library.
   xpsprint.dll: Wine's, built unchanged from Madeira's Wine at the pinned commit (LGPL-2.1-or-later).
   d3dmetal/stubs/: MacShack's, GPL-3.0-or-later.
   gptk/: Apple's Game Porting Toolkit 4.0 beta 4 redist files, exactly as Apple publishes them, under Apple's license

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The kit's d3dmetal/ folder, what MacShack makes the D3DMetal engine from on the device (host/WindowsKit.swift,
 # layOutD3DMetal):
-#   build/kit/d3dmetal/Madeira                   Madeira v0.2.0 with madeira-d3dmetal.patch, its app's executable
+#   build/kit/d3dmetal/Madeira                   Madeira v0.3.4 with madeira-d3dmetal.patch, its app's executable
 #   build/kit/d3dmetal/libd3dm_appkit.dylib       stubs/, built for iOS: the AppKit and CoreAnalytics symbols
 #   build/kit/d3dmetal/libd3dm_coreanalytics.dylib  D3DMetal imports, and _d3dmcfs (confstr's cache folder)
 #   build/kit/d3dmetal/xpsprint.dll              Wine's, from Madeira's Wine (wine-tree.sh's tree): ANIMAL WELL imports it
@@ -9,7 +9,7 @@
 #                                                byte for byte, with its License.rtf and Acknowledgements.rtf
 # Needs (the maintainer's, never fetched: Apple's download needs a developer sign-in; Madeira's build needs its toolchain):
 #   GPTK_DMG     Apple's Game_Porting_Toolkit_4.0_beta_4.dmg (pins.sh: GPTK_DMG_SHA256)
-#   MADEIRA_SRC  a Madeira checkout whose HEAD is madeira-d3dmetal.patch committed on v0.2.0, built with Madeira's own
+#   MADEIRA_SRC  a Madeira checkout whose HEAD is madeira-d3dmetal.patch committed on v0.3.4, built with Madeira's own
 #                build (docs/BUILDING.md) into dist/Madeira.ipa (MADEIRA_D3DM_IPA overrides the IPA)
 set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
@@ -21,7 +21,7 @@ GPTK_DMG=${GPTK_DMG:-$HOME/Downloads/Game_Porting_Toolkit_4.0_beta_4.dmg}
 MADEIRA_D3DM_IPA=${MADEIRA_D3DM_IPA:-$MADEIRA_SRC/dist/Madeira.ipa}
 rm -rf "$out"; mkdir -p "$out/gptk"
 
-# Madeira: the patch, committed on the v0.2.0 commit, is the checkout's HEAD; the two files it changes are as committed.
+# Madeira: the patch, committed on the v0.3.4 commit, is the checkout's HEAD; the two files it changes are as committed.
 [ "$(git -C "$MADEIRA_SRC" rev-parse HEAD^)" = "$MADEIRA_COMMIT" ] || { echo "==> $MADEIRA_SRC: HEAD^ is not Madeira v$MADEIRA_VERSION" >&2; exit 1; }
 want=$(git patch-id --stable < "$here/d3dmetal/madeira-d3dmetal.patch" | cut -d' ' -f1)
 have=$(git -C "$MADEIRA_SRC" show HEAD | git patch-id --stable | cut -d' ' -f1)

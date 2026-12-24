@@ -569,7 +569,10 @@ final class AppModel {
             let library = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Steam/steamapps/common")
             try? fm.removeItem(at: out)
             try? fm.createDirectory(at: out, withIntermediateDirectories: true)
-            do { try fm.copyItem(at: library.appendingPathComponent(path), to: out.appendingPathComponent((path as NSString).lastPathComponent)) }
+            // A folder copies without what can't be copied (a Windows prefix keeps its wineserver's socket).
+            let copier = FileManager(), skip = SkipUncopyable()
+            copier.delegate = skip
+            do { try withExtendedLifetime(skip) { try copier.copyItem(at: library.appendingPathComponent(path), to: out.appendingPathComponent((path as NSString).lastPathComponent)) } }
             catch { try? "\(error)".write(to: out.appendingPathComponent("error.txt"), atomically: true, encoding: .utf8) }
         }
         if args.contains("--on-device-sign-probe") { autoLaunched = true; runSigningProof(); return }
@@ -581,5 +584,17 @@ final class AppModel {
            let url = games.first(where: { $0.deletingPathExtension().lastPathComponent == args[i + 1] }) {
             autoLaunched = true; launch(url)
         }
+    }
+}
+
+/// `--copy-out`: lists each file that would not copy in Documents/Logs/copied-skipped.txt and goes on with the rest.
+private final class SkipUncopyable: NSObject, FileManagerDelegate {
+    private let log = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Logs/copied-skipped.txt")
+    private var skipped = ""
+    override init() { super.init(); try? "".write(to: log, atomically: true, encoding: .utf8) }
+    func fileManager(_ fileManager: FileManager, shouldProceedAfterError error: Error, copyingItemAt srcURL: URL, to dstURL: URL) -> Bool {
+        skipped += "\(srcURL.path): \((error as NSError).localizedDescription)\n"
+        try? skipped.write(to: log, atomically: true, encoding: .utf8)
+        return true
     }
 }

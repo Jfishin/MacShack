@@ -310,39 +310,59 @@ NSString *MadeiraEngineDirectory(void) {
 // logging GameAssembly.dll: "M 0 1f80 0 0", 1.4e-45 * 8 = 0). FEX's enter_jit, where every return or jump from native
 // code to x86 code passes, now clears FZ and FIZ first (a cave in the zero padding at the end of .text). A game that
 // asks MXCSR for FTZ/DAZ itself gets it back only until its next call into native code; Apple's cores take denormals at
-// full speed. Madeira 0.2.0's xtajit64.dll only; any other build is left alone. enter_jit's first three instructions
-// (mrs x17, TPIDRRO_EL0 / and #~7 / ldr [x17, #0x898]) stay as they are: the engine finds that pattern and changes 0x898
-// to the thread-slot offset it measures (11-29: a hook inside it read 0 and every program faulted at start). x23 is
-// scratch (no x86 register lives there, and FEX's own way in already overwrites it).
+// full speed. The known xtajit64.dll builds only (0.2.0's, 0.3.4's); any other is left alone. enter_jit's first three
+// instructions (mrs x17, TPIDRRO_EL0 / and #~7 / ldr [x17, #0x898]) stay as they are: the engine finds that pattern and
+// changes 0x898 to the thread-slot offset it measures (11-29: a hook inside it read 0 and every program faulted at
+// start). x23 is scratch (no x86 register lives there, and FEX's own way in already overwrites it).
+// One cause is known since: Wine bug 60453, FPSR's exception bits restored into FPCR when a user-mode callback returns
+// (IOC lands on FIZ). 0.3.4 has the fix, off unless MADEIRA_IOS_CALLBACK_FPCR=1, which MadeiraEngineRun sets.
+static uint32_t branch(NSUInteger from, NSUInteger to) { return 0x14000000 | (((uint32_t)(to - from) >> 2) & 0x03ffffff); }
 static NSString *patchDenormalFlush(NSString *engine) {
-    static const struct { NSUInteger at; uint32_t was, now, dev[2]; } words[] = {   // dev: 11-29's two faulting versions
-        {0x117cf4, 0xd53bd071, 0xd53bd071, {0x1403d7c3, 0xd53bd071}},   // enter_jit: mrs x17, TPIDRRO_EL0
-        {0x117cf8, 0x927df231, 0x927df231, {0x927df231, 0x1403d7c2}},   //            and x17, x17, #~7
-        {0x117d04, 0x52800030, 0x1403d7bf, {0x52800030, 0x52800030}},   //   +0x10:   mov w16, #1 -> b cave
-        {0x20dc00, 0, 0xd53b4410, {0xd53b4410, 0x927df231}},            // cave: mrs x16, FPCR
-        {0x20dc04, 0, 0x927ffa17, {0x927ffa11, 0xd53b4410}},            //       and x23, x16, #~1          (FIZ)
-        {0x20dc08, 0, 0x9267faf7, {0x9267fa31, 0x927ffa17}},            //       and x23, x23, #~(1 << 24)  (FZ)
-        {0x20dc0c, 0, 0xca170210, {0xca110210, 0x9267faf7}},            //       eor x16, x16, x23           (flags untouched)
-        {0x20dc10, 0, 0xb4000050, {0xb4000050, 0xca170210}},            //       cbz x16, +8
-        {0x20dc14, 0, 0xd51b4417, {0xd51b4411, 0xb4000050}},            //       msr FPCR, x23
-        {0x20dc18, 0, 0x52800030, {0xd53bd071, 0xd51b4417}},            //       mov w16, #1
-        {0x20dc1c, 0, 0x17fc283b, {0x17fc2837, 0x17fc2838}},            //       b enter_jit + 0x14
-    };
-    const size_t n = sizeof words / sizeof *words;
+    static const struct { NSUInteger enter, cave; } builds[] = {{0x117cf4, 0x20dc00}, {0x14f98c, 0x265200}};   // 0.2.0, 0.3.4
     NSString *path = [engine stringByAppendingPathComponent:@"arm64ec-windows/xtajit64.dll"];
     NSMutableData *d = [NSMutableData dataWithContentsOfFile:path];
-    if (d.length < words[n - 1].at + 4) return @"xtajit64.dll missing";
+    if (!d) return @"xtajit64.dll missing";
     uint32_t *w = d.mutableBytes;
-    BOOL original = YES, patched = YES, dev0 = YES, dev1 = YES;
-    for (size_t i = 0; i < n; i++) {
-        uint32_t v = w[words[i].at / 4];
-        original &= v == words[i].was; patched &= v == words[i].now; dev0 &= v == words[i].dev[0]; dev1 &= v == words[i].dev[1];
+    for (size_t b = 0; b < sizeof builds / sizeof *builds; b++) {
+        NSUInteger enter = builds[b].enter, cave = builds[b].cave;
+        const struct { NSUInteger at; uint32_t was, now; } words[] = {
+            {enter, 0xd53bd071, 0xd53bd071},                     // enter_jit: mrs x17, TPIDRRO_EL0
+            {enter + 0x4, 0x927df231, 0x927df231},               //            and x17, x17, #~7
+            {enter + 0x10, 0x52800030, branch(enter + 0x10, cave)},   //       mov w16, #1 -> b cave
+            {cave, 0, 0xd53b4410},                               // cave: mrs x16, FPCR
+            {cave + 0x4, 0, 0x927ffa17},                         //       and x23, x16, #~1          (FIZ)
+            {cave + 0x8, 0, 0x9267faf7},                         //       and x23, x23, #~(1 << 24)  (FZ)
+            {cave + 0xc, 0, 0xca170210},                         //       eor x16, x16, x23           (flags untouched)
+            {cave + 0x10, 0, 0xb4000050},                        //       cbz x16, +8
+            {cave + 0x14, 0, 0xd51b4417},                        //       msr FPCR, x23
+            {cave + 0x18, 0, 0x52800030},                        //       mov w16, #1
+            {cave + 0x1c, 0, branch(cave + 0x1c, enter + 0x14)}, //       b enter_jit + 0x14
+        };
+        const size_t n = sizeof words / sizeof *words;
+        if (d.length < words[n - 1].at + 4) continue;
+        BOOL original = YES, patched = YES;
+        for (size_t i = 0; i < n; i++) {
+            uint32_t v = w[words[i].at / 4];
+            original &= v == words[i].was; patched &= v == words[i].now;
+        }
+        if (patched) return @"already";
+        if (!original) continue;
+        for (size_t i = 0; i < n; i++) w[words[i].at / 4] = words[i].now;
+        return [d writeToFile:path atomically:YES] ? @"patched" : @"not writable";
     }
-    original |= dev0 || dev1;
-    if (patched) return @"already";
-    if (!original) return @"not the expected xtajit64.dll: left alone";
-    for (size_t i = 0; i < n; i++) w[words[i].at / 4] = words[i].now;
-    return [d writeToFile:path atomically:YES] ? @"patched" : @"not writable";
+    return @"not a known xtajit64.dll: left alone";
+}
+
+// The engine's own constructor holds low address space for its app's JIT pool (madeira_early_va_claim) and, since 0.3,
+// up to 1152 MB above whatever is in the way. Play's pool exists before the engine loads, so that hold would only keep
+// the space from the game: given back at once.
+static NSString *releaseEnginePoolHold(void *engine) {
+    unsigned long *base = dlsym(engine, "madeira_early_pool_base"), *size = dlsym(engine, "madeira_early_pool_size");
+    if (!base || !size || !*size) return nil;
+    NSString *what = [NSString stringWithFormat:@"the engine's own pool hold given back (%lu MB at 0x%lx)", *size >> 20, *base];
+    vm_deallocate(mach_task_self(), *base, *size);
+    *base = 0; *size = 0;
+    return what;
 }
 
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
@@ -363,6 +383,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
 
     void *engine = dlopen(dylib.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL);   // GLOBAL: DXMT dlsyms macdrv_functions
     if (!engine) return [o stringByAppendingFormat:@"engine: not loaded (%s)\n", dlerror()];
+    NSString *hold = releaseEnginePoolHold(engine);
+    if (hold) [o appendFormat:@"engine: %@\n", hold];
     int (*wineserverStart)(const char *) = dlsym(engine, "wineserver_start");
     int (*wineProcessStart)(const char *) = dlsym(engine, "wine_process_start");
     void (*setLayer)(CAMetalLayer *) = dlsym(engine, "madeira_display_set_layer");
@@ -423,6 +445,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // key window, Play's, above its touch controls.
     if (!request[@"steamAppID"]) setenv("MADEIRA_NO_STEAM_IDENTITY", "1", 0);
     setenv("MADEIRA_WGI_HOST_PADS", "1", 0);
+    setenv("MADEIRA_IOS_CALLBACK_FPCR", "1", 0);   // see patchDenormalFlush
+    setenv("MADEIRA_EC_WOW_NTDLL", "1", 0);   // a 32-bit game under the 64-bit launcher gets its own aarch64 ntdll
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     setenv("MADEIRA_GAME_WINDOWS", "0", 0);
@@ -492,6 +516,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // reads the registry. Seeding is idempotent: wineserver_start's own call is then one stat of .update-timestamp.
     void (*seed)(const char *) = dlsym(engine, "madeira_seed_prefix_if_needed");
     if (seed) seed(prefix.fileSystemRepresentation);
+    NSUInteger dead = PlayRemoveDeadEngineLinks(prefix);
+    if (dead) [o appendFormat:@"engine: %lu dead links to an earlier engine's files removed\n", (unsigned long)dead];
     void (^beforeServer)(void) = request[@"beforeServer"];
     if (beforeServer) beforeServer();
     [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix

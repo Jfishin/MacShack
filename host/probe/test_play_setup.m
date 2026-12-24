@@ -278,6 +278,21 @@ int main(void) {
         check(PlayAmazonFuelParent(amazon, homeDir) == nil, @"dot-dot out of home: no parent");
         writeJSON(@{@"X": @"y"}, amazon);
         check(PlayAmazonFuelParent(amazon, homeDir) == nil, @"no FUEL_DIR: no parent");
+
+        // Links left by an earlier engine: only the dead ones into Windows/engine go.
+        NSString *sys = [real stringByAppendingPathComponent:@"pfx/drive_c/windows/system32"], *engineDir = [real stringByAppendingPathComponent:@"Windows/engine/arm64ec-windows"];
+        for (NSString *d in @[sys, engineDir]) [fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
+        [@"new" writeToFile:[engineDir stringByAppendingPathComponent:@"live.dll"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        [@"own" writeToFile:[sys stringByAppendingPathComponent:@"real.dll"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        void (^linkTo)(NSString *, NSString *) = ^(NSString *name, NSString *target) {
+            [fm createSymbolicLinkAtPath:[sys stringByAppendingPathComponent:name] withDestinationPath:target error:nil];
+        };
+        linkTo(@"live.dll", [engineDir stringByAppendingPathComponent:@"live.dll"]);
+        linkTo(@"dead.dll", [engineDir stringByAppendingPathComponent:@"gone.dll"]);
+        linkTo(@"other.dll", @"/elsewhere/gone.dll");
+        check(PlayRemoveDeadEngineLinks([real stringByAppendingPathComponent:@"pfx"]) == 1, @"one dead engine link");
+        NSArray *leftLinks = [[fm contentsOfDirectoryAtPath:sys error:nil] sortedArrayUsingSelector:@selector(compare:)];
+        check([leftLinks isEqualToArray:@[@"live.dll", @"other.dll", @"real.dll"]], @"live, foreign and real files stay");
         [fm removeItemAtPath:real error:nil];
         [fm removeItemAtPath:root error:nil];
         printf("play setup ok\n");
