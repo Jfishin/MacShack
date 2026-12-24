@@ -41,7 +41,7 @@ import Foundation
         let libraries = try! WindowsKit.layOut(cache: cache, into: root, unzip: { ShackSteamUnzip($0, $1) })
         let engine = root.appendingPathComponent("engine")
         let laidOut = WindowsKit.engineItems.map { $0 == "Madeira" ? WindowsKit.engineLibrary : $0 }
-            + ["arm64ec-windows/lsteamclient.dll", "aarch64-unix/lsteamclient.so", "steamapi-test.exe",
+            + ["arm64ec-windows/lsteamclient.dll", "aarch64-unix/lsteamclient.so", "steam/steamclient.dll", "steamapi-test.exe",
                "steam/steam.exe", "steam/msi.dll", "steam/macshack-launch.exe"]
             + WindowsKit.valveFiles.map { "steam/\($0.name)" }
         for item in laidOut { check(fm.fileExists(atPath: engine.appendingPathComponent(item).path), "engine/\(item) is laid out") }

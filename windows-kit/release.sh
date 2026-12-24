@@ -55,7 +55,7 @@ Built from https://github.com/Jfishin/MacShack, folder windows-kit/ with git tre
   $np_tag ($np_commit, $np_url),
   the commit that script pins, and $mingw_gcc
   Wine $WINE_COMMIT ($WINE_URL):
-    build tools, headers, import libraries, and winecrt0 + compiler-rt linked into lsteamclient.dll
+    build tools, headers, import libraries, and winecrt0 + compiler-rt linked into lsteamclient.dll and steamclient.dll
   $LLVM_MINGW ($LLVM_MINGW_URL)
   Madeira v$MADEIRA_VERSION's arm64ec-windows/ntdll.dll ($MADEIRA_IPA_URL): the detour's addresses
 d3dmetal/ (the D3DMetal engine's pieces; d3dmetal/build.sh):
@@ -66,7 +66,7 @@ d3dmetal/ (the D3DMetal engine's pieces; d3dmetal/build.sh):
   gptk/: Apple's Game Porting Toolkit $GPTK_VERSION redist files, unmodified (Game_Porting_Toolkit_4.0_beta_4.dmg,
     sha256 $GPTK_DMG_SHA256), under Apple's license, gptk/License.rtf: not GPL, not MacShack's
 EOF
-files="ntdll.patch.json arm64ec-windows/lsteamclient.dll aarch64-unix/lsteamclient.so steam/steam.exe steam/msi.dll
+files="ntdll.patch.json arm64ec-windows/lsteamclient.dll i386-windows/steamclient.dll aarch64-unix/lsteamclient.so steam/steam.exe steam/msi.dll
   steam/macshack-launch.exe steamapi-test.exe LICENSE NOTICE SOURCE notproton/NOTICE notproton/LICENSE.lsteamclient
   notproton/LICENSE.steam-shim licenses/madeira-wine-COPYING.LIB licenses/madeira-wine-compiler-rt.txt
   licenses/wine-COPYING.LIB licenses/wine-compiler-rt.txt licenses/wine-libc++.txt licenses/wine-libc++abi.txt

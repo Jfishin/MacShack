@@ -22,7 +22,7 @@ enum WindowsKit {
     static let kitVersion = 4
     static let kit = Download(name: "MacShack Windows kit \(kitVersion)",
                               url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-4/macshack-windows-kit-4.zip")!,
-                              sha256: "9d12bf5856c5efc0b6895008c921221ef0bb897a99f3a33ee6bd34dd279d3ded")
+                              sha256: "36cfde01ffb0143e3a70a3825b191b74ddad44a34a6d83872bee9a47a00b9e47")
     // Valve's Steam client packages NotProton v1.0.3 takes Steam's Windows files from (its valve-packages.manifest), from
     // the CDN Steam setup uses (SteamSetup.cdn). Downloaded on this device, never redistributed.
     static let valveCDN = URL(string: "https://client-update.fastly.steamstatic.com/")!
@@ -34,7 +34,6 @@ enum WindowsKit {
     ]
     struct ValveFile { let name: String, package: Int, path: String, sha256: String }   // package: index in valvePackages
     static let valveFiles = [
-        ValveFile(name: "steamclient.dll", package: 0, path: "legacycompat/steamclient.dll", sha256: "e9e961c914a418b6a3c597822bdc920bdea62c842ff42de23dc306331da563f8"),
         ValveFile(name: "steamclient64.dll", package: 0, path: "steamclient64.dll", sha256: "caba4826aa3501039d095aee1843a6bfb270fb43a3ab4455b2d6733223579fee"),
         ValveFile(name: "tier0_s64.dll", package: 1, path: "tier0_s64.dll", sha256: "30f7bb8d9b86006852493c26124ba253bd9e7ffd40a8b3c7254f86a9032c3be3"),
         ValveFile(name: "vstdlib_s64.dll", package: 1, path: "vstdlib_s64.dll", sha256: "99efb4c2ad47f90c803b5ee0bd6424916b28facb9fa2568845b1b1f58a36062a"),
@@ -83,7 +82,7 @@ enum WindowsKit {
     }
 
     /// `root` (Windows.new) from the verified downloads in `cache`: engine/ shaped as Madeira's app bundle (its engine
-    /// items; the kit's lsteamclient halves and steamapi-test.exe; steam/ with Valve's four files and the kit's steam.exe,
+    /// items; the kit's lsteamclient halves and steamapi-test.exe; steam/ with Valve's three files and the kit's steam.exe,
     /// msi.dll, macshack-launch.exe), NotProton's detour in its ntdll.dll, kit/ with the kit's notices. `unzip` is
     /// ShackSteamUnzip (nil on success). Returns the Mach-O libraries to sign for MacShack Play.
     static func layOut(cache: URL, into root: URL, unzip: (String, String) -> String?) throws -> [URL] {
@@ -117,7 +116,10 @@ enum WindowsKit {
                       "steam/steam.exe", "steam/msi.dll", "steam/macshack-launch.exe"] {
             try fm.moveItem(at: kitDir.appendingPathComponent(piece), to: engine.appendingPathComponent(piece))
         }
-        // Valve's four files, each checked against NotProton's pin.
+        // 32-bit games: their steam_api.dll loads steamclient.dll from the Steam folder, where the kit's lsteamclient stands in
+        // for Valve's (which needs Valve's tier0_s and vstdlib_s and a detour in the i386 ntdll.dll).
+        try fm.moveItem(at: kitDir.appendingPathComponent("i386-windows/steamclient.dll"), to: engine.appendingPathComponent("steam/steamclient.dll"))
+        // Valve's three files, each checked against NotProton's pin.
         for (index, package) in valvePackages.enumerated() {
             let dir = root.appendingPathComponent("valve\(index)")
             try unpack(package, into: dir)

@@ -72,7 +72,7 @@ screen, then shows only flat colour on both engines.
 
 Amazon, from Heroic (12-13, iPad Pro M5): sign-in works and the library shows; installs show Heroic's
 progress. Afterimage (Amazon, Windows 64-bit) installs and plays. Twinkle Star Sprites (Amazon, Windows 32-bit) installs,
-then MacShack Play stops about 16 s in: its engine cannot set up 32-bit Windows yet (table below).
+then MacShack Play stopped about 16 s in on Madeira 0.2.0; not retried on 0.3.4, which runs 32-bit games (table below).
 Amazon's variables (12-13): the ones nile sets (FUEL_DIR, AMAZON_GAMES_SDK_PATH, the three AMAZON_GAMES_FUEL_*) are set in the game prefix's registry (not yet tried on a device or with a game that uses Amazon's game SDK): MacShack Play writes them to HKCU\Environment, the two folders as Windows paths under `C:\macshack\amazon`; they are removed when the game ends or is stopped, and after a killed run usually stay until that game's next start. Afterimage does not use the SDK.
 
 Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
@@ -82,8 +82,8 @@ On Madeira 0.3.4 (12-24, iPad Pro M5), started and left at the title screen or m
 Big Breakaway (120), Spark 2, Waltz and Jam demo, Volvy's Adventure, ANIMAL WELL and Decline's Drops (60 where measured),
 Go Mecha Ball (its 40 fps limit), Queen's Domain demo; SHINOBI reached its loading animation in 4 minutes. MINDWAVE demo
 drew on its second start; the first lost its fixed address (0x140000000) to something else in the process. Marvel Cosmic
-Invasion ends at once: it is a .NET Framework game and the engine has no Wine Mono. A 32-bit test program runs, started
-by a 64-bit one as Steam's games are; no 32-bit game tried yet.
+Invasion ends at once: it is a .NET Framework game and the engine has no Wine Mono. 32-bit games run too:
+Have a Nice Death (Unity) starts and draws, and Voidigo (GameMaker) reaches its menu, both logged on to Steam.
 
 The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29.
 Native code the game's threads call into (Wine's unix side, Metal, Steam) can leave the CPU flushing denormals to zero,
@@ -116,8 +116,8 @@ Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each ru
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
-| Voidigo | 32-bit | Black, never draws (11-14) | Its process ends while starting. Windows setup left out Madeira's 32-bit set (`i386-windows`) until Madeira 0.3.4: retest; Twinkle Star Sprites (next row) shows the current device evidence for 32-bit games |
-| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Installs, then Play's engine cannot set up 32-bit Windows (WoW64) on iOS. Madeira's log (12-13): `[va-scan] FAILED window=0x10000..0x80000000 … errno=12`, `[alloc-fail] … STAGE=fixed-map at 0x10000`, then `Assertion failed: (!status), function build_wow64_parameters, file env_ios.c, line 1976`: memory below 2 GB can't be mapped. Likely true of any 32-bit Windows game; Voidigo (above) may be the same, or the missing 32-bit set |
+| Voidigo | 32-bit GameMaker | Main menu (12-24, Madeira 0.3.4), not played | It quit in half a second with code 0: `SteamAPI_Init` failed, as Valve's 32-bit `steamclient.dll` lacked `tier0_s.dll` and `vstdlib_s.dll`. 32-bit games now get the kit's own `steamclient.dll`, a 32-bit lsteamclient (`windows-kit/lsteamclient`). Have a Nice Death had the same failure but ran without Steam |
+| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0, and 0.3.4 runs 32-bit games. Installs, then Play's engine cannot set up 32-bit Windows (WoW64) on iOS. Madeira's log (12-13): `[va-scan] FAILED window=0x10000..0x80000000 … errno=12`, `[alloc-fail] … STAGE=fixed-map at 0x10000`, then `Assertion failed: (!status), function build_wow64_parameters, file env_ios.c, line 1976`: memory below 2 GB can't be mapped. Likely true of any 32-bit Windows game; Voidigo (above) may be the same, or the missing 32-bit set |
 | Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
 

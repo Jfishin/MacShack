@@ -415,13 +415,16 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // Unix halves of Play's own builtins (Windows/engine/aarch64-unix: lsteamclient, from windows-kit). This engine binds a
     // builtin it does not know to a stub table (its iOS loader keeps no unix_path for them), so Play loads each here, after
     // the engine whose exports they bind to, and hands its call table to the PE half: MONO_MACSHACK_UNIXLIB_<NAME> = the
-    // table's address (Madeira passes only Steam*, FNA3D_* and MONO_* variables to Windows; windows-kit's lsteamclient
-    // patch reads it).
+    // table's address, and MONO_MACSHACK_UNIXLIB32_<NAME> = that of its table for 32-bit games (Madeira passes only Steam*,
+    // FNA3D_* and MONO_* variables to Windows; windows-kit's lsteamclient patch reads them).
     NSString *unixDir = [dir stringByAppendingPathComponent:@"aarch64-unix"];
     for (NSString *so in [NSFileManager.defaultManager contentsOfDirectoryAtPath:unixDir error:nil]) {
         void *h = dlopen([unixDir stringByAppendingPathComponent:so].fileSystemRepresentation, RTLD_NOW);
         void *funcs = h ? dlsym(h, "__wine_unix_call_funcs") : NULL;
         NSString *name = [@"MONO_MACSHACK_UNIXLIB_" stringByAppendingString:so.stringByDeletingPathExtension.uppercaseString];
+        void *funcs32 = h ? dlsym(h, "macshack_unix_call_wow64_funcs") : NULL;
+        if (funcs32) setenv([name stringByReplacingOccurrencesOfString:@"UNIXLIB_" withString:@"UNIXLIB32_"].UTF8String,
+                            [NSString stringWithFormat:@"%llx", (unsigned long long)(uintptr_t)funcs32].UTF8String, 1);
         if (funcs) setenv(name.UTF8String, [NSString stringWithFormat:@"%llx", (unsigned long long)(uintptr_t)funcs].UTF8String, 1);
         [o appendFormat:@"engine: unix library %@: %s\n", so, funcs ? [NSString stringWithFormat:@"call table %p -> %@", funcs, name].UTF8String : h ? "no __wine_unix_call_funcs" : dlerror()];
     }

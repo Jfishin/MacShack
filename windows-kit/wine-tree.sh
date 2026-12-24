@@ -4,6 +4,8 @@
 # only what lsteamclient builds against: Wine's tools (winegcc, winebuild), its generated headers, config.h for the
 # unix half, and the seven import libraries the PE half links.
 #   build/wine-arm64ec
+# and the same for i386, whose libraries the 32-bit PE half links (a tree of its own: the first one's stays as Madeira's)
+#   build/wine-i386
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 . "$here/pins.sh"
@@ -26,5 +28,16 @@ libs="dlls/user32/arm64ec-windows/libuser32.a dlls/ws2_32/arm64ec-windows/libws2
 make -C "$tree" -j"$JOBS" __tooldeps__ include/all $libs
 for f in tools/winegcc/winegcc tools/winebuild/winebuild include/config.h $libs; do
   [ -e "$tree/$f" ] || { echo "==> $tree/$f was not built" >&2; exit 1; }
+done
+tree32=$b/wine-i386
+if [ ! -f "$tree32/Makefile" ]; then
+  mkdir -p "$tree32"
+  (cd "$tree32" && "$src/configure" --enable-win64 --without-x --without-freetype --without-fontconfig --enable-archs=arm64ec,i386)
+fi
+libs32=${libs//arm64ec-windows/i386-windows}
+# shellcheck disable=SC2086
+make -C "$tree32" -j"$JOBS" __tooldeps__ include/all $libs32
+for f in tools/winegcc/winegcc $libs32; do
+  [ -e "$tree32/$f" ] || { echo "==> $tree32/$f was not built" >&2; exit 1; }
 done
 echo "wine tree ok"

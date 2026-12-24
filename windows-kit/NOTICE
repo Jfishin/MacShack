@@ -24,7 +24,7 @@ notproton/, kept as it ships them):
     variant of NotProton's shim and resolver) and the detour bytes in ntdll.patch.json are GPL-3.0 (only), as the
     NotProton code they derive from.
   Madeira's Wine (https://github.com/willfaust/wine, LGPL-2.1-or-later): its build tools, headers and import
-  libraries. lsteamclient.dll also contains its winecrt0 (LGPL-2.1-or-later, licenses/madeira-wine-COPYING.LIB) and
+  libraries. lsteamclient.dll and the 32-bit steamclient.dll (the same source) also contain its winecrt0 (LGPL-2.1-or-later, licenses/madeira-wine-COPYING.LIB) and
   compiler-rt (University of Illinois/NCSA or MIT, licenses/madeira-wine-compiler-rt.txt), statically linked; source
   at that commit.
   mingw-w64 runtime (from llvm-mingw): macshack-launch.exe and steamapi-test.exe contain it, statically linked

@@ -1,25 +1,31 @@
 --- a/steamclient_main.c
 +++ b/steamclient_main.c
-@@ -52,6 +52,18 @@
- static CRITICAL_SECTION steamclient_cs = { NULL, -1, 0, 0, 0, 0 };
+@@ -53,6 +53,24 @@
  static HANDLE steam_overlay_event;
  static BOOL wsa_initialized;
-+
+ 
 +/* MacShack Play (iOS, Madeira's Wine): the engine keeps no unix_path for builtins it does not know and binds them
 + * to a stub table, so MacShack Play loads lsteamclient.so itself and passes the address of its __wine_unix_call_funcs
 + * in MONO_MACSHACK_UNIXLIB_LSTEAMCLIENT (Madeira passes only Steam*, FNA3D_* and MONO_* variables to Windows). Wine's
-+ * dispatcher indexes the handle as that table. */
++ * dispatcher indexes the handle as that table. A 32-bit game gets the one-entry table of unixlib.cpp's
++ * macshack_wow64_call instead (MONO_MACSHACK_UNIXLIB32_LSTEAMCLIENT). */
++#ifdef __i386__
++#define MACSHACK_UNIXLIB "MONO_MACSHACK_UNIXLIB32_LSTEAMCLIENT"
++#else
++#define MACSHACK_UNIXLIB "MONO_MACSHACK_UNIXLIB_LSTEAMCLIENT"
++#endif
 +static void macshack_unixlib_handle(void)
 +{
 +    char value[32];
 +
-+    if (GetEnvironmentVariableA( "MONO_MACSHACK_UNIXLIB_LSTEAMCLIENT", value, sizeof(value) ) && value[0])
++    if (GetEnvironmentVariableA( MACSHACK_UNIXLIB, value, sizeof(value) ) && value[0])
 +        __wine_unixlib_handle = (unixlib_handle_t)strtoull( value, NULL, 16 );
 +}
- 
++
  BOOL WINAPI DllMain(HINSTANCE instance, DWORD reason, void *reserved)
  {
-@@ -67,6 +79,7 @@
+     TRACE("(%p, %lu, %p)\n", instance, reason, reserved);
+@@ -67,6 +85,7 @@
              init_rtti( (char *)instance );
  #endif
              __wine_init_unix_call();
@@ -27,15 +33,157 @@
              break;
          case DLL_PROCESS_DETACH:
              CloseHandle(steam_overlay_event);
-@@ -83,7 +96,10 @@
+@@ -83,7 +102,15 @@
  
  NTSTATUS steamclient_call( unsigned int code, void *args, const char *name )
  {
 -    NTSTATUS status = WINE_UNIX_CALL( code, args );
++#ifdef __i386__
++    struct { UINT code; void *args; } call = { code, args };
++    NTSTATUS status = __wine_unix_call( __wine_unixlib_handle, 0, &call );
++#else
 +    /* MacShack Play: Madeira's dispatcher refuses codes above 0xfff (lsteamclient has ~6300). Wine's dispatcher indexes
 +     * the handle as the call table, so the table is reached in blocks of 4096: the handle moved to the block, the code
 +     * taken within it (the same function on any Wine). */
 +    NTSTATUS status = __wine_unix_call( __wine_unixlib_handle + (code & ~0xfffu) * sizeof(void *), code & 0xfff, args );
++#endif
  
      if (status == STATUS_ACCESS_VIOLATION)
      {
+@@ -149,7 +176,19 @@
+         FIXME("Too many interface versions.\n");
+         return NULL;
+     }
++
++#ifdef __i386__
++    /* MacShack Play: for a 32-bit game this module itself is steamclient.dll, so its .data is in use: a block of its own. */
++    if (!alloc_base)
++    {
++        static DECLSPEC_ALIGN(16) BYTE own_data[0x10000];
+ 
++        alloc_start = own_data;
++        alloc_end = own_data + sizeof(own_data);
++        *(unsigned int *)alloc_start = magic;
++        alloc_base = alloc_start + sizeof(unsigned int);
++    }
++#else
+     if (!alloc_base)
+     {
+         static const WCHAR steamclient64W[] = {'s','t','e','a','m','c','l','i','e','n','t','6','4','.','d','l','l',0};
+@@ -197,6 +236,7 @@
+             return NULL;
+         }
+     }
++#endif
+ 
+     if (alloc_end - alloc_base < size)
+     {
+--- a/steamclient_structs.h
++++ b/steamclient_structs.h
+@@ -36,6 +36,13 @@
+ #define U_STDCALL
+ #endif
+ 
++#if defined(__cplusplus) && defined(WINE_UNIX_LIB)
++/* MacShack Play: on iOS nothing can be mapped below 4 GB, so Madeira gives each 32-bit process a 4 GB window at a
++ * 4 GB boundary: a 32-bit pointer is an offset into it, and a pointer into it is one again when cut to 32 bits.
++ * Set for each call by macshack_wow64_call (unixlib.cpp). */
++extern __thread uintptr_t macshack_wow64_base;
++#endif
++
+ #if defined(__cplusplus)
+ template< typename T >
+ #endif /* __cplusplus */
+@@ -56,6 +63,9 @@
+     }
+     operator Type() const
+     {
++#ifdef WINE_UNIX_LIB
++        if (this->value) return (Type)(macshack_wow64_base + this->value);
++#endif
+         return (Type)(UINT_PTR)this->value;
+     }
+ #endif /* __cplusplus */
+--- a/unixlib.cpp
++++ b/unixlib.cpp
+@@ -775,18 +775,26 @@
+         install();
+ }
+ #endif /* __APPLE__ */
++
++static void forget_buffers(void);
++
++/* MacShack Play: one handle for both instantiations of steamclient_init: the 64-bit steam.exe and the 32-bit game it
++ * starts share this process, and the library loads once. */
++static void *steamclient;
+ 
+ template< typename Params >
+ static NTSTATUS steamclient_init( Params *params, bool wow64 )
+ {
+     char path[PATH_MAX], resolved_path[PATH_MAX];
+-    static void *steamclient;
+ 
+     g_tmppath = params->g_tmppath;
+ 
+     sync_env_var( "SteamAppId", params->steam_app_id_unset, params->steam_app_id );
+     sync_env_var( "IgnoreChildProcesses", params->ignore_child_processes_unset, params->ignore_child_processes );
+ 
++    if (wow64)   /* MacShack Play: a new process in this window; what is cached belongs to the one before it */
++        forget_buffers();
++
+     if (steamclient) return 0;
+ 
+ #ifdef __APPLE__
+@@ -824,7 +832,7 @@
+ 
+     if (!(steamclient = dlopen( path, RTLD_NOW )))
+     {
+-        ERR( "unable to load native steamclient library\n" );
++        ERR( "unable to load native steamclient library: %s\n", debugstr_a(dlerror()) );
+         return -1;
+     }
+ 
+@@ -863,7 +871,16 @@
+ }
+ 
+ static pthread_mutex_t buffer_cache_lock = PTHREAD_MUTEX_INITIALIZER;
+-static std::unordered_map< struct u_buffer, void * > buffer_cache;
++/* MacShack Play: every Windows process of a session shares this library, so a 32-bit one (the key: its window's base,
++ * 0 for the 64-bit ones) must not be handed a string cached in another's memory. */
++static std::unordered_map< uintptr_t, std::unordered_map< struct u_buffer, void * > > buffer_caches;
++
++static void forget_buffers(void)
++{
++    pthread_mutex_lock( &buffer_cache_lock );
++    buffer_caches.erase( macshack_wow64_base );
++    pthread_mutex_unlock( &buffer_cache_lock );
++}
+ 
+ template< typename Params >
+ static NTSTATUS steamclient_get_unix_buffer( Params *params, bool wow64 )
+@@ -872,6 +889,7 @@
+     struct rb_entry *ptr;
+ 
+     pthread_mutex_lock( &buffer_cache_lock );
++    auto &buffer_cache = buffer_caches[wow64 ? macshack_wow64_base : 0];
+     auto iter = buffer_cache.find( params->buf );
+     if (iter != buffer_cache.end()) params->ptr = iter->second;
+     else
+@@ -1664,3 +1682,17 @@
+     delete[] m_ppStrings;
+ }
+ #endif
++
++/* MacShack Play: every unix call of a 32-bit game, made by steamclient_main.c's steamclient_call with the code and the
++ * 32-bit args pointer. `args` itself comes converted (into the caller's window, see ptr32), which gives the window's base.
++ * One entry, so Madeira's limit of 0xfff on codes does not matter here. */
++__thread uintptr_t macshack_wow64_base;
++
++static NTSTATUS macshack_wow64_call( void *args )
++{
++    struct { uint32_t code, args; } *call = (decltype(call))args;
++    macshack_wow64_base = (uintptr_t)args & ~(uintptr_t)0xffffffff;
++    return __wine_unix_call_wow64_funcs[call->code]( call->args ? (void *)(macshack_wow64_base + call->args) : NULL );
++}
++
++extern "C" const unixlib_entry_t macshack_unix_call_wow64_funcs[] = { macshack_wow64_call };
