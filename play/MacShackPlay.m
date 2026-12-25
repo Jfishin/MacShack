@@ -620,8 +620,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
             static BOOL told;
             if (MadeiraEngineStaysBlack() == told) return;
             told = !told;
-            say(told ? @"Still black? A game without 3D can't fill the whole screen here.\nIn MacShack, hold its tile and tap Stop. Then try a larger "
-                        "Resolution there, or set the game to run in a window." : nil);
+            say(told ? @"Still black? The game may still be loading.\nWithout 3D it can't fill the whole screen here: in MacShack, hold its tile and tap "
+                        "Stop, then try a larger Resolution there, or set the game to run in a window." : nil);
         }];
     }
     if (meetMacShack()) { askJIT(); watchForQuit(^{
