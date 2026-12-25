@@ -36,6 +36,7 @@ final class AppModel {
     var question: AddQuestion?
     var adding: Adding?
     var playing: URL?               // a Windows game that is out in MacShack Play
+    var scans = 0                   // how often the games were read: the pins read their pictures again too
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for
     @ObservationIgnored private var starting: String?   // the game `preparing` is for, when it is a start
     @ObservationIgnored private var hostRoot: UIViewController?
@@ -115,6 +116,7 @@ final class AppModel {
         jitGames = Set(games.filter { ShackInstaller.requiresJIT(atAppPath: $0.path) })
         intelGames = Set(games.filter { ShackInstaller.translates(atAppPath: $0.path) })
         scanWindows()
+        scans += 1
     }
 
     // What a tile shows: the folder name, which is also the key for saves, logs and settings.

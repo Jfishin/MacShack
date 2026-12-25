@@ -30,7 +30,7 @@ struct DesktopIcons: View {
             }
             if state.moving != nil { hint }
         }
-        .task(id: state.pins.all) { await load() }
+        .task(id: state.pins.all.map(\.id) + ["\(state.scans)"]) { await load() }
         .onChange(of: dragging) { _, on in if !on && drag != nil { withAnimation(.snappy(duration: 0.2)) { drag = nil } } }
         .onChange(of: state.moving) { _, id in if id == nil { drag = nil } }
         .onDisappear { state.moving = nil }
@@ -158,12 +158,13 @@ struct DesktopIcons: View {
         withAnimation(.snappy(duration: 0.22)) { state.newWindow(.files, at: folder) }
     }
 
+    // Steam's art stays as it is; a game of Local Games has another picture with other files or another program.
     private func load() async {
         let pins = state.pins.all, roots = state.fileRoots
-        for pin in pins where pictures[pin.id] == nil && pin.kind != .folder {
+        for pin in pins where pin.kind == .local || pin.kind == .steam && pictures[pin.id] == nil {
             let image = await Task.detached(priority: .utility) { pin.picture(roots).flatMap { FilesWindow.thumbnail($0, side: 256) } }.value
             guard !Task.isCancelled else { return }
-            if let image { pictures[pin.id] = image }
+            pictures[pin.id] = image
         }
     }
 }

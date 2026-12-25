@@ -21,6 +21,7 @@ final class DesktopState {
     var files: [Int: FilesWindowState] = [:]   // each Files window's folder, history and choices (FilesWindow.swift)
     var fileRoots = FileRoots(container: URL(fileURLWithPath: NSHomeDirectory()), group: nil)   // LauncherView adds the App Group
     let pins = DesktopPins()
+    var scans = 0   // changes when Local Games was read again: a pin's game may have another picture now
     var problem: String?   // something Files could not do: shown as the notice card
     var pane: SettingsPane = .steam
     var menuOpen = false

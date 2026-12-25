@@ -98,6 +98,7 @@ struct LauncherView: View {
             }
             app.openPage = nil
         }
+        .onChange(of: app.scans) { _, n in desk.scans = n }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in status = Self.menuStatus() }
