@@ -368,7 +368,9 @@ import UniformTypeIdentifiers
             // A name that only says what kind of copy it is gives way to the program's
             ("WindowsNoEditor", "Dusk.exe", "Dusk"), ("Build", "bin/CaveRun.exe", "Cave Run"), ("x64", "Dusk.exe", "Dusk"), ("Windows.zip", "Dusk.exe", "Dusk"),
             ("win-unpacked", "Tiny Town.exe", "Tiny Town"), ("build (3).zip", "Dusk.exe", "Dusk"), ("Archive.zip", "Hero_Quest/www/Game.exe", "Hero Quest"),
-            ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Documents", "Racer.exe", "Racer"), ("Desktop", "bin/Racer.exe", "Racer"), ("My Games", "Racer.exe", "Racer"), ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
+            ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Documents", "Racer.exe", "Racer"), ("Desktop", "bin/Racer.exe", "Racer"), ("My Games", "Racer.exe", "Racer"),
+            ("GOG Games", "Hero Quest/bin/Game.exe", "Hero Quest"), ("Program Files (x86)", "Racer/Racer.exe", "Racer"), ("common", "Racer.exe", "Racer"),
+            ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
             // Joined emoji and letters stay so. Nothing else that is invisible does, nor a joiner that joins nothing
             ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family.zip", nil, "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family"), ("می\u{200C}خواهم.exe", nil, "می\u{200C}خواهم"),
             ("a\u{200B}b\u{FEFF}c\u{200F}.exe", nil, "a b c"), ("\u{200D}Dash\u{200C}.exe", nil, "Dash"), ("\u{200C}\u{200D}", "Dusk.exe", "Dusk"), ("\u{200D}", nil, "Game"),

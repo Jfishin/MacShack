@@ -144,7 +144,8 @@ enum GameChoice {
         "", "game", "launcher", "main", "start", "play", "run", "app", "player", "client", "nw", "setup", "install", "installer",
         "windows", "windowsnoeditor", "win", "win32", "win64", "winunpacked", "standalonewindows", "standalonewindows64", "x64", "x86", "pc",
         "mac", "macos", "osx", "build", "builds", "release", "final", "export", "output", "dist", "bin", "binaries",
-        "archive", "files", "download", "downloads", "documents", "desktop", "games", "mygames", "newfolder", "untitledfolder",
+        "archive", "files", "download", "downloads", "documents", "desktop", "games", "mygames", "goggames", "programfiles", "steamapps", "common",
+        "newfolder", "untitledfolder",
     ]
 
     private static func tidy(_ file: String) -> String {
