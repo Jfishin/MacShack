@@ -137,7 +137,12 @@ enum GameChoice {
     /// folder's name too.
     static func name(_ file: String, program: String? = nil) -> String {
         let folders = parts(program ?? "").map(tidy), own = folders.suffix(1) + folders.dropLast(), given = tidy(file)
-        return ([given] + own).first { !vague.contains(letters($0)) } ?? (own + [given]).first { !$0.isEmpty } ?? "Game"
+        let says = vague.contains(letters(tidy(once(file)))) ? [] : [given]        // nor does "windows 2.zip"
+        return (says + own).first { !vague.contains(letters($0)) } ?? (own + [given]).first { !$0.isEmpty } ?? "Game"
+    }
+    /// The name before a second download got a number: Racer.zip is "Racer 2.zip" on iOS, "Racer-2.zip" on a Mac, else "Racer (1).zip".
+    static func once(_ file: String) -> String {
+        file.replacingOccurrences(of: #"([ -]\d{1,2}| ?\(\d{1,2}\))(?=(\.\w+)?$)"#, with: "", options: .regularExpression)
     }
     /// Names that say nothing about the game.
     private static let vague: Set = [

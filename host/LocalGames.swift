@@ -309,7 +309,8 @@ enum LocalGames {
         }
         // One of several games is called after its own folder, none after a stick.
         let isOneOf = choice.contains { !$0.path.parts.starts(with: above) }
-        var title = GameChoice.name(isOneOf ? path[depth - 1] : isVolume(picked) ? "" : source.name, program: program.path)
+        let file = isOneOf ? path[depth - 1] : isVolume(picked) ? "" : source.name
+        var title = GameChoice.name(file, program: program.path)
         while isApp(title) { title.removeLast(4) }
 
         // Where it goes, and all that can be said against it before the copy
@@ -324,7 +325,8 @@ enum LocalGames {
             }
             if exists(place) { throw Failure("“\(title)” is already in MacShack's Staging folder. Prepare it or delete it there.") }
         } else {
-            place = try self.place(title, clash, group)
+            let first = GameChoice.name(GameChoice.once(file), program: GameChoice.once(program.path))
+            place = try self.place(title, first: first, file == exe ? nil : exe, clash, group)
             title = name(of: place)
             if exe.utf8.count > 460 {       // it cuts C:\Program Files (x86)\Steam\steamapps\common\Game\… off at 511
                 throw Failure("The folders around “\(path.last!)” have too long names for MacShack's Windows engine. "
@@ -378,15 +380,19 @@ enum LocalGames {
     }
 
     // The folder for a name. .replace: also one with only a deleted game's saves in it. Names are the same in any case and
-    // Unicode form, as some disks have it.
-    private static func place(_ title: String, _ clash: Clash, _ group: URL) throws -> URL {
+    // Unicode form, as some disks have it. first: the name before a second download got its number. The game there is asked
+    // about when it has this program too (exe; nil: a lone .exe, which has the number itself): a new version of it, or a sequel.
+    private static func place(_ title: String, first: String, _ exe: String?, _ clash: Clash, _ group: URL) throws -> URL {
         let all = names(in: root(group))
         func folder(_ name: String) -> URL {
             root(group).appendingPathComponent(all.first { $0.compare(name, options: .caseInsensitive) == .orderedSame } ?? name, isDirectory: true)
         }
+        func there(_ game: URL) -> String? { ["game.json", "pfx", "Kept"].first { exists(game.appendingPathComponent($0)) } }
         var game = folder(title), number = 2
-        while clash != .replace, let there = ["game.json", "pfx", "Kept"].first(where: { exists(game.appendingPathComponent($0)) }) {
-            if clash == .ask { throw Taken(game: game, savesOnly: there != "game.json") }
+        if clash != .keepBoth, there(game) == nil, let its = there(folder(first)),
+           its != "game.json" || exe.map({ exists(folder(first).appendingPathComponent("Game/" + $0)) }) ?? true { game = folder(first) }
+        while clash != .replace, let its = there(game) {
+            if clash == .ask { throw Taken(game: game, savesOnly: its != "game.json") }
             (game, number) = (folder("\(title) \(number)"), number + 1)
         }
         return game

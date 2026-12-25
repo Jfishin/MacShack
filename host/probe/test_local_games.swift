@@ -33,7 +33,7 @@ import zlib
         if words.count == 2 { base = URL(fileURLWithPath: words[1], isDirectory: true) }
         base.appendPathComponent("local-games-\(UUID().uuidString)", isDirectory: true)
         (group, staging) = (url("Group"), url("Documents/Staging"))
-        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try broughtAlong(); try chosen(); try queries()
+        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try secondDownloads(); try broughtAlong(); try chosen(); try queries()
         #if os(macOS)
         try otherDisks(); try steps()
         #endif
@@ -525,6 +525,57 @@ import zlib
         check(LocalGames.list(group)[back] != nil && ask(back) == nil, "listed, but its program is gone")
         check(try add("v2/Racer.zip", .replace) == back && texts(back)["game/slot 1.sav"] == "beside it", "added again, with them")
         try LocalGames.delete(back, saves: true)
+    }
+
+    /// The next version often has the first one's name, and the browser gives it a number. So has a sequel: both are asked about,
+    /// but not a sequel whose program has a name of its own.
+    static func secondDownloads() throws {
+        func asks(_ path: String, _ name: String, savesOnly: Bool = false) {
+            do { check(false, "\(path) goes in as \(LocalGames.name(of: try add(path)))") } catch {
+                check(error as? LocalGames.Taken == LocalGames.Taken(game: folder(name), savesOnly: savesOnly), "\(path): \(error)")
+            }
+        }
+        let numbers = [" 2", " 12", "-2", " (1)", "(1)"]
+        for name in ["Hopper", "MyHopper"] {
+            for number in [""] + numbers { write("again/\(name)\(number).exe", exe()) }
+            var game = try add("again/\(name).exe")
+            write(at: game.path + "/Game/a.sav", Data("mine".utf8), date: nil)
+            for number in numbers {
+                asks("again/\(name)\(number).exe", LocalGames.name(of: game))
+                check(try add("again/\(name)\(number).exe", .replace) == game && read(game, "Game/a.sav") == Data("mine".utf8), "\(name)\(number): its saves stay")
+            }
+            // A deleted one's saves are offered for it too, and for the first one also when a sequel is there
+            game = try add("again/\(name) 2.exe", .keepBoth)
+            check(LocalGames.name(of: game) == name + " 2" && read(game, "Game/a.sav") == nil, "Keep Both: \(game)")
+            let first = folder(name == "Hopper" ? name : "My Hopper")
+            try LocalGames.delete(first, saves: false)
+            for file in ["", "-2"] { asks("again/\(name)\(file).exe", LocalGames.name(of: first), savesOnly: true) }
+            for game in [first, game] { try LocalGames.delete(game, saves: true) }
+        }
+        // A .zip and a folder keep the names in them
+        for number in ["", " 2", "-2"] { zip("again/hopper-windows\(number).zip", ["Hopper.exe": exe(), "a": Data()]); zip("again/windows\(number).zip", ["Newt/Game.exe": exe(), "Newt/a": Data()]) }
+        for (file, name) in ["hopper-windows": "hopper", "windows": "Newt"] {
+            let game = try add("again/\(file).zip")
+            check(LocalGames.name(of: game) == name, "\(file): \(game)")
+            for number in [" 2", "-2"] { asks("again/\(file)\(number).zip", name) }
+            // Another game whose .zip had that name too
+            zip("other/\(file) 2.zip", ["Moth.exe": exe(), "a": Data()])
+            let other = try add("other/\(file) 2.zip")
+            check(LocalGames.name(of: other) == (file == "windows" ? "Moth" : "hopper-windows 2"), "\(file) 2: \(other)")
+            try LocalGames.delete(other, saves: true)
+            try LocalGames.delete(game, saves: true)
+        }
+        for (folder, program) in ["Rat": "Rat.exe", "Rat 2": "Rat 2.exe", "Rat 3": "Rat.exe"] { write("again/\(folder)/\(program)", exe()); write("again/\(folder)/a") }
+        let rats = [try add("again/Rat"), try add("again/Rat 2")]
+        check(rats.map(LocalGames.name) == ["Rat", "Rat 2"], "a sequel: \(rats)")
+        asks("again/Rat 3", "Rat")
+        for rat in rats { try LocalGames.delete(rat, saves: true) }
+        // With only the sequel there, the first game is no version of it
+        for name in ["Vole 2", "Vole", "Vole_v1.1-2"] { write("again/\(name).exe", exe()) }
+        let sequel = try add("again/Vole 2.exe"), vole = try add("again/Vole.exe")
+        check(LocalGames.name(of: vole) == "Vole" && LocalGames.name(of: sequel) == "Vole 2", "beside its sequel: \(vole)")
+        asks("again/Vole_v1.1-2.exe", "Vole")
+        for game in [sequel, vole] { try LocalGames.delete(game, saves: true) }
     }
 
     /// Saves that came with the folder that was picked, as from a PC. They are the player's too, but a new version's own win
