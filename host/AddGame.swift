@@ -315,9 +315,9 @@ struct WindowsTile: View {
             if app.runs(url) { Button("Stop", systemImage: "stop.circle", role: .destructive) { ShackPlayRequestQuit() } }
             WindowsChoices(name: name)
             Group {
-                Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.runs(url))
+                Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.busy || app.runs(url))
                 Button("View Log", systemImage: "doc.text") { showLog = true }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.runs(url))
+                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.busy || app.runs(url))
             }
         }
         .alert("Delete “\(name)”?", isPresented: $confirmDelete) {
