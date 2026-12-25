@@ -47,6 +47,9 @@ void MadeiraEnginePointer(int x, int y, unsigned flags, unsigned data);
 BOOL MadeiraEngineCursorShown(void);
 // The program's screen size now (a game may change the display mode); zero before a program runs.
 CGSize MadeiraEngineScreen(void);
+// A point of the program's picture (0...1 from its top left) as a position on that screen: the picture of a game that runs
+// in a window is only the inside of the window. Main thread.
+CGPoint MadeiraEnginePoint(double x, double y, CGSize screen);
 // Whether plain Windows windows (a message box, a launcher, a game without 3D) have the screen, not a game's 3D picture.
 // They show as the whole Windows screen (MadeiraEngineScreen) fitted into Play's view. Main thread.
 BOOL MadeiraEngineShowsPlainWindows(void);

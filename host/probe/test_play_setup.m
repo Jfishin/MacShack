@@ -9,6 +9,8 @@
 // (it took the session down) and one never reached all stay with "done": false, so the next launch starts the game;
 // all worked leaves []. A step queued before the kit skipped GOG's redistributables (ISI's script interpreter) is
 // skipped and leaves the file. The engine's 120 s first-frame deadline starts once the steps are over.
+// A finger or the mouse on the picture lands where the picture shows it: in the client area of a game that runs in a
+// window, over the whole Windows screen otherwise, never beside the screen.
 //   clang -fobjc-arc -Iplay play/PlaySetup.m host/probe/test_play_setup.m -framework Foundation -o /tmp/t && /tmp/t
 // expect `play setup ok`.
 #import <sys/stat.h>
@@ -293,6 +295,18 @@ int main(void) {
         check(PlayRemoveDeadEngineLinks([real stringByAppendingPathComponent:@"pfx"]) == 1, @"one dead engine link");
         NSArray *leftLinks = [[fm contentsOfDirectoryAtPath:sys error:nil] sortedArrayUsingSelector:@selector(compare:)];
         check([leftLinks isEqualToArray:@[@"live.dll", @"other.dll", @"real.dll"]], @"live, foreign and real files stay");
+
+        // A point of the picture as a Windows-screen pixel, on a screen of 1280x720.
+        CGSize screen = {1280, 720};
+        CGRect all = {{0, 0}, screen}, window = {{240, 70}, {800, 600}}, tooLarge = {{-100, -50}, {1920, 1080}};
+        BOOL (^lands)(double, double, CGRect, int, int) = ^BOOL(double x, double y, CGRect shown, int px, int py) {
+            CGPoint p = PlayScreenPoint(x, y, shown, screen);
+            return p.x == px && p.y == py;
+        };
+        check(lands(0, 0, all, 0, 0) && lands(1, 1, all, 1279, 719) && lands(0.5, 0.2501, all, 640, 180), @"a full-screen game: the whole screen");
+        check(lands(0, 0, window, 240, 70) && lands(1, 1, window, 1039, 669) && lands(0.5, 0.5, window, 640, 370), @"a game in a window: its client area");
+        check(lands(-0.2, -0.2, window, 240, 70) && lands(1.2, 1.2, window, 1039, 669), @"the mouse beside the picture: its edge");
+        check(lands(0, 0, tooLarge, 0, 0) && lands(1, 1, tooLarge, 1279, 719), @"a window larger than the screen: never off the screen");
         [fm removeItemAtPath:real error:nil];
         [fm removeItemAtPath:root error:nil];
         printf("play setup ok\n");

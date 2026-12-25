@@ -302,6 +302,12 @@ BOOL PlayFirstFrameOverdue(CFAbsoluteTime now, CFAbsoluteTime *clock, NSString *
     return now - *clock > 120;
 }
 
+CGPoint PlayScreenPoint(double x, double y, CGRect shown, CGSize screen) {
+    double left = shown.origin.x + (int)MIN(MAX(x, 0) * shown.size.width, shown.size.width - 1);
+    double top = shown.origin.y + (int)MIN(MAX(y, 0) * shown.size.height, shown.size.height - 1);
+    return (CGPoint){MIN(MAX(left, 0), screen.width - 1), MIN(MAX(top, 0), screen.height - 1)};
+}
+
 // A value in the form Wine saves it: \ and " escaped, every UTF-16 unit below 0x20 or above 0x7e as \x plus 4 hex digits.
 // That leaves the file pure ASCII, so it reads the same whatever encoding the loader assumes (Madeira's parse_strW
 // decodes UTF-8; the file is written back as Latin-1 here), and it matches what Wine writes when it saves the key.

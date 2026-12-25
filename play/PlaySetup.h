@@ -44,6 +44,10 @@ NSString *PlaySetupRecord(NSString *setupPath, NSArray<NSDictionary *> *requests
 // steps): the clock stays where it started, as before. YES once 120 s have passed on it.
 BOOL PlayFirstFrameOverdue(CFAbsoluteTime now, CFAbsoluteTime *clock, NSString *_Nullable waitFor);
 
+// A point of the program's picture (0...1 from its top left) as a pixel of the Windows screen: in `shown`, the part of the
+// screen that the picture is, and always on the screen.
+CGPoint PlayScreenPoint(double x, double y, CGRect shown, CGSize screen);
+
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,
 // AMAZON_GAMES_FUEL_PRODUCT_SKU, AMAZON_GAMES_FUEL_DISPLAY_NAME) for the game's Wine process. The host writes them to a file (<compat>/macshack-amazon.json, mode 0600)
 // rather than into the launch URL, so the account's display name and entitlement id stay out of every log; Play reads

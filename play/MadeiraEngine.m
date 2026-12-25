@@ -229,11 +229,18 @@ BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClie
 }
 @end
 
+CGPoint MadeiraEnginePoint(double x, double y, CGSize screen) {
+    CGRect shown = {CGPointZero, screen};
+    int left, top, width, height;
+    if (g_plainWindows && g_gameClientRect(&left, &top, &width, &height)) shown = CGRectMake(left, top, width, height);
+    return PlayScreenPoint(x, y, shown, screen);
+}
+
 void MadeiraEngineTouch(NSInteger phase, double x, double y) {
     if (phase < 0 || phase > 2 || !g_touch[phase]) return;
     CGSize screen = MadeiraEngineScreen();   // game coordinates, as Madeira's mapTouch
-    int w = screen.width ? (int)screen.width : 960, h = screen.height ? (int)screen.height : 540;
-    g_touch[phase]((int)MIN(x * w, w - 1), (int)MIN(y * h, h - 1));
+    CGPoint p = MadeiraEnginePoint(x, y, CGSizeMake(screen.width ?: 960, screen.height ?: 540));
+    g_touch[phase]((int)p.x, (int)p.y);
     g_touches++;
 }
 

@@ -80,9 +80,8 @@ static void moveTo(CGPoint p) {
     CGRect r = [[gView valueForKey:@"pictureRect"] CGRectValue];
     CGSize screen = MadeiraEngineScreen();
     if (CGRectIsEmpty(r) || !screen.width) return;
-    int x = (int)MIN(MAX((p.x - r.origin.x) / r.size.width, 0) * screen.width, screen.width - 1);
-    int y = (int)MIN(MAX((p.y - r.origin.y) / r.size.height, 0) * screen.height, screen.height - 1);
-    MadeiraEnginePointer(x, y, kMove | kAbsolute, 0);
+    CGPoint at = MadeiraEnginePoint((p.x - r.origin.x) / r.size.width, (p.y - r.origin.y) / r.size.height, screen);
+    MadeiraEnginePointer((int)at.x, (int)at.y, kMove | kAbsolute, 0);
     static CGSize noted;
     if (!CGSizeEqualToSize(noted, screen)) { noted = screen; ShackPlayInputNote([NSString stringWithFormat:@"the program's screen is %dx%d, its picture %@", (int)screen.width, (int)screen.height, NSStringFromCGRect(r)]); }
     gAbsolute++; countNote();
