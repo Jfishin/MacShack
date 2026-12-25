@@ -231,24 +231,31 @@ import SwiftUI
         expect(app.runs(URL(fileURLWithPath: game("Owl").path)) && !app.runs(game("Dash")), "Owl runs")
         app.delete(game("Owl"), saves: true)
         expect(app.windowsGames[game("Owl")] != nil && !app.busy, "not deleted while it runs")
+        write("Group/play-run-play.txt", Data("Owl's, so far".utf8))
         await start("Dash")
-        expect(app.runs(game("Owl")) && app.error == nil, "Play said no: \(String(describing: app.playing))")
-        // Its end: the report is its log, and says whether there was a picture
-        let none = "ended without showing anything. View Log in its menu says more."
+        expect(app.runs(game("Owl")) && app.error == nil && log("Dash") == "no log", "Play said no: \(String(describing: app.playing)), \(log("Dash"))")
+        // Its end: the report is its log. The status says why it did not start, Play's own lines whether there was a picture
         await end(0, "engine: first frame 2.0 s after start; 900 presents")
-        expect(app.playing == nil && app.error == nil && log("Owl") == "engine: first frame 2.0 s after start; 900 presents", "\(app.error ?? "") \(log("Owl"))")
-        for (name, status, report, words) in [("Owl", 0, "engine: NO frame in 120 s; 0 presents", "“Owl” \(none)"), ("Owl", 126, "no JIT pool (debugger not attached)", "“Owl” \(none)"),
-                                              ("Dash", 0, "engine: NO frame in 120 s; 0 presents", "“Dash” \(none) It may need its other files: add the game's whole folder."),
-                                              ("Owl", 0, "engine: NO frame in 120 s; 0 presents\nengine: 40 images of plain windows", nil), ("Owl", ENOENT, nil, nil)] as [(String, Int32, String?, String?)] {
+        write("Documents/Logs/play-run.txt", Data("MacShack's own lines".utf8))        // the log when Play wrote none
+        let blank = "engine: NO frame in 120 s; 0 presents", tail = "\n--- madeira-log.txt (tail)\n"
+        let none = "ended without showing anything. View Log in its menu says more.", files = " It may need its other files: add the game's whole folder."
+        let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
+        for (name, status, report, words) in [
+            ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
+            ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
+            ("Owl", 0, blank, none), ("Dash", 0, blank + tail + "engine: first frame; images of plain windows", none + files),     // one .exe
+            ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "Steam asked the program to stop", nil),      // Stop
+            ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool, the game does not start", noJIT),
+            ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool, the game does not start", noJIT),
+            ("Dash", -1, "MacShack Play: Dash.exe", nil), ("Dash", ENOENT, nil, nil),       // closed in the app switcher; not installed
+            ("Dash", EBUSY, nil, "did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."),
+            ("Dash", ETIMEDOUT, nil, "did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."),
+        ] as [(String, Int32, String?, String?)] {
             await start(name)
             await end(status, report)
-            expect(app.error == words && app.playing == nil && (report == nil || log(name) == report), "\(name), \(report ?? "no report"): \(app.error ?? "nothing said"), \(log(name))")
+            expect(app.error == words.map { "“\(name)” \($0)" } && app.playing == nil && log(name) == report ?? "MacShack's own lines",
+                   "\(name), \(status), \(report ?? "no report"): \(app.error ?? "nothing said"), \(log(name))")
         }
-        // Play did not open: MacShack's own lines
-        write("Documents/Logs/play-run.txt", Data("MacShack play run".utf8))
-        await start("Owl")
-        await end(ETIMEDOUT, nil)
-        expect(app.error == "“Owl” \(none)" && log("Owl") == "MacShack play run", app.error ?? "")
         app.error = nil
     }
     static func log(_ name: String) -> String { (try? String(contentsOf: game(name).appendingPathComponent("log.txt"), encoding: .utf8)) ?? "no log" }

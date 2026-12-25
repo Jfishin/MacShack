@@ -207,24 +207,36 @@ extension AppModel {
             playing = url
             // Answered on the bridge's queue: the next start, which takes this run's report away, waits there.
             ShackPlayStart("run", query) { status in
-                let refused = status == EAGAIN, why = refused || status == ENOENT ? nil : Self.endedBlank(url, group: group, logs: logs)   // both have said why
+                let why = Self.ending(status, of: url, group: group, logs: logs)
                 DispatchQueue.main.async {
-                    if refused { self.playing = before } else if self.runs(url) { self.playing = nil }
+                    if status == EAGAIN { self.playing = before } else if self.runs(url) { self.playing = nil }
                     if let why { self.error = why }
                 }
             }
         }
     }
 
-    // Play's report of the run, or MacShack's own when Play wrote none, becomes the game's log. The status is 0 for nearly
-    // every end; the report says whether there was a picture (D3DMetal counts none, and says neither). nil: there was one.
-    private nonisolated static func endedBlank(_ game: URL, group: URL, logs: URL) -> String? {
+    // Play's report of the run, or MacShack's own when Play wrote none, becomes the game's log. What is said then, nil: nothing.
+    private nonisolated static func ending(_ status: Int32, of game: URL, group: URL, logs: URL) -> String? {
+        if status == EAGAIN { return nil }      // another game is out: the report is that one's, and MacShack has said so
         let play = try? String(contentsOf: group.appendingPathComponent("play-run-play.txt"), encoding: .utf8)
         let report = play ?? (try? String(contentsOf: logs.appendingPathComponent("play-run.txt"), encoding: .utf8)) ?? ""
         try? report.write(to: game.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
-        guard play == nil || (report.contains("NO frame") || report.contains("no JIT pool")) && !report.contains("images of plain windows") else { return nil }
-        return "“\(LocalGames.name(of: game))” ended without showing anything. View Log in its menu says more."
-            + (LocalGames.windows(at: game)?.alone == true ? " It may need its other files: add the game's whole folder." : "")
+        let name = "“\(LocalGames.name(of: game))”"
+        switch status {
+        case 126: return "\(name) did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
+        case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
+        case ETIMEDOUT: return "\(name) did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."
+        case 0:
+            // Nearly every end, so Play's own lines tell; the engine's log under them can hold any words. Without a line about
+            // its engine the player stopped the game, and with D3DMetal frames are not counted.
+            let own = report.components(separatedBy: "--- madeira-log.txt (tail)")[0]
+            let isSeen = ["engine: first frame", "engine: frames not counted", "images of plain windows"].contains(where: own.contains)
+            guard own.contains("engine: "), !isSeen else { return nil }
+            return "\(name) ended without showing anything. View Log in its menu says more."
+                + (own.contains("NO frame") && LocalGames.windows(at: game)?.alone == true ? " It may need its other files: add the game's whole folder." : "")
+        default: return nil     // ENOENT: said, too. -1: closed in the app switcher, or ended by iOS; nothing for a Mac game either
+        }
     }
 
     // scan()'s other half. Until the folders are read the games known so far stay, so that no tile blinks.
