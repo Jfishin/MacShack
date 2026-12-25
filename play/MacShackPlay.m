@@ -1132,13 +1132,16 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 }
 
 // Where the program's image is in this view: fit, fill or stretch, as the layer's gravity places it (MadeiraEngine.m).
+// Plain windows (a message box) are drawn over it as the whole Windows screen, always fitted.
 - (CGRect)pictureRect {
     CAMetalLayer *layer = (CAMetalLayer *)self.layer;
-    CGSize b = self.bounds.size, f = layer.drawableSize;
+    BOOL plain = MadeiraEngineShowsPlainWindows();
+    CGSize b = self.bounds.size, f = plain ? MadeiraEngineScreen() : layer.drawableSize;
+    NSString *gravity = plain ? kCAGravityResizeAspect : layer.contentsGravity;
     if (!f.width || !f.height) return CGRectZero;
     CGFloat sx = b.width / f.width, sy = b.height / f.height;
-    if (![layer.contentsGravity isEqualToString:kCAGravityResize])
-        sx = sy = [layer.contentsGravity isEqualToString:kCAGravityResizeAspectFill] ? MAX(sx, sy) : MIN(sx, sy);
+    if (![gravity isEqualToString:kCAGravityResize])
+        sx = sy = [gravity isEqualToString:kCAGravityResizeAspectFill] ? MAX(sx, sy) : MIN(sx, sy);
     return CGRectMake((b.width - f.width * sx) / 2, (b.height - f.height * sy) / 2, f.width * sx, f.height * sy);
 }
 

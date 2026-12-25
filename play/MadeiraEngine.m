@@ -213,6 +213,22 @@ CGSize MadeiraEngineScreen(void) {
     return ew && eh ? CGSizeMake(atoi(ew), atoi(eh)) : CGSizeZero;
 }
 
+// Plain Windows windows (a message box, a launcher, a game without 3D): the engine draws them in a view of Play's, the whole
+// Windows screen fitted into it, whatever the 3D picture's scaling.
+static BOOL g_plainWindows;   // main queue
+static void (*g_plainWindowsHost)(void *, int);
+static int (*g_gameClientRect)(int *, int *, int *, int *);
+BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClientRect(NULL, NULL, NULL, NULL); }
+
+@interface ShackPlainWindows : UIView
+@end
+@implementation ShackPlainWindows
+- (void)layoutSubviews {   // the engine fits them into this view's size only when told
+    [super layoutSubviews];
+    g_plainWindowsHost((__bridge void *)self, 1);
+}
+@end
+
 void MadeiraEngineTouch(NSInteger phase, double x, double y) {
     if (phase < 0 || phase > 2 || !g_touch[phase]) return;
     CGSize screen = MadeiraEngineScreen();   // game coordinates, as Madeira's mapTouch
@@ -400,6 +416,10 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     g_screenSize = dlsym(engine, "winios_screen_size");
     g_key = dlsym(engine, "winios_post_key");
     g_pointer = dlsym(engine, "winios_pointer");
+    g_plainWindowsHost = dlsym(engine, "winios_compositor_set_host");
+    g_gameClientRect = dlsym(engine, "winios_game_client_rect");
+    int (*hidePlainWindows)(int) = dlsym(engine, "winios_compositor_set_hidden");
+    uint64_t (*plainFrames)(void) = dlsym(engine, "winios_surface_present_count"), (*d3dPresents)(void) = dlsym(engine, "madeira_get_present_count");
     void (*cursorEnable)(void (*)(void)) = [request[@"input"] isEqual:@"off"] ? NULL : dlsym(engine, "winios_direct_cursor_enable");
     if (cursorEnable) { cursorEnable(cursorChanged); g_cursorGet = dlsym(engine, "winios_direct_cursor_get"); }
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
@@ -444,15 +464,16 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // What 0.2.0's app adds to every launch (MadeiraApp's init, configureLaunch, runWineFullSequence, LibraryBCD), unless
     // a game's .args set them: a program without a Steam identity of its own gets none (else the bridge gives every
     // program Thumper's, 356400); Windows.Gaming.Input sees the host pads; DXMT's census is throttled; a Unity IL2CPP game
-    // (GameAssembly.dll beside its exe) suspends threads for real. Not the game-window overlay (#134): it attaches to the
-    // key window, Play's, above its touch controls.
+    // (GameAssembly.dll beside its exe) suspends threads for real.
     if (!request[@"steamAppID"]) setenv("MADEIRA_NO_STEAM_IDENTITY", "1", 0);
     setenv("MADEIRA_WGI_HOST_PADS", "1", 0);
     setenv("MADEIRA_IOS_CALLBACK_FPCR", "1", 0);   // see patchDenormalFlush
     setenv("MADEIRA_EC_WOW_NTDLL", "1", 0);   // a 32-bit game under the 64-bit launcher gets its own aarch64 ntdll
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
-    setenv("MADEIRA_GAME_WINDOWS", "0", 0);
+    // Plain windows are for who asks (Local Games: MADEIRA_GAME_WINDOWS=1 in its options), and only with all it takes here.
+    setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && hidePlainWindows && plainFrames && d3dPresents));
+    BOOL plainWindows = getenv("MADEIRA_GAME_WINDOWS")[0] != '0';   // as the engine reads it
     // DXGI's monitor is the one user32 names, and its mode list is user32's: DXMT's own defaults (for 64-bit programs) are
     // a private monitor handle and three modes. Unity matches the window's monitor against DXGI's outputs to list
     // resolutions; unmatched, Outer Wilds got none, took 0 x 0 as its default, applied it and crashed making a 0 x 0
@@ -497,6 +518,14 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         [o appendFormat:@"engine: frame-rate mode %d, panel %d Hz held at %d; scaling %@\n", mode, panel, intent, scaling ?: @"fit"];
         if ([request[@"hud"] boolValue]) layer.developerHUDProperties = @{@"mode": @"default", @"logging": @"default"};
         setLayer(layer);
+        if (plainWindows) {   // over the picture, below Play's touch controls: without a host the engine takes the key window, above them
+            UIView *view = (UIView *)layer.delegate;
+            ShackPlainWindows *host = [[ShackPlainWindows alloc] initWithFrame:view.bounds];
+            host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+            host.userInteractionEnabled = NO;   // a touch goes to Play's view, which passes it on in Windows' coordinates
+            [view insertSubview:host atIndex:0];
+            g_plainWindows = YES;
+        }
     });
 
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
@@ -547,7 +576,19 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSString *setupStarted = request[@"setupStarted"];
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
     while (first || !PlayFirstFrameOverdue(CFAbsoluteTimeGetCurrent(), &clock, setupStarted)) {
-        if (!first && presents() >= 1) first = CFAbsoluteTimeGetCurrent();   // an installer's window counts too: then it is not silent
+        uint64_t all = presents();   // first: a Direct3D frame between the two counts must not pass for an OpenGL one
+        if (!first && (all || (plainWindows && plainFrames()))) first = CFAbsoluteTimeGetCurrent();   // a launcher waits for the player
+        // To the engine an OpenGL game's own window is a plain one (a Direct3D game's is not) and would cover its picture:
+        // from its first frame on, such a game goes without them.
+        if (plainWindows && all > d3dPresents()) {
+            plainWindows = NO;
+            [o appendString:@"engine: the game draws with OpenGL: no plain windows from here on\n"];
+            dispatch_async(dispatch_get_main_queue(), ^{   // where the engine draws them: none comes in between
+                setenv("MADEIRA_GAME_WINDOWS", "0", 1);
+                hidePlainWindows(1);
+                g_plainWindows = NO;
+            });
+        }
         if (first && CFAbsoluteTimeGetCurrent() - first > seconds) break;
         if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { [o appendString:@"engine: the Windows program exited\n"]; break; }
         usleep(250000);
@@ -563,6 +604,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         : setupStarted && ![NSFileManager.defaultManager fileExistsAtPath:setupStarted] ? @"NO frame: the setup steps never reached the game (no started.txt)"
         : setupStarted && clock > start ? [NSString stringWithFormat:@"NO frame in 120 s after the setup steps (over at %.1f s)", clock - start] : @"NO frame in 120 s",
         n, first && !d3dm ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
+    if (plainFrames && plainFrames()) [o appendFormat:@"engine: %llu images of plain windows\n", plainFrames()];
     [o appendFormat:@"--- madeira-log.txt (tail)\n%@\n", logTail([docs stringByAppendingPathComponent:@"madeira-log.txt"], 6000)];
     return o;
 }

@@ -11,7 +11,8 @@ NS_ASSUME_NONNULL_BEGIN
 // fpsMode (Madeira's: 1 = 60, the default; 0 display maximum, 2 uncapped, 3 = 30, 4 = 40), hud (Metal's HUD on the layer), jitMB (MacShack points its JIT helper at this
 // pid first; default 384, games 896), seconds (of frames; default 20, games until they exit), beforeServer (a block,
 // `void (^)(void)`, run once the prefix is seeded and before its Wine server starts). Returns a report when
-// the program exits, after `seconds` of frames, or after 2 min without a frame. Blocks; call off the main thread.
+// the program exits, after `seconds` of frames, or after 2 min without a frame (with MADEIRA_GAME_WINDOWS=1 in the
+// environment a plain Windows window is one). Blocks; call off the main thread.
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer);
 
 // One controller as Windows' XInput sees it (the layout of Madeira's struct winios_gamepad, v0.1.1): XINPUT_GAMEPAD_*
@@ -41,6 +42,9 @@ void MadeiraEnginePointer(int x, int y, unsigned flags, unsigned data);
 BOOL MadeiraEngineCursorShown(void);
 // The program's screen size now (a game may change the display mode); zero before a program runs.
 CGSize MadeiraEngineScreen(void);
+// Whether plain Windows windows (a message box, a launcher, a game without 3D) have the screen, not a game's 3D picture.
+// They show as the whole Windows screen (MadeiraEngineScreen) fitted into Play's view. Main thread.
+BOOL MadeiraEngineShowsPlainWindows(void);
 
 // Call first in main(): holds the low address space the engine's JIT pool needs until MadeiraEngineRun asks for the pool.
 void MadeiraEngineHoldPoolSpace(void);
