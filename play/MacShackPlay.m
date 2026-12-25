@@ -309,7 +309,7 @@ static void jitFailed(NSString *why) {
     if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
     note(@"JIT: %@: no JIT pool, the game does not start", why);
     say(atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
-                                  : @"JIT didn't start. Keep the phone unlocked and LocalDevVPN connected, then start the game again.");
+                                  : @"JIT didn't start. Keep the device unlocked and LocalDevVPN connected, then start the game again.");
     reportExit(126);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
 }

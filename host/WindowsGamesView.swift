@@ -97,7 +97,7 @@ struct WindowsGamesSections: View {
                     }
                 }
             } header: { Text("Windows games") } footer: {
-                Text((app.steamRunning ? "Steam is running: close and reopen MacShack to update or remove Windows games. " : "") + "Windows games from Steam turn on, or off after Remove, when MacShack next starts. They run in MacShack Play. Setting up needs 2 GB free while it runs.")
+                Text((app.steamRunning ? "Steam is running: close and reopen MacShack to update or remove Windows games. " : "") + "Windows games from Steam turn on, or off after Remove, when MacShack next starts. They run in MacShack Play. Setting up needs 3 GB free while it runs.")
             }
         }
     }
