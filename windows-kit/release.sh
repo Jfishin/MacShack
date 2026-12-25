@@ -22,8 +22,8 @@ mkdir -p "$kit/notproton"
 cp -f "$here/LICENSE" "$here/NOTICE" "$kit/"
 cp -f "$here"/notproton/* "$kit/notproton/"
 # The license texts of the Wine and LLVM libraries linked into lsteamclient.dll (Madeira's Wine, $b/wine) and steam.exe
-# (the upstream Wine tree steam-exe.sh built from), and of the mingw-w64 runtime in the helpers (llvm-mingw):
-# <name in the kit> <source file>.
+# (the upstream Wine tree steam-exe.sh built from), of the mingw-w64 runtime in the helpers (llvm-mingw), and of those
+# libraries in Madeira's executable that Madeira's own lists (below) don't name: <name in the kit> <source file>.
 npw=${NP_WINE:-/private/tmp/macshack-windows-kit/np-wine}/wine
 mkdir -p "$kit/licenses"
 while read -r name from; do
@@ -38,11 +38,17 @@ wine-libc++.txt $npw/libs/c++/LICENSE.TXT
 wine-libc++abi.txt $npw/libs/c++abi/LICENSE.TXT
 wine-libunwind.txt $npw/libs/unwind/LICENSE.TXT
 mingw-w64-runtime.txt $b/$LLVM_MINGW/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt
+madeira-freetype.txt $MADEIRA_SRC/research/freetype/docs/FTL.TXT
+madeira-vixl.txt $MADEIRA_SRC/FEX/External/vixl/LICENCE
+madeira-unordered_dense.txt $MADEIRA_SRC/FEX/External/unordered_dense/LICENSE
+madeira-dxvk.txt $MADEIRA_SRC/dxmt/src/util/dxvk.LICENSE
 EOF
-# Others' code in Madeira's executable (d3dmetal/Madeira) keeps its own terms: its list and their texts, as that commit has them.
+# Others' code in Madeira's executable (d3dmetal/Madeira) keeps its own terms: Madeira's two lists of it (the
+# repository's and its app's) and their texts, as that commit has them.
 rm -rf "$kit/licenses/madeira"; mkdir "$kit/licenses/madeira"
-git -C "$MADEIRA_SRC" archive HEAD THIRD-PARTY-NOTICES.md LICENSE-BCD.md LICENSE-EXCEPTION.md LICENSES \
-  app/Madeira/legal/LICENSES-rppairing-crates.txt | tar -xf - -C "$kit/licenses/madeira"
+git -C "$MADEIRA_SRC" archive HEAD THIRD-PARTY-NOTICES.md LICENSE-BCD.md LICENSE-EXCEPTION.md LICENSES app/Madeira/licenses \
+  app/Madeira/legal/LICENSES-rppairing-crates.txt app/Madeira/legal/PLAYPORT.txt \
+  app/Madeira/soundfont/LICENSE-TinySoundFont.txt | tar -xf - -C "$kit/licenses/madeira"
 # Read before the heredoc: a failing command inside its $(...) would not stop the script, and SOURCE would ship blank.
 kit_tree=$(git -C "$here" rev-parse HEAD:./)
 np_tag=$(git -C "$npw" describe --tags)
@@ -74,7 +80,8 @@ files="ntdll.patch.json arm64ec-windows/lsteamclient.dll i386-windows/steamclien
   steam/macshack-launch.exe steamapi-test.exe LICENSE NOTICE SOURCE notproton/NOTICE notproton/LICENSE.lsteamclient
   notproton/LICENSE.steam-shim licenses/madeira-wine-COPYING.LIB licenses/madeira-wine-compiler-rt.txt
   licenses/wine-COPYING.LIB licenses/wine-compiler-rt.txt licenses/wine-libc++.txt licenses/wine-libc++abi.txt
-  licenses/wine-libunwind.txt licenses/mingw-w64-runtime.txt
+  licenses/wine-libunwind.txt licenses/mingw-w64-runtime.txt licenses/madeira-freetype.txt licenses/madeira-vixl.txt
+  licenses/madeira-unordered_dense.txt licenses/madeira-dxvk.txt
   d3dmetal/Madeira d3dmetal/libd3dm_appkit.dylib d3dmetal/libd3dm_coreanalytics.dylib d3dmetal/xpsprint.dll
   d3dmetal/gptk/License.rtf d3dmetal/gptk/Acknowledgements.rtf"
 for f in $GPTK_FILES; do files="$files d3dmetal/gptk/$f"; done

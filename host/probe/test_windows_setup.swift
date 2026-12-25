@@ -49,7 +49,12 @@ import Foundation
         let header = try! FileHandle(forReadingFrom: engine.appendingPathComponent(WindowsKit.engineLibrary)).read(upToCount: 16)!
         check(header.withUnsafeBytes { $0.load(fromByteOffset: 12, as: UInt32.self) } == 6, "the engine is an MH_DYLIB")
         for notice in ["LICENSE", "NOTICE", "SOURCE", "notproton/NOTICE", "ntdll.patch.json", "licenses/madeira/THIRD-PARTY-NOTICES.md",
-                       "licenses/madeira/LICENSE-BCD.md", "licenses/madeira/LICENSES/AGPL-3.0.txt"] {
+                       "licenses/madeira/LICENSE-BCD.md", "licenses/madeira/LICENSES/AGPL-3.0.txt",
+                       "licenses/madeira/app/Madeira/licenses/THIRD-PARTY-NOTICES.txt",
+                       "licenses/madeira/app/Madeira/licenses/LLVM-Apache-2.0-with-exception.txt",
+                       "licenses/madeira/app/Madeira/legal/PLAYPORT.txt",
+                       "licenses/madeira/app/Madeira/soundfont/LICENSE-TinySoundFont.txt",
+                       "licenses/madeira-freetype.txt", "licenses/madeira-vixl.txt", "licenses/madeira-unordered_dense.txt", "licenses/madeira-dxvk.txt"] {
             check(fm.fileExists(atPath: root.appendingPathComponent("kit/\(notice)").path), "kit/\(notice) is kept")
         }
         let base = root.resolvingSymlinksInPath().path + "/"

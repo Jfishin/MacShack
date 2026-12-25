@@ -24,9 +24,9 @@ notproton/, kept as it ships them):
     variant of NotProton's shim and resolver) and the detour bytes in ntdll.patch.json are GPL-3.0 (only), as the
     NotProton code they derive from.
   Madeira's Wine (https://github.com/camhoc/wine, LGPL-2.1-or-later): its build tools, headers and import
-  libraries. lsteamclient.dll and the 32-bit steamclient.dll (the same source) also contain its winecrt0 (LGPL-2.1-or-later, licenses/madeira-wine-COPYING.LIB) and
-  compiler-rt (University of Illinois/NCSA or MIT, licenses/madeira-wine-compiler-rt.txt), statically linked; source
-  at that commit.
+  libraries. lsteamclient.dll and the 32-bit steamclient.dll (the same source) also contain its winecrt0
+  (LGPL-2.1-or-later, licenses/madeira-wine-COPYING.LIB) and compiler-rt (University of Illinois/NCSA or MIT,
+  licenses/madeira-wine-compiler-rt.txt), statically linked; source at that commit.
   mingw-w64 runtime (from llvm-mingw): macshack-launch.exe and steamapi-test.exe contain it, statically linked
   (licenses/mingw-w64-runtime.txt). msi.dll is built without it.
   Madeira v0.3.4's ntdll.dll (https://github.com/willfaust/Madeira, GPL-3.0-or-later): read for the detour's
@@ -38,12 +38,29 @@ The D3DMetal engine's pieces (d3dmetal/, kit folder d3dmetal/):
   Madeira (https://github.com/willfaust/Madeira) v0.3.4, GPL-3.0-or-later with the Madeira Converter Exception, with
   d3dmetal/madeira-d3dmetal.patch (same license): its app's executable, built with Madeira's own build. Its source is
   Madeira v0.3.4 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library. Others' code in
-  it keeps its own terms, so the executable as a whole is under GPL-3.0, version 3 only. All of it is listed in
-  licenses/madeira/THIRD-PARTY-NOTICES.md, with the texts beside it. Two of them have terms of their own:
+  it keeps its own terms, so the executable as a whole is under GPL-3.0, version 3 only. Madeira names it, with the
+  rest of its app, in two lists: licenses/madeira/THIRD-PARTY-NOTICES.md (texts in LICENSES/ beside it) and
+  licenses/madeira/app/Madeira/licenses/THIRD-PARTY-NOTICES.txt (texts beside it); the texts for Playport's code and
+  TinySoundFont are in legal/ and soundfont/ in licenses/madeira/app/Madeira/. Two of these have terms to read:
   - Includes work from BCD by thebcd69 (https://github.com/thebcd69/bcd-games)
     GPL-3.0, version 3 only, with the additional terms in licenses/madeira/LICENSE-BCD.md.
   - Code from MetalSharp by BOR1NG (Avery Felts, https://github.com/aaf2tbz): AGPL-3.0
-    (licenses/madeira/LICENSES/AGPL-3.0.txt).
+    (licenses/madeira/LICENSES/AGPL-3.0.txt). Through it section 13 of the AGPL (source for those who use the program
+    over a network) applies to the whole executable.
+  Also in it, and not on Madeira's lists:
+  - FreeType 2.15.0, The FreeType License (licenses/madeira-freetype.txt): Portions of this software are copyright
+    (c) 2026 The FreeType Project (https://freetype.org). All rights reserved.
+  - In FEX-Emu: VIXL, Copyright 2015, VIXL authors, BSD-3-Clause (licenses/madeira-vixl.txt); unordered_dense
+    (https://github.com/martinus/unordered_dense), Copyright (c) 2022 Martin Leitner-Ankerl, MIT
+    (licenses/madeira-unordered_dense.txt).
+  - In DXMT: DXVK's helper code, Copyright (c) 2017 Philip Rebohle, Copyright (c) 2019 Joshua Ashton, zlib license
+    (licenses/madeira-dxvk.txt), and some of it MIT, Copyright (c) 2025 Philip Rebohle; a shader parser, Copyright (c)
+    Microsoft Corporation, MIT.
+  - With its Wine: MetalCL's Wine half by BOR1NG (https://github.com/metalsharp/MetalCL), LGPL-3.0-or-later
+    (licenses/madeira/LICENSES/LGPL-3.0.txt); Mesa's BC6H decoder, Copyright (C) 2014 Intel Corporation, MIT.
+  - In its app: cloud saves for Epic's games, ported from Legendary (https://github.com/derrod/legendary),
+    GPL-3.0-or-later. Fixes from Madeira's forks, under Madeira's license, are credited in its source.
+  The text of the MIT license is in licenses/madeira/LICENSES/MIT-Mesa.txt, among others.
   xpsprint.dll: Wine's, built unchanged from Madeira's Wine at the pinned commit (LGPL-2.1-or-later).
   d3dmetal/stubs/: MacShack's, GPL-3.0-or-later.
   gptk/: Apple's Game Porting Toolkit 4.0 beta 4 redist files, exactly as Apple publishes them, under Apple's license

@@ -1,7 +1,7 @@
 #!/bin/bash
 # The Windows kit's inputs, each from its public source at the pin in pins.sh, into windows-kit/build/ (git-ignored):
 #   build/notproton            NotProton at its release tag (lsteamclient/, ntdll-patch/, steam-shim/, bridge/)
-#   build/wine                 Madeira's Wine (willfaust/wine) at the commit Madeira's release pins
+#   build/wine                 Madeira's Wine (camhoc/wine) at the commit Madeira's release pins
 #   build/<llvm-mingw>         the llvm-mingw toolchain Madeira builds with
 #   build/madeira-ntdll.dll    the ARM64EC ntdll.dll of Madeira's release: the detour is made for this file
 #   build/build/madeira_cfg.h  Madeira's build/madeira_cfg.h, which its Wine includes from ../build/ (Madeira's tree has wine/ beside build/)

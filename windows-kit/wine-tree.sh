@@ -1,5 +1,5 @@
 #!/bin/bash
-# Madeira's Wine (willfaust/wine at the pinned commit) configured for ARM64EC with llvm-mingw, as Madeira's own
+# Madeira's Wine (camhoc/wine at the pinned commit) configured for ARM64EC with llvm-mingw, as Madeira's own
 # arm64ec tree was (--enable-win64 --without-x --without-freetype --without-fontconfig --enable-archs=arm64ec), and
 # only what lsteamclient builds against: Wine's tools (winegcc, winebuild), its generated headers, config.h for the
 # unix half, and the seven import libraries the PE half links.
