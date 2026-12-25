@@ -15,9 +15,11 @@ layer, through MacShack's CGL-over-EGL adapter (`shims/AppKit/ShackGLDrv.m`). Ba
 - `METALGLDRV_OCCLUSION_EARLY_SUBMIT=1`: the first draw after a run of occlusion queries sends the work to the GPU, so a
   game that reads last frame's results early in the next frame (Unreal Engine 3 ports) finds them done instead of
   waiting for that frame's GPU work.
+- A program's Metal code is the same text on every start. Sets of pointers gave parts of it in memory order, so Metal's
+  shader cache missed at random and a game stuttered again on later starts.
 
-Each has a test in metalgldrv's suite (`cgl_release_none`, `occlusion_early_submit`) and an entry in its
-`docs/ARCHITECTURE.md`.
+Each has a test in metalgldrv's suite (`cgl_release_none`, `occlusion_early_submit`; the text of the shaders in
+`tests/glsl/run_cases.py`), the two variables an entry in its `docs/ARCHITECTURE.md`.
 
 ## Build
 
@@ -32,6 +34,7 @@ metalgldrv's own tests run on a Mac:
 cd vendor/metalgldrv
 cmake -G Ninja -B build/mac-tests -DCMAKE_BUILD_TYPE=RelWithDebInfo && ninja -C build/mac-tests
 ./build/mac-tests/tests/mgltest   # also with METALGLDRV_RELEASE_NONE=1 METALGLDRV_OCCLUSION_EARLY_SUBMIT=1
+python3 tests/glsl/run_cases.py build/mac-tests/tools/glslc
 ```
 
 After changing `vendor/metalgldrv`, regenerate the patch: `git -C vendor/metalgldrv diff > prep/metalgldrv/macshack.patch`.

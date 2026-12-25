@@ -180,6 +180,61 @@ index f05f11a..8ab196c 100644
      bool displaySync = interval > 0 || !(e && *e);
      s->swapInterval = interval;
  #if !TARGET_OS_IPHONE
+diff --git a/src/glsl/msl.cpp b/src/glsl/msl.cpp
+index 7276a00..dd201c6 100644
+--- a/src/glsl/msl.cpp
++++ b/src/glsl/msl.cpp
+@@ -425,7 +425,7 @@ private:
+ 
+     // ---- stage -------------------------------------------------------------------------
+     struct StageInfo {
+-        std::set<const Variable*> builtins;
++        std::vector<const Variable*> builtins;  // by name: a set of pointers changes order, and so the MSL text, from start to start
+         std::map<BuiltinVar, const Variable*> bi;
+         std::map<const Variable*, std::set<int>> usedMembers;  // members of gl_in/gl_out referenced by the stage
+         std::string mainName;
+@@ -2693,7 +2693,7 @@ void Emitter::prepareStage(Stage s) {
+     std::set<std::string> names;
+     for (auto* v : cand) {
+         if (!names.insert(v->name).second) continue;
+-        si.builtins.insert(v);
++        si.builtins.push_back(v);
+         if (!si.bi.count(v->builtin)) si.bi[v->builtin] = v;
+     }
+ }
+diff --git a/src/glsl/program.h b/src/glsl/program.h
+index ef0424f..6165c1f 100644
+--- a/src/glsl/program.h
++++ b/src/glsl/program.h
+@@ -42,14 +42,25 @@ XfbCapture xfbCaptureOf(const Type& t, int buffer, uint32_t offset);
+ std::string checkXfbLayout(const std::vector<XfbCapture>& caps, const int explicitStride[4]);
+ constexpr uint32_t kMaxXfbInterleavedComponents = 128;  // GL_MAX_TRANSFORM_FEEDBACK_INTERLEAVED_COMPONENTS (limits.def)
+ 
++// Sets of functions and variables in an order that is the same on every start. By address (std::set's own) the order, and with
++// it the text of the MSL, changed from start to start, and Metal's shader cache missed.
++struct FunctionOrder {
++    bool operator()(const Function* a, const Function* b) const { return a->mangled != b->mangled ? a->mangled < b->mangled : a < b; }
++};
++struct VariableOrder {
++    bool operator()(const Variable* a, const Variable* b) const {
++        return a->id != b->id ? a->id < b->id : a->name != b->name ? a->name < b->name : a < b;
++    }
++};
++
+ struct StageCode {
+     std::vector<std::shared_ptr<const Shader>> shaders;
+     const Shader* primary = nullptr;  // shader holding main()
+     Function* main = nullptr;
+-    std::set<const Function*> reachable;              // function definitions reachable from main
++    std::set<const Function*, FunctionOrder> reachable;  // function definitions reachable from main
+     std::map<std::string, Function*> defs;            // mangled -> definition
+-    std::set<const Variable*> used;                   // global variables referenced by reachable code
+-    std::set<const Variable*> activeBlocks;           // shared/std140/std430 blocks declared here (active even if unused)
++    std::set<const Variable*, VariableOrder> used;       // global variables referenced by reachable code
++    std::set<const Variable*, VariableOrder> activeBlocks;  // shared/std140/std430 blocks declared here (active even if unused)
+     std::set<std::string> usedNames;                  // names of used globals
+     Layout inLayout, outLayout;
+     bool writesFragDepth = false, usesDiscard = false;
 diff --git a/src/macos/cgl.mm b/src/macos/cgl.mm
 index b50d02f..320072b 100644
 --- a/src/macos/cgl.mm
@@ -213,6 +268,39 @@ index b50d02f..320072b 100644
      t_current = c;
      setCurrentContext(c->ctx.get());
      syncDrawable(c);
+diff --git a/tests/glsl/run_cases.py b/tests/glsl/run_cases.py
+index 75cfd70..3d0a892 100644
+--- a/tests/glsl/run_cases.py
++++ b/tests/glsl/run_cases.py
+@@ -3,11 +3,13 @@
+ 
+ Cases are grouped by basename: name.vert + name.frag form a program, name.comp a
+ compute program. Files starting with "fail_" must be rejected by the compiler.
++Each program must also give the same MSL in 8 separate runs: Metal's shader cache goes by the text.
+ usage: run_cases.py <glslc> [cases_dir] [-v]
+ """
+ import os
+ import subprocess
+ import sys
++import tempfile
+ 
+ glslc = sys.argv[1]
+ d = sys.argv[2] if len(sys.argv) > 2 and not sys.argv[2].startswith("-") else os.path.join(os.path.dirname(__file__), "cases")
+@@ -26,6 +28,14 @@ for base, files in sorted(groups.items()):
+     r = subprocess.run(args, capture_output=True, text=True)
+     expect_fail = base.startswith("fail_")
+     passed = (r.returncode != 0) if expect_fail else (r.returncode == 0)
++    if passed and not expect_fail:
++        with tempfile.NamedTemporaryFile() as out:
++            texts = set()
++            for _ in range(8):
++                subprocess.run(args + ["--no-validate", "--msl", out.name], check=True, capture_output=True)
++                texts.add(open(out.name, "rb").read())
++        if len(texts) > 1:
++            passed, r.stderr = False, f"{len(texts)} different MSL texts in 8 runs"
+     if passed:
+         ok += 1
+         print("PASS", base)
 diff --git a/tests/host/test_macos.mm b/tests/host/test_macos.mm
 index 2887ea9..9171b72 100644
 --- a/tests/host/test_macos.mm

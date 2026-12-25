@@ -12,7 +12,10 @@ if [ ! -f "$M/CMakeLists.txt" ]; then
     echo "note: vendor/metalgldrv is not checked out (git submodule update --init vendor/metalgldrv): no metalgldrv"
     exit 0
 fi
-git -C "$M" apply --reverse --check "$here/macshack.patch" 2>/dev/null || git -C "$M" apply "$here/macshack.patch"
+if ! git -C "$M" apply --reverse --check "$here/macshack.patch" 2>/dev/null && ! git -C "$M" apply "$here/macshack.patch"; then
+    echo "error: vendor/metalgldrv has other changes, such as an older macshack.patch: git submodule update --force vendor/metalgldrv"
+    exit 1
+fi
 P="/usr/bin:/bin:/usr/sbin:/opt/homebrew/bin:/usr/local/bin"
 if ! PATH="$P" command -v cmake >/dev/null || ! PATH="$P" command -v ninja >/dev/null; then
     echo "warning: metalgldrv needs cmake and ninja (brew install cmake ninja): not built"
