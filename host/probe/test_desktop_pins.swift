@@ -46,6 +46,18 @@ import Foundation
         check(winPin?.app == 2008510 && winPin == (try? DeskPin.make(exe, .other, roots: roots)), "both make the game's pin")
         check(DeskPin.kind(of: container.appendingPathComponent("Documents/setup.exe"), .other) == nil, "an .exe outside Steam is not pinned")
 
+        // A Windows game of Local Games: its folder in the App Group, once it has a record. A dot in its name is no extension.
+        let shifty = group.appendingPathComponent("LocalGames/Mr. Shifty")
+        file(shifty.appendingPathComponent("Game/Mr. Shifty.exe")); file(shifty.appendingPathComponent("icon.png"), "icon")
+        check(DeskPin.kind(of: shifty, .folder) == .folder, "no record: a folder")
+        file(shifty.appendingPathComponent("game.json"), "{}")
+        let local = try? DeskPin.make(shifty, .folder, roots: roots)
+        check(local == DeskPin(kind: .local, title: "Mr. Shifty", root: .group, path: "LocalGames/Mr. Shifty", app: nil), "a game: \(String(describing: local))")
+        check(local?.picture(roots) == Data("icon".utf8), "its program's icon")
+        check(DeskPin.kind(of: shifty.appendingPathComponent("Game"), .folder) == .folder, "a folder in it is a folder")
+        let lantern = container.appendingPathComponent("Documents/Games/Lantern.app")
+        check((try? DeskPin.make(lantern, .app, roots: roots))?.title == "Lantern", "a Mac game's title is without .app")
+
         // Every way to a game is the same pin, through the container's link too.
         let want = DeskPin(kind: .steam, title: "Hollow Knight", root: .group,
                            path: "Home/Library/Application Support/Steam/steamapps/common/Hollow Knight", app: 367520)

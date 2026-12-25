@@ -29,20 +29,21 @@ struct DeskPin: Codable, Identifiable, Hashable {
         }
     }
 
-    // What pinning this item would make, from its path alone (Files asks for every menu it shows); nil: not something
-    // to pin. A Steam game is its folder in steamapps/common, any Mac app or Windows .exe inside it, or its
-    // appmanifest_<number>.acf: the same pin each way, for the game. Steam decides what it starts.
+    // What pinning this item would make, almost from its path alone (Files asks for every menu it shows); nil: not
+    // something to pin. A Steam game is its folder in steamapps/common, any Mac app or Windows .exe inside it, or its
+    // appmanifest_<number>.acf: the same pin each way, for the game. Steam decides what it starts. A Windows game of Local
+    // Games is its folder once its record is there (LocalGames.swift).
     static func kind(of url: URL, _ file: FileKind) -> Kind? {
         if let (_, inside) = library(url) {
             let program = file == .app || file != .folder && url.pathExtension.lowercased() == "exe"
             if program || inside.count == 1 && file == .folder { return .steam }
         }
         if manifestNumber(url) != nil { return .steam }
-        if file == .app {
-            let parts = url.deletingLastPathComponent().pathComponents
-            return parts.suffix(2) == ["Documents", "Games"] ? .local : nil
-        }
-        return file == .folder ? .folder : nil
+        let above = url.deletingLastPathComponent()
+        if file == .app { return above.pathComponents.suffix(2) == ["Documents", "Games"] ? .local : nil }
+        guard file == .folder else { return nil }
+        let isGame = above.lastPathComponent == "LocalGames" && FileManager.default.fileExists(atPath: url.appendingPathComponent("game.json").path)
+        return isGame ? .local : .folder
     }
 
     // Reads Steam's manifests: off the main thread.
@@ -56,7 +57,7 @@ struct DeskPin: Codable, Identifiable, Hashable {
         case .steam:
             guard let game = steamGame(url) else { throw Failure.unknownGame(name) }
             return try pin(.steam, game.name, game.folder, app: game.app)
-        case .local: return try pin(.local, url.deletingPathExtension().lastPathComponent, url)
+        case .local: return try pin(.local, file == .app ? url.deletingPathExtension().lastPathComponent : name, url)
         case .folder: return try pin(.folder, name, url)
         case nil: throw Failure.outside(name)
         }
@@ -103,9 +104,11 @@ struct DeskPin: Codable, Identifiable, Hashable {
             .first { $0.folder.lastPathComponent.compare(inside[0], options: .caseInsensitive) == .orderedSame }
     }
 
-    // A game's picture: its app's own icon, else the art Steam keeps for it. nil: draw a symbol.
+    // A game's picture: its app's own icon, or what LocalGames took from a Windows program; else the art Steam keeps for
+    // it. nil: draw a symbol.
     func picture(_ roots: FileRoots) -> Data? {
         guard kind != .folder, let place = url(roots) else { return nil }
+        if kind == .local, let icon = try? Data(contentsOf: place.appendingPathComponent("icon.png")) { return icon }
         let fm = FileManager.default
         let inside = (try? fm.contentsOfDirectory(at: place, includingPropertiesForKeys: nil)) ?? []
         let apps = [place] + inside.filter { $0.pathExtension.lowercased() == "app" }.sorted { $0.path < $1.path }

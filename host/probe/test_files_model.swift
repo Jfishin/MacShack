@@ -105,6 +105,11 @@ import Foundation
         dir(windows)
         check(FilesModel.places(roots).first { $0.title == "Windows Games" }?.url.path == windows.path, "Windows games: MacShack Play's library")
 
+        check(!titles.contains("Local Games"), "no Windows game added yet")
+        dir(group.appendingPathComponent("LocalGames"))
+        let now = FilesModel.places(roots).map(\.title)
+        check(now.firstIndex(of: "Local Games") == now.firstIndex(of: "Games")! + 1, "Windows games of Local Games, after the Mac ones: \(now)")
+
         // Prefixes: drive_c and system.reg together, not below the depth, not inside one already found.
         let steamPfx = group.appendingPathComponent("SteamLibrary/steamapps/compatdata/123/pfx", isDirectory: true)
         dir(steamPfx.appendingPathComponent("drive_c/users/steamuser")); file(steamPfx.appendingPathComponent("system.reg"))

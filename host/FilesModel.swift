@@ -175,6 +175,7 @@ enum FilesModel {
         let all: [(String, String, URL?, FilePlace.Section)] = [
             ("Home", "house", g?.appendingPathComponent("Home"), .favorites),
             ("Games", "gamecontroller", c.appendingPathComponent("Documents/Games"), .favorites),
+            ("Local Games", "arcade.stick", g?.appendingPathComponent("LocalGames"), .favorites),   // the Windows games among them
             ("Logs", "doc.text", c.appendingPathComponent("Documents/Logs"), .favorites),
             ("Steam", "cloud", g?.appendingPathComponent("Home/Library/Application Support/Steam"), .favorites),
             ("Steam Games", "play.square.stack", g?.appendingPathComponent("Home/Library/Application Support/Steam/steamapps/common"), .favorites),
