@@ -266,9 +266,24 @@ import SwiftUI
         expect(!app.mustStop(before: game("Dash")) && !app.steamMustWait() && app.error == nil && app.shown == 1, "nothing is out: \(app.error ?? "")")
         // A Mac game runs there, too
         app.out = ([:], nil)
-        expect(app.steamMustWait() && app.error == "A game is still running in MacShack Play. Quit it first.", "a Mac game is out: \(app.error ?? "nothing said")")
+        let mac = "A game is still running in MacShack Play. Quit it first."
+        expect(app.steamMustWait() && app.error == mac, "a Mac game is out: \(app.error ?? "nothing said")")
+        try? await Task.sleep(for: .milliseconds(600))
+        expect(app.error == mac, "said for as long as it runs: \(app.error ?? "nothing")")
+        app.error = nil
+        expect(app.mustStop(before: game("Dash")) && app.error == mac, "another game while a Mac game is out: \(app.error ?? "nothing said")")
         app.out = nil
         await until("that goes with the Mac game") { app.error == nil }
+        // MacShack would end for Steam: not while it prepares a Mac game or sets up Windows games
+        app.preparing = true
+        expect(app.steamMustWait() && app.error == "A game is being prepared. Open Steam when it is done.", "a Mac game is being prepared: \(app.error ?? "nothing said")")
+        app.preparing = false
+        await until("that goes once it is prepared") { app.error == nil }
+        app.windowsSetup.running = true
+        expect(app.steamMustWait() && app.error == "Windows games are being set up. Open Steam when that is done.", "Windows setup: \(app.error ?? "nothing said")")
+        app.windowsSetup.running = false
+        await until("that goes with the setup") { app.error == nil }
+        expect(!app.steamMustWait() && app.error == nil, "nothing to wait for: \(app.error ?? "")")
         write("Documents/Logs/play-run.txt", Data("MacShack's own lines".utf8))        // the log when Play wrote none
         write("in/Tale.exe", exe(subsystem: 3))
         pick("in/Tale.exe")
@@ -431,6 +446,7 @@ import SwiftUI
     @ObservationIgnored var steamOnScreen = false
     @ObservationIgnored var held = 0
     @ObservationIgnored var prepared: [URL] = []
+    let windowsSetup = WindowsSetup()
     // MacShack Play
     @ObservationIgnored var setUp = true
     @ObservationIgnored var shown = 0
@@ -459,9 +475,10 @@ import SwiftUI
     func archive(_ url: URL) {}
     func applyConfig() {}
 }
-@MainActor enum WindowsSetup {
+@MainActor final class WindowsSetup {
     nonisolated static let group: URL? = AddGameCheck.base.appendingPathComponent("Group", isDirectory: true)
     static var outdated = false
+    var running = false
 }
 enum LauncherView { static let steamEnded = "Steam closed." }
 struct LogView: View {

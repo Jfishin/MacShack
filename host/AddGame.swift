@@ -202,19 +202,24 @@ extension AppModel {
     // One game at a time in MacShack Play: the tile of the one that is out leads back to it, for any other MacShack says how
     // to end that one.
     func mustStop(before game: URL? = nil) -> Bool {
-        guard let playing else { return false }
+        guard let playing else {
+            guard ShackPlayBusy() else { return false }
+            say("A game is still running in MacShack Play. Quit it first.") { ShackPlayBusy() }     // a Mac game
+            return true
+        }
         if let game, runs(game) { ShackPlayShow() } else {
             say("“\(displayName(playing))” is still running in MacShack Play. To end it, hold its tile in Local Games and tap Stop.") { self.playing != nil }
         }
         return true
     }
-    // Steam in the dock, over an idle silent one: MacShack starts afresh, and MacShack Play has to open it again. A copy would
-    // be cut off, and with a game out there Steam would only end.
+    // Steam in the dock, over an idle silent one: MacShack starts afresh, and MacShack Play has to open it again. What MacShack
+    // is doing would be cut off, and with a game out there Steam would only end.
     func steamMustWait() -> Bool {
-        if adding != nil { say("A game is being added. Open Steam when it is done.") { self.adding != nil }; return true }
-        if mustStop() { return true }
-        guard ShackPlayBusy() else { return false }
-        say("A game is still running in MacShack Play. Quit it first.") { ShackPlayBusy() }         // a Mac game
+        if adding != nil { say("A game is being added. Open Steam when it is done.") { self.adding != nil } }
+        else if mustStop() {}
+        else if preparing { say("A game is being prepared. Open Steam when it is done.") { self.preparing } }
+        else if windowsSetup.running { say("Windows games are being set up. Open Steam when that is done.") { self.windowsSetup.running } }
+        else { return false }
         return true
     }
     // A reason that goes by itself, once it is none any more.

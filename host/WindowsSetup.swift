@@ -12,6 +12,7 @@ final class WindowsSetup {
     var state: State = .idle
     var restartNeeded = false   // Steam reads Steam Play's on/off only when it starts, which is when MacShack starts
     @ObservationIgnored private var task: Task<Void, Never>?
+    var running: Bool { task != nil }
 
     nonisolated static var group: URL? { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: ShackPlayGroup(ShackPlayHostBundleID())) }
     static var root: URL? { group?.appendingPathComponent("Windows") }
