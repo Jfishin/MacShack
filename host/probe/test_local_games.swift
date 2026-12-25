@@ -22,7 +22,10 @@ import zlib
         #if os(macOS)
         if words.count == 6 {       // the other program of steps()
             (Steps.at, Steps.ends) = (Int(words[1])!, words[2] == "ends")
-            try? act(words[3], URL(fileURLWithPath: words[4], isDirectory: true), URL(fileURLWithPath: words[5], isDirectory: true))
+            do { try act(words[3], URL(fileURLWithPath: words[4], isDirectory: true), URL(fileURLWithPath: words[5], isDirectory: true)) } catch {
+                // A step that fails is a full disk. Only of "Delete, Keep Saves" is it said that nothing was deleted
+                exit(error.localizedDescription.contains("was not deleted") == (words[3] == "delete") ? 0 : 3)
+            }
             return
         }
         #endif
@@ -328,6 +331,10 @@ import zlib
         write("in/Stop/Stop.exe", exe()); write("in/Stop/big", Data(count: 3 << 20))
         zip("zips/Stop.zip", ["Stop.exe": exe(), "big": Data(count: 30 << 20)])
         for (path, from) in [("in/Stop", 0), ("zips/Stop.zip", 0), ("zips/Stop.zip", 1)] as [(String, Int64)] { cancel(path, from) }
+        (Steps.count, Steps.at) = (0, 4)
+        fails("There is not enough free space left.", "the disk is full at the second file") { _ = try add(url("in/Stop"), exe("Stop.exe")) { _, _ in true } }
+        check(Steps.count > 4 && !fm.fileExists(atPath: folder("Stop").path), "nothing stays")
+        Steps.at = 0
         // A file that its cloud app is still bringing; here, one that somebody else is writing. MacShack asks on meanwhile
         #if os(macOS)
         write("in/cloud")
@@ -470,6 +477,12 @@ import zlib
         let before = files(game, "")
         fails("“slot 1.sav” could not be read or copied", "a version that can't take the saves") { _ = try add("v3/Racer.zip", .replace) }
         check(LocalGames.list(group)[game] != nil && files(game, "") == before, "then all is as it was")
+        (Steps.count, Steps.at) = (0, 6)
+        fails("“Racer” was not deleted: keeping its saves needs a little free space. Free some, then try again.", "no room for the third one") {
+            try LocalGames.delete(game, saves: false)
+        }
+        Steps.at = 0
+        check(LocalGames.list(group)[game] != nil && files(game, "") == before, "all is as it was, too: \(files(game, "Kept"))")
 
         // Deleted and added again, twice: files that were put back are still the player's, those dated tomorrow never were
         for version in ["v2/Racer.zip", "v1/Racer"] {
@@ -652,6 +665,24 @@ import zlib
             check(LocalGames.list(group).isEmpty, "\(path) does not fit")
         }
         try again()
+        // Not a byte left: there nothing can be written or moved, only deleted
+        versions()
+        let full = try add("v1/Racer"), bare = try add("in/RACER.exe", .keepBoth)
+        play(full)
+        let before = files(full, "")
+        let filler = open(small.path + "/all", O_WRONLY | O_CREAT, 0o644), zeros = [UInt8](repeating: 0, count: 1 << 20)
+        repeat {        // what was deleted just now is free only after a sync
+            for size in [1 << 20, 4096] { while Darwin.write(filler, zeros, size) > 0 {} }
+            fsync(filler)
+        } while Darwin.write(filler, zeros, 4096) > 0
+        close(filler)
+        fails("“Racer” was not deleted: keeping its saves needs a little free space. Free some, then try again.", "a full disk") {
+            try LocalGames.delete(full, saves: false)
+        }
+        check(LocalGames.list(group)[full] != nil && files(full, "") == before && hasSaves(full), "then all is as it was: \(files(full, ""))")
+        try LocalGames.delete(bare, saves: false)
+        try LocalGames.delete(full, saves: true)
+        check([bare, full].allSatisfy { !fm.fileExists(atPath: $0.path) }, "one without saves can go, and one with them: \(files(group, "LocalGames"))")
         // No game has 201,000 files: said before all of them are read
         let many = disk("Many", "2g", "APFS").path + "/Files"
         for i in 0..<1000 { write("Many/Files/0/\(i)") }

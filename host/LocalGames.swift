@@ -355,7 +355,7 @@ enum LocalGames {
         }
 
         let saves = try bothKinds(in: place), written = try put(saves.written, into: new), brought = try put(saves.brought, into: new, over: false)
-        if exists(place.appendingPathComponent("game.json")) { try delete(place, saves: false) }        // .replace
+        if exists(place.appendingPathComponent("game.json")) { try takeOut(place) }        // .replace
         let files = place.appendingPathComponent("Game", isDirectory: true)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         try remove(files)       // left by an add or a delete that was ended
@@ -411,17 +411,28 @@ enum LocalGames {
     }
 
     static func delete(_ game: URL, saves: Bool) throws {      // saves: they go too
-        if saves {      // out of the list in one step
-            let out = try incoming(game.deletingLastPathComponent())
-            try FileManager.default.moveItem(at: game, to: out)
-            try? remove(out)
-            return
+        if !saves {
+            do { return try takeOut(game) } catch CocoaError.fileWriteOutOfSpace {
+                throw Failure("“\(name(of: game))” was not deleted: keeping its saves needs a little free space. Free some, then try again.")
+            }
         }
+        // Out of the list in one step. On a full disk nothing can be moved, only deleted.
+        if let out = try? incoming(game.deletingLastPathComponent()), (try? FileManager.default.moveItem(at: game, to: out)) != nil {
+            try? remove(out)
+        } else {
+            try remove(game.appendingPathComponent("game.json"))
+            try remove(game)
+        }
+    }
+    // Off the list, its saves in Kept. It fails only before that, and then all is as it was.
+    private static func takeOut(_ game: URL) throws {
         let saves = try bothKinds(in: game), kept = game.appendingPathComponent("Kept", isDirectory: true)
         if saves.written.folder.lastPathComponent == "Game" {
             try remove(kept)
-            _ = try put(saves.written, into: kept.appendingPathComponent("written", isDirectory: true))
-            _ = try put(saves.brought, into: kept.appendingPathComponent("brought", isDirectory: true))
+            do {
+                _ = try put(saves.written, into: kept.appendingPathComponent("written", isDirectory: true))
+                _ = try put(saves.brought, into: kept.appendingPathComponent("brought", isDirectory: true))
+            } catch { try? remove(kept); throw error }
         }
         try remove(game.appendingPathComponent("game.json"))
         clear(game)
@@ -506,9 +517,9 @@ enum LocalGames {
     private static func root(_ group: URL) -> URL { group.appendingPathComponent("LocalGames", isDirectory: true) }
     private static func exists(_ url: URL) -> Bool { var info = stat(); return lstat(url.path, &info) == 0 }
     private static func names(in folder: URL) -> [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
-    private static func failure(_ path: String, _ why: Int32) -> Failure {
-        Failure(why == ENOSPC ? "There is not enough free space left."
-            : "“\(path.parts.last ?? path)” could not be read or copied: \(String(cString: strerror(why))).")
+    private static func failure(_ path: String, _ why: Int32) -> any Error {
+        why == ENOSPC ? CocoaError(.fileWriteOutOfSpace, userInfo: [NSLocalizedDescriptionKey: "There is not enough free space left."])
+            : Failure("“\(path.parts.last ?? path)” could not be read or copied: \(String(cString: strerror(why))).")
     }
     // A new place where nothing looks like a game.
     private static func incoming(_ root: URL) throws -> URL {
