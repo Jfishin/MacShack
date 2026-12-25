@@ -49,8 +49,8 @@ import zlib
     static func looking() throws {
         let engine = url("Group/Windows/engine")
         for dll in ["arm64ec-windows/KERNEL32.dll", "arm64ec-windows/d3d11.dll", "i386-windows/ddraw.dll"] { write("Group/Windows/engine/" + dll) }
-        func look(_ path: String, _ tapped: String? = nil, engine: URL? = engine) -> LocalGames.Found {
-            LocalGames.look(at: url(path), engine: engine, tapped: tapped)
+        func look(_ path: String, _ tapped: String? = nil, chosen: GameChoice.Program? = nil, engine: URL? = engine) -> LocalGames.Found {
+            LocalGames.look(at: url(path), engine: engine, tapped: tapped, chosen: chosen)
         }
         func says(_ path: String, _ words: String) {
             guard case .nothing(let why) = look(path) else { return check(false, "\(path): \(look(path))") }
@@ -70,12 +70,12 @@ import zlib
         write("one/Racer.exe", exe(imports: ["KERNEL32.dll", "D3D11.dll"]))
         check(look("one/Racer.exe") == .games([exe("Racer.exe")]), "all it needs is in the engine")
         write("one/Unity.exe", exe(imports: ["UnityPlayer.dll"]))
-        check(look("one/Unity.exe") == .needsFiles(.beside("UnityPlayer.dll")), "Unity's player")
+        check(look("one/Unity.exe") == .needsFiles(exe("Unity.exe"), .beside("UnityPlayer.dll")), "Unity's player")
         check(look("one/Unity.exe", engine: nil) == .games([exe("Unity.exe")]), "not asked before the engine is there")
         write("one/Old.exe", exe(0x14C, imports: ["ddraw.dll", "MFC42.DLL"]))
-        check(look("one/Old.exe") == .needsFiles(.inWindows("MFC42.DLL")), "the engine's files for its processor, and one of Windows' own")
+        check(look("one/Old.exe") == .needsFiles(exe("Old.exe"), .inWindows("MFC42.DLL")), "the engine's files for its processor, and one of Windows' own")
         write("one/Setup.exe", installer)
-        check(look("one/Setup.exe") == .installer, "an installer")
+        check(look("one/Setup.exe") == .installer(exe("Setup.exe")), "an installer")
         for (name, data, words) in [
             ("Net.exe", exe(dotNet: true), "“Net.exe” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here."),
             ("Arm.exe", exe(0xAA64), "“Arm.exe” is not for PCs with an Intel or AMD processor. Get the game's x64 version."),
@@ -90,7 +90,7 @@ import zlib
 
         // A folder
         write("Dash/bin/Dash.exe", exe(imports: ["SDL2.dll"]))
-        check(look("Dash") == .needsFiles(.beside("SDL2.dll")), "a file that is not beside it")
+        check(look("Dash") == .needsFiles(exe("bin/Dash.exe"), .beside("SDL2.dll")), "a file that is not beside it")
         write("Dash/bin/sdl2.dll")
         write("Dash/DASH.EXE", windows3)
         check(look("Dash") == .games([exe("bin/Dash.exe")]), "there it is, in small letters. A program for Windows 3 does not count")
@@ -99,8 +99,18 @@ import zlib
         check(look("Dash", "Other.exe") == .games([exe("bin/Dash.exe")]), "when it is in there")
         for i in 1...2 { write("Two/Game \(i)/Racer.exe", exe()); write("Two/Game \(i)/\(i).dat") }
         check(look("Two", "Racer.exe") == .games([exe("Game 1/Racer.exe"), exe("Game 2/Racer.exe")]), "two of that name: ask")
+        // The one chosen of several is looked at as if it were alone
+        write("Pack/Lamp/Lamp.exe", exe()); write("Pack/Owl/Owl.exe", exe(imports: ["UnityPlayer.dll"])); write("Pack/Rat/Setup Rat.exe", installer)
+        write("Pack/Net/Net.exe", exe(dotNet: true))
+        guard case .games(let pack) = look("Pack"), pack.count == 4 else { return check(false, "four in one folder: \(look("Pack"))") }
+        for (path, found) in ["Lamp/Lamp.exe": .games([exe("Lamp/Lamp.exe")]), "Owl/Owl.exe": .needsFiles(exe("Owl/Owl.exe"), .beside("UnityPlayer.dll")),
+                              "Rat/Setup Rat.exe": .installer(exe("Rat/Setup Rat.exe")),
+                              "Net/Net.exe": .nothing("“Net.exe” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here.")] as [String: LocalGames.Found] {
+            check(pack.contains(exe(path)) && look("Pack", chosen: exe(path)) == found, "\(path): \(look("Pack", chosen: exe(path)))")
+        }
         write("Both/Racer.exe", exe()); write("Both/Racer.app/Contents/Info.plist")
         check(look("Both") == .games([mac("Racer.app"), exe("Racer.exe")]) && look("Both/Racer.app") == .games([mac("Racer.app")]), "a Mac app")
+        check(look("Both", chosen: mac("Racer.app")) == .games([mac("Racer.app")]), "the Mac app of the two")
         write("Deep/" + String(repeating: "a/", count: 60) + "Racer.exe", exe()); write("Deep/Dash.exe", exe())
         check(look("Deep") == .games([exe("Dash.exe")]), "not searched at any depth")
         for i in 1...30 { write("Shelf/Game \(i)/Racer \(i).exe", exe()) }
@@ -120,6 +130,8 @@ import zlib
         // A .zip: only the names are known
         zip("list/Dash 1.2.zip", ["Dash/Dash.exe": exe(dotNet: true), "Dash/a.dll": Data()])
         check(look("list/Dash 1.2.zip") == .games([exe("Dash/Dash.exe")]), "a .zip")
+        zip("list/Two.zip", ["Lamp/Lamp.exe": exe(), "Owl/Owl.exe": exe()])
+        check(look("list/Two.zip", chosen: exe("Owl/Owl.exe")) == .games([exe("Owl/Owl.exe")]), "the one chosen of a .zip's")
         zip("list/Shelf.zip", Dictionary(uniqueKeysWithValues: (1...30).map { ("Game \($0)/Racer \($0).exe", Data()) }))
         zip("list/Again.zip", ["Dash.zip": Data(), "read me.txt": Data()])
         zip("list/Pictures.zip", ["1.png": Data()])
@@ -179,9 +191,10 @@ import zlib
         write("in/Twins/Solo/Solo.exe", exe()); write("in/Twins/Duo/Duo.exe", exe()); write("in/Twins/shared/a")
         check(files(try add("in/Twins", exe("Duo/Duo.exe"))).count == 3, "two that may need what lies beside their folders")
 
-        // "Add Anyway" for a folder names the folder: the program is the one look found
-        write("in/Mapper/tool/Mapper.exe", exe(imports: ["gone.dll"])); write("in/Mapper/Mapper")
-        check(LocalGames.windows(at: try add("in/Mapper", exe("Mapper")))?.exe == "Game/tool/Mapper.exe", "Add Anyway")
+        // "Add Anyway": the very program that look named
+        write("in/Mapper/tool/Mapper.exe", exe(imports: ["UnityPlayer.dll"])); write("in/Mapper/a")
+        guard case .needsFiles(let mapper, _) = LocalGames.look(at: url("in/Mapper"), engine: url("Group/Windows/engine"), tapped: nil) else { return check(false, "it needs a file") }
+        check(LocalGames.windows(at: try add("in/Mapper", mapper))?.exe == "Game/tool/Mapper.exe", "Add Anyway")
         write("in/Photos/1.jpg"); write("in/Net/Net.exe", exe(dotNet: true)); write("in/Net/a")
         for (folder, words) in ["Photos": "There is no Windows program", "Net": "needs .NET Framework"] {
             fails(words, folder) {
@@ -221,7 +234,7 @@ import zlib
         for (file, words) in ["Net": "“Net.exe” needs .NET Framework, which", "Again": "in “Again.zip”, only “Dash.rar”",
                               "Setup": "“Setup.exe” looks like an installer. MacShack can't run installers yet.",
                               "Long": "The folders around “Long.exe” have too long names"] {
-            fails(words, file) { _ = try add("zips/\(file).zip", exe(file + ".exe")) }
+            fails(words, file) { _ = try add("zips/\(file).zip", file == "Long" ? nil : exe(file + ".exe")) }
             check(!fm.fileExists(atPath: folder(file).path), "\(file): nothing stays")
         }
     }

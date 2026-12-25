@@ -5,18 +5,18 @@ import UniformTypeIdentifiers
 // + in Local Games: Files, what has to be asked before a copy, the copy, and a Windows game's tile. LocalGames.swift knows
 // what was picked and where it goes; here is the order: pick, look, ask, copy, then a Mac game is prepared and a Windows game
 // has its tile. Nothing is written before the copy, and Cancel ends it anywhere.
-enum AddQuestion: Equatable {
-    case needsFiles(URL, WindowsProgram.Missing)
-    case installer(URL)
-    case taken(URL, GameChoice.Program, URL)     // what was picked, the program in it, the game that has its name
+enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
+    case needsFiles(URL, GameChoice.Program, WindowsProgram.Missing)
+    case installer(URL, GameChoice.Program)
+    case taken(URL, GameChoice.Program, URL)     // the game that has its name
     case which(URL, [GameChoice.Program])
     case program(URL, [String])                  // a game that is there already
 
     var title: String {
         switch self {
-        case .needsFiles(let picked, .beside): "“\(picked.lastPathComponent)” needs its other files"
-        case .needsFiles(let picked, .inWindows(let file)): "“\(picked.lastPathComponent)” needs \(file), a Windows file MacShack doesn't have."
-        case .installer(let picked): "“\(picked.lastPathComponent)” looks like an installer"
+        case .needsFiles(_, let program, .beside): "“\(program.file)” needs its other files"
+        case .needsFiles(_, let program, .inWindows(let file)): "“\(program.file)” needs \(file), a Windows file MacShack doesn't have."
+        case .installer(_, let program): "“\(program.file)” looks like an installer"
         case .taken(_, _, let game): "“\(LocalGames.name(of: game))” is already in Local Games"
         case .which: "Which one do you want to add?"
         case .program: "Which program is the game?"
@@ -24,8 +24,8 @@ enum AddQuestion: Equatable {
     }
     var message: String {
         switch self {
-        case .needsFiles(let picked, .beside(let file)) where picked.isExe: "It looks for \(file) beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip."
-        case .needsFiles(_, .beside(let file)): "It looks for \(file) beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip."
+        case .needsFiles(let picked, _, .beside(let file)) where picked.isExe: "It looks for \(file) beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip."
+        case .needsFiles(_, _, .beside(let file)): "It looks for \(file) beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip."
         case .needsFiles: "It may not start."
         case .installer: "MacShack can't run installers yet. Install it on a PC and add the installed folder."
         case .taken: "Replace its files with the new ones? Its saves stay."
@@ -47,8 +47,9 @@ extension AppModel {
         picking = true
     }
 
-    // What Files gave back, or an answer to a question about it.
-    func add(_ picked: URL, program: GameChoice.Program? = nil, clash: LocalGames.Clash = .ask) {
+    // What Files gave back, or an answer to a question about it. chosen: one of several, looked at as if it were alone;
+    // program: goes in as it is.
+    func add(_ picked: URL, chosen: GameChoice.Program? = nil, program: GameChoice.Program? = nil, clash: LocalGames.Clash = .ask) {
         guard !busy else { return }
         guard let group = WindowsSetup.group else { error = "MacShack has no App Group container: reinstall MacShack and MacShack Play."; return }
         let mine = Adding(), tapped = tapped, engine = ShackWindowsGamesSetUp() ? group.appendingPathComponent("Windows/engine") : nil
@@ -58,13 +59,13 @@ extension AppModel {
         preparationStatus = "Looking at “\(picked.lastPathComponent)”…"
         Task {
             if let program { return await copy(picked, program, clash, group, mine) }
-            let found = await offMain { LocalGames.look(at: picked, engine: engine, tapped: tapped) }
+            let found = await offMain { LocalGames.look(at: picked, engine: engine, tapped: tapped, chosen: chosen) }
             guard adding === mine else { return }   // cancelled meanwhile
             switch found {
             case .games(let all) where all.count == 1: return await copy(picked, all[0], clash, group, mine)
             case .games(let all): await ask(.which(picked, all), mine)
-            case .needsFiles(let missing): await ask(.needsFiles(picked, missing), mine)
-            case .installer: await ask(.installer(picked), mine)
+            case .needsFiles(let program, let missing): await ask(.needsFiles(picked, program, missing), mine)
+            case .installer(let program): await ask(.installer(picked, program), mine)
             case .nothing(let why): error = why
             }
             if adding === mine { idle() }
@@ -126,23 +127,21 @@ extension AppModel {
 
     // One button each; Cancel is the alert's own.
     func answers(to question: AddQuestion) -> [(title: String, action: () -> Void)] {
-        func anyway(_ picked: URL) -> (String, () -> Void) {
-            ("Add Anyway", { self.add(picked, program: .init(path: picked.lastPathComponent, mac: false)) })
-        }
+        func anyway(_ picked: URL, _ program: GameChoice.Program) -> (String, () -> Void) { ("Add Anyway", { self.add(picked, program: program) }) }
         switch question {
-        case .needsFiles(let picked, .beside):
+        case .needsFiles(let picked, let program, .beside):
             return [("Choose Folder or .zip", {
-                if picked.isExe { self.tapped = picked.lastPathComponent }
+                self.tapped = program.file
                 self.picking = true
-            }), anyway(picked)]
-        case .needsFiles(let picked, .inWindows), .installer(let picked): return [anyway(picked)]
+            }), anyway(picked, program)]
+        case .needsFiles(let picked, let program, .inWindows), .installer(let picked, let program): return [anyway(picked, program)]
         case .taken(let picked, let program, let game):
             return [("Replace Files", {
                 if self.runs(game) { self.error = "“\(self.displayName(game))” is still running in MacShack Play. Quit it there first." }
                 else { self.add(picked, program: program, clash: .replace) }
             }), ("Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
         case .which(let picked, let programs):
-            return zip(Self.labels(programs.map(\.path)), programs).map { label, program in (label, { self.add(picked, program: program) }) }
+            return zip(Self.labels(programs.map(\.path)), programs).map { label, program in (label, { self.add(picked, chosen: program) }) }
         case .program(let game, let exes):
             return zip(Self.labels(exes), exes).map { label, exe in (label, { self.choose(exe, for: game) }) }
         }
@@ -245,6 +244,7 @@ extension AppModel {
 }
 private extension Adding { var running: Bool { !stopped.load(ordering: .relaxed) } }
 private extension URL { var isExe: Bool { pathExtension.lowercased() == "exe" } }   // else its folder
+private extension GameChoice.Program { var file: String { (path as NSString).lastPathComponent } }
 
 // MARK: the screens
 

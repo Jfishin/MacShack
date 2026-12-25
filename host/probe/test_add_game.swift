@@ -123,7 +123,7 @@ import SwiftUI
         expect(app.picking, "Files again")
         app.picking = false
         app.add(base.appendingPathComponent("in/Part"))
-        await asked("“Part” needs its other files", "It looks for SDL2.dll beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip.", ways, tap: 0)
+        await asked("“Old School.exe” needs its other files", "It looks for SDL2.dll beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip.", ways, tap: 0)
         app.picking = false
         app.add(base.appendingPathComponent("in/Old School"))
         await done()
@@ -162,6 +162,19 @@ import SwiftUI
         await asked("Which one do you want to add?", "", ["Lamp.exe", "Owl.exe"], tap: 1)
         await done()
         expect(app.windowsGames[game("Owl")]?.exe == "Game/Owl.exe" && app.windowsGames[game("Lamp")] == nil, "\(app.windowsGames)")
+        // The one chosen is looked at like one alone, and "Add Anyway" adds that one, not the first
+        for file in ["Bat/Bat.exe", "Cat/Cat.exe"] { write("in/Zoo/\(file)", exe(["SDL2.dll"])); write("in/Zoo/\((file as NSString).deletingLastPathComponent)/a.dll") }
+        write("in/Zoo/Dog/Setup Dog.exe", exe() + Data([0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE]) + Data("NullsoftInst".utf8))
+        let zoo = "It looks for SDL2.dll beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip."
+        pick("in/Zoo")
+        await asked("Which one do you want to add?", "", ["Bat.exe", "Cat.exe", "Setup Dog.exe"], tap: 1)
+        await asked("“Cat.exe” needs its other files", zoo, ways, tap: 1)
+        await done()
+        expect(app.windowsGames[game("Cat")]?.exe == "Game/Cat.exe" && app.windowsGames[game("Bat")] == nil, "Cat: \(app.windowsGames), \(app.error ?? "")")
+        pick("in/Zoo")
+        await asked("Which one do you want to add?", "", ["Bat.exe", "Cat.exe", "Setup Dog.exe"], tap: 2)
+        await asked("“Setup Dog.exe” looks like an installer", "MacShack can't run installers yet. Install it on a PC and add the installed folder.", ["Add Anyway"])
+        await nothing("Dog")
         let two = app.answers(to: .which(base, ["a/x.exe", "b/x.exe", "b/y.exe"].map { .init(path: $0, mac: false) })).map(\.title)
         expect(two == ["a/x.exe", "b/x.exe", "y.exe"], "two that are called the same: \(two)")
     }
@@ -448,9 +461,9 @@ struct AddGamePreview: App {
         switch show {
         case "adding":
             (app.adding, app.preparing, app.preparationStatus) = (Adding(), true, "Adding Dash… 120.4 MB of 1.2 GB")
-        case "needs": app.question = .needsFiles(exe, .beside("UnityPlayer.dll"))
-        case "windows": app.question = .needsFiles(exe, .inWindows("mfc42.dll"))
-        case "installer": app.question = .installer(URL(fileURLWithPath: "/Dash Setup.exe"))
+        case "needs": app.question = .needsFiles(exe, program("Dash.exe"), .beside("UnityPlayer.dll"))
+        case "windows": app.question = .needsFiles(exe, program("Dash.exe"), .inWindows("mfc42.dll"))
+        case "installer": app.question = .installer(URL(fileURLWithPath: "/Dash Setup.exe"), program("Dash Setup.exe"))
         case "taken": app.question = .taken(exe, program("Dash.exe"), dash)
         case "which": app.question = .which(exe, [program("Dash.app"), program("Dash.exe"), program("Editor/Dash Editor.exe")])
         case "program": app.question = .program(dash, ["Game/Dash.exe", "Game/Editor/Dash Editor.exe"])

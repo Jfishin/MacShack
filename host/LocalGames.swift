@@ -24,9 +24,12 @@ struct WindowsGame: Codable, Equatable {
 }
 
 enum LocalGames {
-    enum Found: Equatable { case games([GameChoice.Program]), needsFiles(WindowsProgram.Missing), installer, nothing(String) }
+    // needsFiles, installer: which program says so
+    enum Found: Equatable {
+        case games([GameChoice.Program]), needsFiles(GameChoice.Program, WindowsProgram.Missing), installer(GameChoice.Program), nothing(String)
+    }
     enum Clash { case ask, replace, keepBoth }
-    struct Taken: Error { let game: URL }
+    struct Taken: Error { let game: URL; var savesOnly = false }     // savesOnly: a deleted game's saves are all that is there
     struct Failure: LocalizedError { let errorDescription: String?; init(_ words: String) { errorDescription = words } }
 
     // What a tile shows, and the key of its settings. Only .app comes off: "Mr. Shifty" is a folder's whole name.
@@ -47,8 +50,8 @@ enum LocalGames {
     // MARK: what was picked
 
     // Before any copy. engine: the Windows engine's folder; nil: not set up, no check for missing files. tapped: the .exe
-    // picked before MacShack asked for its folder.
-    static func look(at picked: URL, engine: URL?, tapped: String?) -> Found {
+    // picked before MacShack asked for its folder. chosen: one of the several that an earlier look found.
+    static func look(at picked: URL, engine: URL?, tapped: String?, chosen: GameChoice.Program? = nil) -> Found {
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
         // On My iPad, iCloud Drive, Downloads, MacShack's own folder
@@ -58,7 +61,7 @@ enum LocalGames {
         do {
             let source = try Source(picked, briefly: true)
             var programs = source.programs
-            if let tapped {
+            if let chosen { programs = [chosen] } else if let tapped {
                 let isIt = { (path: String) in path.parts.last?.caseInsensitiveCompare(tapped) == .orderedSame }
                 let same = programs.filter { isIt($0.path) }, other = source.files.map(\.path).filter(isIt).min { $0.parts.count < $1.parts.count }
                 if let other { programs = same.isEmpty ? [.init(path: other, mac: false)] : same }
@@ -70,7 +73,12 @@ enum LocalGames {
             if first.mac || source.archive != nil || programs.count > 1 && !source.others.contains(first.path) { return .games(programs) }
             let folder = first.path.parts.dropLast()
             let beside = source.items.map(\.path.parts).filter { $0.dropLast() == folder }.map { $0.last!.lowercased() }
-            return verdict(source.base + "/" + first.path, beside: beside, engine: engine) ?? .games([first])
+            return switch verdict(source.base + "/" + first.path, beside: beside, engine: engine) {
+            case nil: .games([first])
+            case .no(let why): .nothing(why)
+            case .installer: .installer(first)
+            case .needs(let file): .needsFiles(first, file)
+            }
         } catch { return .nothing(error.localizedDescription) }
     }
     private static let notOneGame = "Open the game's own folder, then tap Open."
@@ -199,26 +207,27 @@ enum LocalGames {
     }
 
     // What a program's file says against it; nil: nothing. beside: the names next to it, lowercase.
-    private static func verdict(_ path: String, beside: [String] = [], engine: URL? = nil) -> Found? {
+    private enum Verdict { case no(String), installer, needs(WindowsProgram.Missing) }
+    private static func verdict(_ path: String, beside: [String] = [], engine: URL? = nil) -> Verdict? {
         let file = path.parts.last!, program: WindowsProgram
         do {
             guard let read = try read(path) else { return nil }
             program = read
         } catch let why as WindowsProgram.Refusal {
             switch why {
-            case .notWindows: return .nothing("“\(file)” is not a Windows program.")
-            case .sixteenBit: return .nothing("“\(file)” is a 16-bit Windows program, which MacShack's Windows engine can't run.")
-            case .damaged: return .nothing("“\(file)” is damaged, or its download stopped. Get it again, then add it.")
+            case .notWindows: return .no("“\(file)” is not a Windows program.")
+            case .sixteenBit: return .no("“\(file)” is a 16-bit Windows program, which MacShack's Windows engine can't run.")
+            case .damaged: return .no("“\(file)” is damaged, or its download stopped. Get it again, then add it.")
             }
-        } catch { return .nothing(error.localizedDescription) }
+        } catch { return .no(error.localizedDescription) }
         guard [0x8664, 0x14C].contains(program.machine) else {
-            return .nothing("“\(file)” is not for PCs with an Intel or AMD processor. Get the game's x64 version.")
+            return .no("“\(file)” is not for PCs with an Intel or AMD processor. Get the game's x64 version.")
         }
-        if program.isDotNet { return .nothing("“\(file)” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here.") }
+        if program.isDotNet { return .no("“\(file)” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here.") }
         if program.installer != nil { return .installer }
         let dlls = engine.map { names(in: $0.appendingPathComponent(program.machine == 0x14C ? "i386-windows" : "arm64ec-windows")) } ?? []
         let there = Set(beside + dlls.map { $0.lowercased() } + ["openal32.dll"])
-        return dlls.isEmpty ? nil : program.missing(file: file) { there.contains($0) }.map { .needsFiles($0) }
+        return dlls.isEmpty ? nil : program.missing(file: file) { there.contains($0) }.map { .needs($0) }
     }
     // nil: large and on a stick or a share. Foundation would read all of that into memory; its copy is read instead.
     private static func read(_ path: String) throws -> WindowsProgram? {
@@ -239,11 +248,9 @@ enum LocalGames {
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
         let source = try Source(picked), choice = source.programs
-        // "Add Anyway" for a folder names just that: the program is the one look found.
-        let isThere = source.files.contains {
+        guard source.files.contains(where: {
             program.mac ? $0.path.utf8.starts(with: (program.path + "/").utf8) : $0.path == program.path && $0.path.lowercased().hasSuffix(".exe")
-        }
-        guard let program = isThere ? program : choice.first else { throw Failure(source.nothing) }
+        }) else { throw Failure(source.nothing) }
 
         // What comes along: not the folders around the game. Of a Mac game with only notes beside it, the .app; another .app never.
         let path = program.path.parts, depth = program.mac ? path.count - 1 : source.depth(of: path, among: choice.map(\.path.parts))
@@ -276,7 +283,7 @@ enum LocalGames {
                 throw Failure("The folders around “\(path.last!)” have too long names for MacShack's Windows engine. "
                     + "Shorten them, then add the game again.")
             }
-            if source.archive == nil, case .nothing(let why)? = verdict(source.base + "/" + program.path) { throw Failure(why) }
+            if source.archive == nil, case .no(let why)? = verdict(source.base + "/" + program.path) { throw Failure(why) }
         }
 
         let here = try incoming(root(group))
@@ -292,7 +299,7 @@ enum LocalGames {
         }
         let came = try settle(new.path)
         switch verdict(new.path + "/" + exe) {
-        case .nothing(let why)?: throw Failure(why)
+        case .no(let why)?: throw Failure(why)
         case .installer? where try source.archive != nil || read(source.base + "/" + program.path) == nil:      // else the player was asked
             throw Failure("“\(path.last!)” looks like an installer. MacShack can't run installers yet. "
                 + "Install it on a PC and add the installed folder.")
@@ -335,7 +342,7 @@ enum LocalGames {
         let likely = GameChoice.programs(source.files, named: name(of: game)).filter { !$0.mac }.map(\.path)
         let all = source.files.map(\.path).filter { $0.lowercased().hasSuffix(".exe") && !likely.contains($0) }
         return (likely + all.sorted { ($0.parts.count, $0) < ($1.parts.count, $1) }).map { "Game/" + $0 }.filter {
-            if case .nothing? = verdict(game.path + "/" + $0) { return false }
+            if case .no? = verdict(game.path + "/" + $0) { return false }
             return true
         }
     }
