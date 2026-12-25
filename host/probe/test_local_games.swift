@@ -32,7 +32,7 @@ import zlib
         if words.count == 2 { base = URL(fileURLWithPath: words[1], isDirectory: true) }
         base.appendPathComponent("local-games-\(UUID().uuidString)", isDirectory: true)
         (group, staging) = (url("Group"), url("Documents/Staging"))
-        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try broughtAlong(); try queries()
+        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try broughtAlong(); try chosen(); try queries()
         #if os(macOS)
         try otherDisks(); try steps()
         #endif
@@ -561,6 +561,38 @@ import zlib
         try LocalGames.delete(named, saves: true)
         try LocalGames.delete(try add("others/Named"), saves: false)
         check(!fm.fileExists(atPath: named.path), "nothing to keep, no folder: \(files(named, ""))")
+    }
+
+    /// A program that was picked with "Choose Program…" stays the game's in a new version.
+    static func chosen() throws {
+        func version(_ n: Int, _ programs: [String: Data]) -> String {
+            for (path, data) in programs { write("chosen/\(n)/Duo/" + path, data) }
+            write("chosen/\(n)/Duo/a.dll")
+            return "chosen/\(n)/Duo"
+        }
+        let game = try add(version(1, ["Duo.exe": exe(icon: true), "bin/DuoDX11.exe": exe()]))
+        func choose() throws { try LocalGames.choose("Game/bin/DuoDX11.exe", at: game) }
+        func replaced(_ path: String, _ program: String? = nil, starts: String, icon: Bool = false, _ what: String) throws {
+            _ = try add(path, program.map(exe), .replace)
+            check(LocalGames.windows(at: game)?.exe == "Game/" + starts && (read(game, "icon.png") != nil) == icon, "\(what): \(LocalGames.windows(at: game)!)")
+        }
+        try choose()
+        let two = version(2, ["Duo.exe": exe(icon: true), "Bin/duodx11.EXE": exe()])
+        try replaced(two, starts: "Bin/duodx11.EXE", "it stays, as the new version spells it")
+        // Not when it is gone, or can't run any more: then it is the new version's own, whatever that is called
+        try replaced(version(3, ["Duo Remix.exe": exe(icon: true)]), starts: "Duo Remix.exe", icon: true, "another name")
+        try replaced(two, starts: "Duo.exe", icon: true, "and back")
+        try choose()
+        try replaced(version(4, ["Duo.exe": exe(icon: true), "bin/DuoDX11.exe": exe(dotNet: true)]), starts: "Duo.exe", icon: true, "it can't run any more")
+        // Nor when the player was asked this time, or picked another one in Files
+        try choose()
+        try replaced(version(5, ["Left.exe": exe(), "Right.exe": exe(), "bin/DuoDX11.exe": exe()]), "Right.exe", starts: "Right.exe", "one of several")
+        try choose()
+        try replaced(version(6, ["Duo.exe": exe(), "tools/Duo Editor.exe": exe(), "bin/DuoDX11.exe": exe()]), "tools/Duo Editor.exe", starts: "tools/Duo Editor.exe", "one picked in Files")
+        // A program that nobody chose stays too when the new version has it beside one that looks more like the game
+        try replaced(version(7, ["Left.exe": exe(), "Right.exe": exe()]), "Right.exe", starts: "Right.exe", "as before")
+        try replaced(version(8, ["Duo.exe": exe(), "Right.exe": exe()]), starts: "Right.exe", "one of the old version")
+        try LocalGames.delete(game, saves: true)
     }
 
     // MARK: MacShack Play

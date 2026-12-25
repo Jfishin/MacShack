@@ -355,6 +355,10 @@ enum LocalGames {
         }
 
         let saves = try bothKinds(in: place), written = try put(saves.written, into: new), brought = try put(saves.brought, into: new, over: false)
+        // The old version's program, which the player may have chosen, stays where the new one has it too. Not when the player
+        // was asked this time: then there is more than one choice, or it is not the one that came in.
+        let was = choice == [program] ? windows(at: place)?.exe : nil
+        let start = came.first { ("Game/" + $0).caseInsensitiveCompare(was ?? "") == .orderedSame && canRun(new.path + "/" + $0) } ?? exe
         // The game is ready before an old version goes, and that one's files wait here to be deleted last: however many there
         // are, the list is without both for a moment only.
         let ready = try incoming(root(group))
@@ -362,9 +366,9 @@ enum LocalGames {
         try FileManager.default.createDirectory(at: ready, withIntermediateDirectories: true)
         leaveOutOfBackups(new)
         try FileManager.default.moveItem(at: new, to: ready.appendingPathComponent("Game"))
-        drawIcon(from: "Game/" + exe, at: ready)
+        drawIcon(from: "Game/" + start, at: ready)
         try JSONEncoder().encode(came.filter { !written.contains($0) } + brought).write(to: ready.appendingPathComponent("files.json"), options: .atomic)
-        try write(WindowsGame(exe: "Game/" + exe, alone: came.count == 1), at: ready)
+        try write(WindowsGame(exe: "Game/" + start, alone: came.count == 1), at: ready)
         try takeOut(place, to: ready.appendingPathComponent("old"))
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
         for name in ["Game", "files.json", "icon.png", "game.json"] where exists(ready.appendingPathComponent(name)) {
@@ -395,10 +399,11 @@ enum LocalGames {
         guard let source = try? Source(game.appendingPathComponent("Game", isDirectory: true)) else { return [] }
         let likely = GameChoice.programs(source.files, named: name(of: game)).filter { !$0.mac }.map(\.path)
         let all = source.files.map(\.path).filter { $0.lowercased().hasSuffix(".exe") && !likely.contains($0) }
-        return (likely + all.sorted { ($0.parts.count, $0) < ($1.parts.count, $1) }).map { "Game/" + $0 }.filter {
-            if case .no? = verdict(game.path + "/" + $0) { return false }
-            return true
-        }
+        return (likely + all.sorted { ($0.parts.count, $0) < ($1.parts.count, $1) }).map { "Game/" + $0 }.filter { canRun(game.path + "/" + $0) }
+    }
+    private static func canRun(_ program: String) -> Bool {
+        if case .no? = verdict(program) { return false }
+        return true
     }
     static func choose(_ exe: String, at game: URL) throws {
         guard var record = windows(at: game) else { return }
