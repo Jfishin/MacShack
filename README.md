@@ -78,9 +78,9 @@ Then follow the [build and install guide](docs/building.md). MacShack walks you 
 | Guide | What is in it |
 |---|---|
 | [Building and installing](docs/building.md) | What you need, step by step |
-| [Using MacShack](docs/using-macshack.md) | First run, Mac games, per-game settings |
+| [Using MacShack](docs/using-macshack.md) | First run, Mac games, Local Games, per-game settings |
 | [The desktop](docs/desktop.md) | Pinned games, Files, windows, controller and keyboard |
-| [Windows games](docs/windows-games.md) | Setup, the two engines, removing them |
+| [Windows games](docs/windows-games.md) | Setup, the two engines, your own Windows games, removing them |
 | [Heroic Games Launcher](docs/heroic.md) | GOG, Epic and Amazon games |
 | [How it works](docs/how-it-works.md) | Signing, shims, JIT, Steam in one process |
 | [Compatibility](docs/compat-status.md) | Every game tried, and what is still open |

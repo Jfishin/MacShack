@@ -37,8 +37,8 @@ game in, and the original stays where it is.
 - **Windows games** need [Windows games set up](windows-games.md) first.
   [What works and what doesn't](windows-games.md#your-own-windows-games)
 
-Hold a game's tile for its menu: its settings, its log, **Stop** while it runs, and Delete, which can keep the saves.
-Adding a newer version of a Windows game replaces its files and leaves its saves alone.
+Hold a game's tile for its menu: its settings, its log and Delete. A Mac game's saves always stay. For a Windows game you
+choose, and while it runs its menu has **Stop**; add a newer version with **Replace Files** and its saves stay.
 
 ## Per-game settings
 
