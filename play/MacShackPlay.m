@@ -29,7 +29,7 @@
 #import <pwd.h>
 
 // MacShack Play: the frontmost app Windows programs run in, so they get Game Mode (8 GB, CPU/GPU priority) while
-// MacShack keeps Steam running in the background (README, "Windows games").
+// MacShack keeps Steam running in the background (docs/windows-games.md).
 // MacShack (host/ShackPlay.m) opens <its bundle id>.play://run?exe=... (a Windows program with Madeira's engine,
 // play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`), ://steam?appid=N&seconds=S
 // (Valve's steamclient logs on to MacShack's Steam, play/PlaySteam.m) or ://core?seconds=N (the checks for Mac games in

@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="images/how-it-works.svg" width="900"
-       alt="Two apps work together. MacShack is the app you open: its own screens, Steam Big Picture, Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games from Steam or Heroic on Madeira (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share game files, saves and settings.">
+       alt="Two apps work together. MacShack is the app you open: its own screens, Steam Big Picture, Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games from Steam, Heroic or your own files on Madeira (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share game files, saves and settings.">
 </p>
 
 - **Prepare and sign.** iOS runs only code signed for the app. MacShack rewrites a game's executables for iOS and signs
@@ -27,6 +27,6 @@
   kit your device downloads when you set Heroic up; how it is built is in [heroic-kit/](../heroic-kit/README.md).
 - **MacShack Play.** Every game runs in a second app that takes the foreground with Game Mode (more memory, CPU and GPU
   priority), a fresh process each time, while Steam keeps running in MacShack behind it, so one game can follow another
-  without restarting MacShack. Windows games get there through Steam Play or Heroic; Steam's talk to that same Steam
-  through NotProton's Steam bridge. The Windows parts are downloaded by your device when you set them up (see
+  without restarting MacShack. Windows games get there through Steam Play, Heroic or Local Games; Steam's talk to that
+  same Steam through NotProton's Steam bridge. The Windows parts are downloaded by your device when you set them up (see
   [Windows games](windows-games.md)); the parts MacShack builds itself are in [windows-kit/](../windows-kit/).

@@ -269,7 +269,7 @@ targets:
     dependencies:
       - framework: vendor/StikJIT/StikJIT.xcframework
         embed: false
-  MacShackPlay:   # MacShack Play: the frontmost app Windows programs run in (Game Mode); README "Windows games", windows-kit/README.md
+  MacShackPlay:   # MacShack Play: the frontmost app Windows programs run in (Game Mode); docs/windows-games.md, windows-kit/README.md
     type: application
     platform: iOS
     sources:

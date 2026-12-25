@@ -7,7 +7,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// MacShack Play (README, "Windows games"). MacShack and the Play app share the
+// MacShack Play (docs/windows-games.md). MacShack and the Play app share the
 // App Group group.<MacShack's bundle id>; MacShack registers a Mach service named inside it (the sandbox allows
 // `<group>.*` names), Play looks it up and says hello, and the reply carries a session port Play then uses: a port right
 // crossing between two apps, as Steam's ipcserver port will.

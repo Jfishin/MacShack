@@ -58,8 +58,9 @@
   <line x1="462" y1="246" x2="376" y2="246" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
   <text x="419" y="288" font-size="13" font-weight="600" text-anchor="middle" fill="#ffffff">Press Play</text>
   <line x1="376" y1="300" x2="462" y2="300" stroke="#c9d4f2" stroke-width="2" marker-end="url(#a)"/>
-  <text x="419" y="319" font-size="12" text-anchor="middle" fill="#a9b6da">in Steam</text>
-  <text x="419" y="334" font-size="12" text-anchor="middle" fill="#a9b6da">or Heroic</text>
+  <text x="419" y="319" font-size="12" text-anchor="middle" fill="#a9b6da">in Steam,</text>
+  <text x="419" y="334" font-size="12" text-anchor="middle" fill="#a9b6da">Heroic or</text>
+  <text x="419" y="349" font-size="12" text-anchor="middle" fill="#a9b6da">Local Games</text>
 
   <!-- MacShack Play -->
   <rect x="470" y="92" width="502" height="452" rx="18" fill="#221a45" stroke="#b08cff" stroke-width="1.5"/>
@@ -79,7 +80,7 @@
 
     <rect x="806" y="160" width="150" height="46" rx="23" fill="#0f3550" stroke="#38bdf8"/>
     <text x="881" y="179" font-size="14" font-weight="600" fill="#ffffff">Windows game</text>
-    <text x="881" y="196" font-size="12" fill="#7dd3fc">from Steam or Heroic</text>
+    <text x="881" y="196" font-size="12" fill="#7dd3fc">Steam, Heroic or local</text>
   </g>
   <g stroke="#7f8db5" stroke-width="1.5" marker-end="url(#s)">
     <line x1="561" y1="208" x2="561" y2="220"/><line x1="721" y1="208" x2="721" y2="220"/><line x1="881" y1="208" x2="881" y2="220"/>
@@ -118,7 +119,7 @@
   <rect x="486" y="436" width="470" height="62" rx="11" fill="none" stroke="#7f8db5" stroke-opacity=".6"/>
   <g text-anchor="middle" font-size="12.5" fill="#b9c5e6">
     <text x="721" y="461">A game's settings pick its engine and display:</text>
-    <text x="721" y="481">Steam's Compatibility page, or Heroic's game settings</text>
+    <text x="721" y="481">Steam's Compatibility page, Heroic's settings, a Local Game's menu</text>
   </g>
   <text x="721" y="532" font-size="13" text-anchor="middle" fill="#cdb8ff">A fresh start for each game, with iOS Game Mode</text>
 

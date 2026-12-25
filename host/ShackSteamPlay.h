@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// Steam Play in MacShack's Steam (README, "Windows games"): Windows games in the
+// Steam Play in MacShack's Steam (docs/windows-games.md): Windows games in the
 // macOS Steam client, run in MacShack Play.
 
 // Steam Play's three changes to Steam's steamclient (client 1788652215, the build MacShack pins;
