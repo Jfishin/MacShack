@@ -1,5 +1,6 @@
 #import "PlayOptions.h"
 #import "ShackPlay.h"
+#import <sys/mman.h>
 
 CGSize ShackPlayDefaultScreen(CGSize p, BOOL windows) { return ShackPlayScreenAt(p, windows ? 1500 * 1000 : 1280 * 720); }
 
@@ -32,8 +33,10 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
         } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {
             // Madeira's three lines for such a game: the block first, then its x86 emulator's own area, 4 GB of it and not 16,
-            // which else takes a quarter of the only place with room. About 3 GB are left beside them for all the rest, so the
-            // 8 GB Madeira keeps for a web browser go to the game, too, once it needs them.
+            // which else takes a quarter of the only place with room. That leaves 3 GB for everything else, Metal's memory, too,
+            // so the 8 GB Madeira keeps for a web browser are not kept. The variable is Madeira's own switch for that, but hands
+            // them over only when a Windows program finds no room, and never to Metal: with it, Play refuses them to the
+            // engine from the start (ShackPlayEngineMap).
             if (![value isEqualToString:@"1"]) continue;
             [config addObjectsFromArray:@[@"jumbo-mb = 49152", @"jumbo-first = 1", @"arena-mb = 4096"]];
             set("MADEIRA_CAGE_RELEASE", "1");
@@ -124,4 +127,12 @@ NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder
     }
     say([@"48 GB block: " stringByAppendingString:why]);
     return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
+}
+
+void *ShackPlayEngineMap(void *at, size_t size, int protection, int flags, int file, off_t offset) {
+    // Madeira's "[cage] holdback": 8 GB less 64 KB. Refused, it goes on without ("holdback reserve FAILED" in its log). With it,
+    // an Unreal Engine 5.8 game ran for 86 s (iPad, 12-25): then no addresses were left for Metal, it returned nothing, and
+    // D3DMetal crashed using it, with 3.7 of 12 GB of memory in use.
+    if (at == (void *)0x7200000000 && size == 0x1ffff0000 && protection == PROT_NONE) { errno = ENOMEM; return MAP_FAILED; }
+    return mmap(at, size, protection, flags, file, offset);
 }

@@ -26,4 +26,8 @@ void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *requ
 // is the game's data folder (pfx in it), which remembers that. `say` gets a line for Play's report when there is something to say.
 NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options, NSString *folder, NSString *_Nullable log, void (^say)(NSString *line));
 
+// mmap for Madeira's engine under a game that needs every address (MACSHACK_BIGBLOCK). At its start the engine keeps 8 GB
+// without access for a web browser's JavaScript engine: those it is refused. Every other request goes to iOS as it is.
+void *ShackPlayEngineMap(void *_Nullable at, size_t size, int protection, int flags, int file, off_t offset);
+
 NS_ASSUME_NONNULL_END

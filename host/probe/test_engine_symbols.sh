@@ -1,17 +1,36 @@
 #!/bin/sh
 # Mac check: Madeira's engine as MacShack downloads it (host/WindowsKit.swift's pin; since 0.2.0 the app's executable,
-# made a library on the device) exports every entry point MacShack Play finds with dlsym (play/MadeiraEngine.m).
+# made a library on the device) exports every entry point MacShack Play finds with dlsym (play/MadeiraEngine.m), calls iOS
+# where Play stands in between, and still asks for the 8 GB that Play refuses it (ShackPlayEngineMap, play/PlayOptions.m).
 #   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.4.ipa
-# Expect `engine symbols ok`.
+# The same for the D3DMetal engine, an executable of its own in the Windows kit:
+#   sh host/probe/test_engine_symbols.sh windows-kit/build/kit/d3dmetal/Madeira
+# Expect `engine symbols ok` from both.
 set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-unzip -q "$1" Payload/Madeira.app/Madeira -d "$tmp"
-nm -gU "$tmp/Payload/Madeira.app/Madeira" > "$tmp/exported"
-names=$(grep -o 'dlsym(engine, "[A-Za-z0-9_]*"' "$(dirname "$0")/../../play/MadeiraEngine.m" | cut -d'"' -f2 | sort -u)
+play="$(dirname "$0")/../../play"
+case "$1" in
+  *.ipa) engine="$tmp/Payload/Madeira.app/Madeira"; unzip -q "$1" Payload/Madeira.app/Madeira -d "$tmp" ;;
+  *) engine=$1 ;;
+esac
+nm -gU "$engine" > "$tmp/exported"
+names=$(grep -o 'dlsym(engine, "[A-Za-z0-9_]*"' "$play/MadeiraEngine.m" | cut -d'"' -f2 | sort -u)
 [ "$(echo "$names" | wc -l)" -gt 30 ] || { echo "only found: $names"; exit 1; }
 missing=0
 for s in $names; do
   grep -q " _$s\$" "$tmp/exported" || { echo "MISSING $s"; missing=1; }
+done
+nm -u "$engine" > "$tmp/imported"
+calls=$(grep -o 'struct rebinding){"[a-z_]*"' "$play/MadeiraEngine.m" | cut -d'"' -f2 | sort -u)
+[ "$(echo "$calls" | wc -l)" -ge 3 ] || { echo "only found: $calls"; exit 1; }
+for s in $calls; do
+  grep -qE "(^| )_$s\$" "$tmp/imported" || { echo "NOT CALLED $s"; missing=1; }
+done
+xcrun llvm-objdump --disassemble-symbols=_virtual_init "$engine" > "$tmp/start"
+kept=$(grep -oE 'at == \(void \*\)0x[0-9a-f]+ && size == 0x[0-9a-f]+' "$play/PlayOptions.m" | grep -oE '0x[0-9a-f]+')
+[ "$(echo "$kept" | wc -l)" -eq 2 ] || { echo "only found: $kept"; exit 1; }
+for n in $kept; do
+  grep -q "#$n\b" "$tmp/start" || { echo "NOT ASKED FOR $n"; missing=1; }
 done
 [ "$missing" = 0 ] && echo "engine symbols ok"

@@ -1,4 +1,5 @@
 #import "MadeiraEngine.h"
+#import "PlayOptions.h"
 #import "PlaySetup.h"
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
@@ -501,6 +502,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         rebindInEngine((const void *)wineserverStart, (struct rebinding){"setenv", (void *)engineSetenv, (void **)&gSetenv});
         [o appendFormat:@"engine: WINEDEBUG=%s kept (%@)\n", gWineDebug, gSetenv ? @"the engine's setenv redirected" : @"the engine has no setenv import"];
     }
+    if (getenv("MADEIRA_CAGE_RELEASE") && !strcmp(getenv("MADEIRA_CAGE_RELEASE"), "1"))   // a game that needs every address (MACSHACK_BIGBLOCK)
+        rebindInEngine((const void *)wineserverStart, (struct rebinding){"mmap", (void *)ShackPlayEngineMap, NULL});
     ShackEngineBundleRedirect((const void *)wineserverStart, dir);   // the engine's own files: Windows/engine, not Play's bundle
     [o appendFormat:@"engine: loaded %@\n", dylib.lastPathComponent];
     // Unix halves of Play's own builtins (Windows/engine/aarch64-unix: lsteamclient, from windows-kit). This engine binds a
@@ -610,8 +613,10 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     dispatch_source_set_event_handler(status, ^{
         task_vm_info_data_t vi = {0}; mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
         task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vi, &n);
-        NSString *line = [NSString stringWithFormat:@"%@ presents %llu footprint %llu MB limit %llu MB\n", NSDate.date, presents(),
-                          vi.phys_footprint >> 20, (vi.phys_footprint + os_proc_available_memory()) >> 20];
+        // Addresses can run out long before memory: what is left of all that iOS gives an app.
+        NSString *line = [NSString stringWithFormat:@"%@ presents %llu footprint %llu MB limit %llu MB, addresses left %llu MB\n", NSDate.date, presents(),
+                          vi.phys_footprint >> 20, (vi.phys_footprint + os_proc_available_memory()) >> 20,
+                          (vi.max_address - vi.min_address - vi.virtual_size) >> 20];
         [line writeToFile:[docs stringByAppendingPathComponent:@"engine-status.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
     dispatch_resume(status);

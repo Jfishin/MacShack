@@ -2,6 +2,7 @@
 //   clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t
 // Expect `play options ok`.
 #import "PlayOptions.h"
+#import <sys/mman.h>
 
 static NSMutableDictionary<NSString *, NSString *> *gEnv;
 static void set(const char *name, const char *value) { gEnv[@(name)] = @(value); }
@@ -47,7 +48,33 @@ static NSString *added(NSDictionary<NSString *, NSData *> *files, NSString *path
     return tokens(path, options);
 }
 
+// The engine's one reservation for a web browser is refused, as if iOS had no room there. Everything else is iOS's to answer.
+static void engineMap(void) {
+    void *(*map)(void *, size_t, int, int, int, off_t) = ShackPlayEngineMap;
+    void *const browser = (void *)0x7200000000;
+    const size_t size = 0x1ffff0000, page = 0x4000;
+    const int reserve = MAP_PRIVATE | MAP_ANON;
+    errno = 0;
+    CHECK(map(browser, size, PROT_NONE, reserve | MAP_FIXED, -1, 0) == MAP_FAILED && errno == ENOMEM);
+    char *other = map(NULL, size, PROT_NONE, reserve, -1, 0);   // elsewhere
+    CHECK(other != MAP_FAILED && map(other, size, PROT_NONE, reserve | MAP_FIXED, -1, 0) == other && !munmap(other, size));
+    for (int access = 0; access < 2; access++) {                // there, by the game
+        char *there = map(browser, page, access ? PROT_READ | PROT_WRITE : PROT_NONE, reserve | MAP_FIXED, -1, 0);
+        CHECK(there == browser);
+        if (access && there == browser) there[page - 1] = 1;
+        munmap(there, page);
+    }
+    CHECK(map(NULL, 0, PROT_NONE, reserve, -1, 0) == MAP_FAILED && errno == EINVAL);
+    FILE *file = tmpfile();                                     // and a file's bytes, from an offset
+    for (int i = 0; i < 2 * (int)page; i++) fputc(i < (int)page ? 'a' : 'b', file);
+    fflush(file);
+    char *bytes = map(NULL, page, PROT_READ, MAP_PRIVATE, fileno(file), page);
+    CHECK(bytes != MAP_FAILED && bytes[0] == 'b');
+    fclose(file);
+}
+
 int main(void) {
+    engineMap();
     #define SCREEN(points, windows, width, height) CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(points, windows), CGSizeMake(width, height)))
     SCREEN(CGSizeMake(1180, 820), NO, 1152, 800);
     SCREEN(CGSizeMake(1194, 834), NO, 1144, 800);
