@@ -9,7 +9,8 @@ enum Artwork {
     // Files are read, parsed and decoded off the main thread: UIImage decodes lazily at first draw otherwise, which
     // is on the main thread in the middle of a scroll (the game grid stuttered).
     static func icon(forApp app: URL) async -> UIImage? {
-        let key = app.path as NSString
+        let info = app.appendingPathComponent("Contents/Info.plist")     // a game added again may look different
+        let key = "\(app.path) \((try? info.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast)" as NSString
         if let hit = memory.object(forKey: key) { return hit }
         guard let image = await Task.detached(priority: .userInitiated, operation: { loadIcon(app) }).value else { return nil }
         memory.setObject(image, forKey: key)
