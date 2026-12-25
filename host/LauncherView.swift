@@ -83,6 +83,8 @@ struct LauncherView: View {
             }
         }
         .modifier(AddGameFlow())
+        // The size too: between a small window and the whole screen the margin can stay the same.
+        .onGeometryChange(for: [CGFloat].self) { [$0.size.width, $0.size.height, $0.safeAreaInsets.top] } action: { _ in Self.clearStatusBar() }
         // The desktop's windows follow the system's light or dark mode (its menu bar and dock stay dark over the picture).
         .preferredColorScheme(page == nil && shell.mode == .desktop ? nil : .dark)
         // A self-test at start opened as a pane on the desktop: classic Settings mustn't push it again later.
@@ -107,6 +109,15 @@ struct LauncherView: View {
                 .background(LauncherBackground())
                 .preferredColorScheme(.dark)
         }
+    }
+
+    // iPadOS 27 draws MacShack on its side over the whole screen of an iPad held upright, but leaves it a small window's 10
+    // points at the top. The status bar is 32 high there: the clock lay on Close and the battery on +. A small window reports
+    // the same status bar with none over it, and its own size as the screen's: only its place tells them apart.
+    private static func clearStatusBar() {
+        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, let window = scene.windows.first, let root = window.rootViewController else { return }
+        let fills = window.convert(CGPoint.zero, to: scene.screen.coordinateSpace) == .zero
+        root.additionalSafeAreaInsets.top = fills ? max(0, (scene.statusBarManager?.statusBarFrame.height ?? 0) - window.safeAreaInsets.top) : 0
     }
 
     // Set up: Heroic opens, unless Steam or Heroic already ran in this process (neither can unload). Else setup first.
