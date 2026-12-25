@@ -16,8 +16,8 @@ import Foundation
 // With a record, Game holds both, and Kept is at most a second copy of them. Without one, Kept holds them and Game is rubbish.
 // Every step keeps to that, so MacShack can be ended after any of them:
 //   delete   the saves are copied to Kept; the record goes; Game goes
-//   add      the files come whole into .incoming; Kept's saves are copied in; they become Game; the record; Kept goes
-//   replace  as add, but the saves are copied from the old Game, and then that is deleted
+//   add      the game is made ready in .incoming, Kept's saves in it; it moves in, the record last; Kept goes
+//   replace  as add, but with the old Game's saves; before it moves in, the old one is deleted, its Game moved to .incoming
 //   cleanUp  Game goes where there is no record, Kept where there is one
 struct WindowsGame: Codable, Equatable {
     var exe: String?          // "Game/x.exe", or "pfx/drive_c/…" once installed
@@ -355,15 +355,21 @@ enum LocalGames {
         }
 
         let saves = try bothKinds(in: place), written = try put(saves.written, into: new), brought = try put(saves.brought, into: new, over: false)
-        if exists(place.appendingPathComponent("game.json")) { try takeOut(place) }        // .replace
-        let files = place.appendingPathComponent("Game", isDirectory: true)
-        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
-        try remove(files)       // left by an add or a delete that was ended
+        // The game is ready before an old version goes, and that one's files wait here to be deleted last: however many there
+        // are, the list is without both for a moment only.
+        let ready = try incoming(root(group))
+        defer { try? remove(ready) }
+        try FileManager.default.createDirectory(at: ready, withIntermediateDirectories: true)
         leaveOutOfBackups(new)
-        try FileManager.default.moveItem(at: new, to: files)
-        drawIcon(from: "Game/" + exe, at: place)
-        try JSONEncoder().encode(came.filter { !written.contains($0) } + brought).write(to: place.appendingPathComponent("files.json"), options: .atomic)
-        try write(WindowsGame(exe: "Game/" + exe, alone: came.count == 1), at: place)
+        try FileManager.default.moveItem(at: new, to: ready.appendingPathComponent("Game"))
+        drawIcon(from: "Game/" + exe, at: ready)
+        try JSONEncoder().encode(came.filter { !written.contains($0) } + brought).write(to: ready.appendingPathComponent("files.json"), options: .atomic)
+        try write(WindowsGame(exe: "Game/" + exe, alone: came.count == 1), at: ready)
+        try takeOut(place, to: ready.appendingPathComponent("old"))
+        try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
+        for name in ["Game", "files.json", "icon.png", "game.json"] where exists(ready.appendingPathComponent(name)) {
+            try FileManager.default.moveItem(at: ready.appendingPathComponent(name), to: place.appendingPathComponent(name))
+        }
         try? remove(place.appendingPathComponent("Kept"))
         return place
     }
@@ -424,8 +430,9 @@ enum LocalGames {
             try remove(game)
         }
     }
-    // Off the list, its saves in Kept. It fails only before that, and then all is as it was.
-    private static func takeOut(_ game: URL) throws {
+    // Off the list, its saves in Kept. It fails only before that, and then all is as it was. out: where its files go at once,
+    // to be deleted later.
+    private static func takeOut(_ game: URL, to out: URL? = nil) throws {
         let saves = try bothKinds(in: game), kept = game.appendingPathComponent("Kept", isDirectory: true)
         if saves.written.folder.lastPathComponent == "Game" {
             try remove(kept)
@@ -435,6 +442,7 @@ enum LocalGames {
             } catch { try? remove(kept); throw error }
         }
         try remove(game.appendingPathComponent("game.json"))
+        if let out { try? FileManager.default.moveItem(at: game.appendingPathComponent("Game"), to: out) }
         clear(game)
     }
 

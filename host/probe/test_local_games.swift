@@ -735,6 +735,8 @@ import zlib
                 try act(what, once, base)
                 let steps = Steps.count
                 Steps.at = 0
+                let wasListed = LocalGames.list(from)[racer(from)] != nil, lock = NSLock()
+                var unlisted = 0
                 // Failed at that step; ended there; ended there, and the next start cleans up. Then the game is added again
                 DispatchQueue.concurrentPerform(iterations: steps * 3) { i in
                     let (at, ends, cleans) = (i / 3 + 1, i % 3 > 0, i % 3 > 1), group = start(i), game = racer(group), p = Process()
@@ -748,7 +750,7 @@ import zlib
                     if LocalGames.list(group)[game] != nil {
                         let all = texts(game), version = all["game/version.txt"], files = ["racer.exe", "config.ini", version == "2" ? "new.pak" : "old.pak"]
                         check(version != nil && files.allSatisfy { all["game/" + $0] != nil } && hasSaves(game), "\(here): half a game is listed: \(all.keys)")
-                    }
+                    } else if ends, !cleans { lock.withLock { unlisted += 1 } }
                     let gone = what == "delete with saves" && !fm.fileExists(atPath: game.path)      // in one step, or not at all
                     do { try act("v2/Racer.zip", group, base) } catch { check(false, "\(here), added again: \(error)") }
                     let isNew = texts(game)["game/version.txt"] == "2" && read(game, "Game/Racer.exe") == exe()
@@ -758,6 +760,8 @@ import zlib
                     check((gone || hasSaves(game)) && left == [], "\(here), added again, at the next start: \(left)")
                     try? fm.removeItem(at: group)
                 }
+                // Between the old record and the new one are a few small steps, however many files the game has
+                check(!wasListed || what.hasPrefix("delete") || unlisted <= 10, "\(state), \(what): neither version is listed after \(unlisted) of \(steps) steps")
                 try fm.removeItem(at: once)
             }
         }
