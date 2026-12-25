@@ -1,6 +1,7 @@
 // Mac check for Steam client setup (host/SteamClientManifest.swift, host/ShackSteamSetup.m): the pinned manifest's
-// packages, unsafe archives refused, and the pinned packages unpacked exactly as Valve's own install of that version
-// (`steam_client_signed-2_osx.installed` of the Mac's Steam: path,size;mtime;crc32, size -1 folder, -2 symlink).
+// packages, unsafe archives refused, a full disk noticed, and the pinned packages unpacked exactly as Valve's own
+// install of that version (`steam_client_signed-2_osx.installed` of the Mac's Steam: path,size;mtime;crc32, size -1
+// folder, -2 symlink).
 // Downloads ~412 MB from Valve's CDN once into ~/Library/Caches/MacShackSteamSetupTest. From the repository root:
 // clang -fobjc-arc -c host/ShackSteamSetup.m -o /tmp/ss.o && swiftc -parse-as-library -import-objc-header host/ShackSteamSetup.h \
 //   host/VDFParser.swift host/SteamClientManifest.swift host/probe/test_steam_setup.swift /tmp/ss.o -larchive -o /tmp/t && /tmp/t
@@ -56,6 +57,35 @@ import zlib
         check(!fm.fileExists(atPath: scratch.appendingPathComponent("into/escaped").path) &&
               !fm.fileExists(atPath: scratch.appendingPathComponent("escaped").path) &&
               !fm.fileExists(atPath: "/tmp/macshack-escaped"), "nothing written outside")
+        try? fm.removeItem(at: into)
+
+        // A disk that fills up (here: no file may pass 64 KB) is a failure, not a success with a file cut short.
+        let big = scratch.appendingPathComponent("big")
+        try! fm.createDirectory(at: big, withIntermediateDirectories: true)
+        try! Data((0..<1 << 20).map { _ in UInt8.random(in: 0...255) }).write(to: big.appendingPathComponent("file"))
+        for (tool, arguments) in [("zip", ["-qr", "../big.zip", "."]), ("tar", ["-czf", "../big.tar.gz", "file"])] {
+            let pack = Process()
+            pack.executableURL = URL(fileURLWithPath: "/usr/bin/\(tool)")
+            pack.arguments = arguments; pack.currentDirectoryURL = big
+            try! pack.run(); pack.waitUntilExit()
+        }
+        signal(SIGXFSZ, SIG_IGN)
+        var before = rlimit()
+        getrlimit(RLIMIT_FSIZE, &before)
+        var full = before
+        full.rlim_cur = 64 << 10
+        setrlimit(RLIMIT_FSIZE, &full)
+        let zipped = ShackSteamUnzip(scratch.appendingPathComponent("big.zip").path, into.path)
+        let tarred = ShackUnpackTarGzFile(scratch.appendingPathComponent("big.tar.gz").path, "file", into.path)
+        setrlimit(RLIMIT_FSIZE, &before)
+        check(zipped == "file: File too large", "a zip on a full disk fails, with the file and the reason: \(zipped ?? "nil")")
+        check(tarred == "file: File too large", "a .tar.gz on a full disk fails, with the file and the reason: \(tarred ?? "nil")")
+        check(ShackSteamUnzip(scratch.appendingPathComponent("big.zip").path, into.path) == nil, "the same zip unpacks when there is room again")
+        var bytes = try! Data(contentsOf: scratch.appendingPathComponent("big.zip"))
+        for i in 5000..<5100 { bytes[i] ^= 0xff }
+        try! bytes.write(to: scratch.appendingPathComponent("damaged.zip"))
+        let damaged = ShackSteamUnzip(scratch.appendingPathComponent("damaged.zip").path, into.path)
+        check(damaged?.hasPrefix("file: ") == true && damaged?.contains("too large") == false, "a damaged zip fails and says why: \(damaged ?? "nil")")
         try? fm.removeItem(at: into)
 
         // The pinned packages, downloaded once, checked, unpacked like SteamSetup does.

@@ -15,11 +15,15 @@ int archive_read_support_format_tar(struct archive *);
 int archive_read_support_filter_gzip(struct archive *);
 int archive_read_open_filename(struct archive *, const char *, size_t);
 int archive_read_next_header(struct archive *, struct archive_entry **);
-int archive_read_extract2(struct archive *, struct archive_entry *, struct archive *);
+int archive_read_data_block(struct archive *, const void **, size_t *, int64_t *);
 int archive_read_free(struct archive *);
 struct archive *archive_write_disk_new(void);
 int archive_write_disk_set_options(struct archive *, int);
+int archive_write_header(struct archive *, struct archive_entry *);
+ssize_t archive_write_data_block(struct archive *, const void *, size_t, int64_t);
+int archive_write_finish_entry(struct archive *);
 int archive_write_free(struct archive *);
+int archive_errno(struct archive *);
 const char *archive_error_string(struct archive *);
 const char *archive_entry_pathname(struct archive_entry *);
 void archive_entry_copy_pathname(struct archive_entry *, const char *);
@@ -32,6 +36,7 @@ void archive_entry_set_perm(struct archive_entry *, mode_t);
 #define ARCHIVE_EXTRACT_UNLINK 0x0010
 #define ARCHIVE_EXTRACT_SECURE_SYMLINKS 0x0100
 #define ARCHIVE_EXTRACT_SECURE_NODOTDOT 0x0200
+#define AE_IFREG 0100000
 #define AE_IFLNK 0120000
 #define AE_IFDIR 0040000
 
@@ -58,6 +63,25 @@ static BOOL InsideRoot(NSString *link, NSString *target) {
     return YES;
 }
 
+// One entry: its folder, link, or file with its bytes. Returns nil, or what went wrong. libarchive's own call for this,
+// archive_read_extract2, calls every failure a warning, a full disk too, the same as a link's mode it could not set.
+static NSString *Write(struct archive *in, struct archive_entry *entry, struct archive *out) {
+    NSString *(^why)(struct archive *) = ^(struct archive *a) {
+        int e = a == out ? archive_errno(a) : 0;   // the disk's own reason: "No space left on device"
+        return @(e > 0 ? strerror(e) : archive_error_string(a) ?: "failed");
+    };
+    if (archive_write_header(out, entry) < ARCHIVE_WARN) return why(out);
+    const void *bytes;
+    size_t size;
+    int64_t offset;
+    int r = ARCHIVE_EOF;
+    if (archive_entry_filetype(entry) == AE_IFREG)
+        while ((r = archive_read_data_block(in, &bytes, &size, &offset)) == ARCHIVE_OK)
+            if (archive_write_data_block(out, bytes, size, offset) != ARCHIVE_OK) return why(out);
+    if (r != ARCHIVE_EOF) return why(in);
+    return archive_write_finish_entry(out) < ARCHIVE_WARN ? why(out) : nil;
+}
+
 // Writes the entries of `in` under root: each at its own path, or at the path `keep` gives (nil skips it).
 static NSString *Extract(struct archive *in, NSString *root, NSString *_Nullable (^_Nullable keep)(NSString *path)) {
     char real[PATH_MAX];
@@ -78,8 +102,9 @@ static NSString *Extract(struct archive *in, NSString *root, NSString *_Nullable
         }
         archive_entry_set_perm(entry, 0755);   // Valve's folders carry no permission bits; files as on a Mac's Steam (0755)
         archive_entry_copy_pathname(entry, [base stringByAppendingPathComponent:path].fileSystemRepresentation);
-        if ((r = archive_read_extract2(in, entry, out)) < ARCHIVE_WARN) {
-            failure = [NSString stringWithFormat:@"%@: %s", path, archive_error_string(out) ?: archive_error_string(in) ?: "write failed"];
+        NSString *wrong = Write(in, entry, out);
+        if (wrong) {
+            failure = [NSString stringWithFormat:@"%@: %@", path, wrong];
             break;
         }
     }
