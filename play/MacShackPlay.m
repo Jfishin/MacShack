@@ -95,6 +95,7 @@ static void say(NSString *_Nullable words) {
         g_status.textAlignment = NSTextAlignmentCenter;
         CGRect all = g_status.superview.bounds;
         g_status.frame = CGRectInset(all, all.size.width / 4, 0);
+        g_status.autoresizingMask |= UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin;   // StikDebug may open beside it
         g_status.hidden = !words;
     });
 }
