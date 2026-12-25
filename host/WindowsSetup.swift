@@ -18,8 +18,8 @@ final class WindowsSetup {
     static var stamp: WindowsKit.Stamp? {
         root.flatMap { try? Data(contentsOf: $0.appendingPathComponent("setup.json")) }.flatMap { try? JSONDecoder().decode(WindowsKit.Stamp.self, from: $0) }
     }
-    // Set up by a MacShack with another Madeira: 0.2.0 has no 32-bit programs and shows no window without 3D. A new kit alone
-    // is no reason to hold a game back.
+    // Set up by a MacShack with another Madeira: 0.2.0 was set up without its 32-bit programs and shows no window without 3D.
+    // A new kit alone is no reason to hold a game back.
     static var outdated: Bool { stamp.map { $0.madeira != WindowsKit.madeiraVersion } ?? false }
     // MacShack Play answers its URL scheme (MacShack's Info.plist lists it under LSApplicationQueriesSchemes).
     static var playInstalled: Bool { URL(string: ShackPlayHostBundleID() + ".play://").map { UIApplication.shared.canOpenURL($0) } ?? false }
