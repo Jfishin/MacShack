@@ -448,6 +448,7 @@ final class AppModel {
     func openSteamAfresh() {
         // MacShack starts afresh: the copy would be cut off
         guard adding == nil else { return say("A game is being added. Open Steam when it is done.") { self.adding != nil } }
+        guard !mustStop() else { return }       // MacShack Play opens MacShack again, and it has a game: Steam would only end
         openForAnswer(nil, "Steam", why: nil)
     }
 
