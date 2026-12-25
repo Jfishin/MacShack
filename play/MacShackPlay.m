@@ -741,7 +741,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         startPads();
         if (![request[@"input"] isEqual:@"off"]) ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
         if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
-            CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size);
+            CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal);
             request[@"screen"] = [NSString stringWithFormat:@"%dx%d", (int)size.width, (int)size.height];
         }
     });

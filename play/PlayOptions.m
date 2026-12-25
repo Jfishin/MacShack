@@ -1,7 +1,7 @@
 #import "PlayOptions.h"
 #import "ShackPlay.h"
 
-CGSize ShackPlayDefaultScreen(CGSize p) { return ShackPlayScreenAt(p, 1280 * 720); }
+CGSize ShackPlayDefaultScreen(CGSize p, BOOL windows) { return ShackPlayScreenAt(p, windows ? 1500 * 1000 : 1280 * 720); }
 
 void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSString *configPath,
                            void (*set)(const char *, const char *)) {

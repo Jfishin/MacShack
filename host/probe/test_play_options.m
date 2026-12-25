@@ -16,11 +16,17 @@ static NSMutableDictionary *apply(NSString *tokens, NSString *config) {
 }
 
 int main(void) {
-    CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(1180, 820)), CGSizeMake(1152, 800)));
-    CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(1194, 834)), CGSizeMake(1144, 800)));
-    CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(1376, 1032)), CGSizeMake(1112, 832)));   // 13-inch iPad Pro
-    CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(1032, 1376)), CGSizeMake(1112, 832)));   // held upright
-    CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(CGSizeMake(874, 402)), CGSizeMake(1408, 648)));     // the old fixed size
+    #define SCREEN(points, windows, width, height) CHECK(CGSizeEqualToSize(ShackPlayDefaultScreen(points, windows), CGSizeMake(width, height)))
+    SCREEN(CGSizeMake(1180, 820), NO, 1152, 800);
+    SCREEN(CGSizeMake(1194, 834), NO, 1144, 800);
+    SCREEN(CGSizeMake(1376, 1032), NO, 1112, 832);   // 13-inch iPad Pro
+    SCREEN(CGSizeMake(1032, 1376), NO, 1112, 832);   // held upright
+    SCREEN(CGSizeMake(874, 402), NO, 1408, 648);     // the old fixed size
+    SCREEN(CGSizeMake(1180, 820), YES, 1472, 1024);  // room for a game's window (test_play_setup.m has these)
+    SCREEN(CGSizeMake(1376, 1032), YES, 1416, 1064);
+    SCREEN(CGSizeMake(744, 1133), YES, 1512, 992);   // iPad mini
+    SCREEN(CGSizeMake(874, 402), YES, 1808, 832);
+    SCREEN(CGSizeMake(667, 375), YES, 1640, 920);    // iPhone SE
 
     NSString *config = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-game-test.cfg"];
     NSDictionary *r = apply(@"MACSHACK_SCREEN=1280x720 MACSHACK_SCALING=fill MACSHACK_FPS=max MTL_HUD_ENABLED=1 MADEIRA_FEX_AVX=1", config);

@@ -5,7 +5,9 @@ NS_ASSUME_NONNULL_BEGIN
 
 // A Windows game's screen when nothing chose one: the device screen's landscape shape at about 1280x720's pixel count,
 // both sides multiples of 8 (the rule Madeira 0.2.0's app uses). `screenPoints`: the screen's size in points, either way up.
-CGSize ShackPlayDefaultScreen(CGSize screenPoints);
+// `windows`: a game that may run in a window (Local Games) gets 1500x1000's: the engine doesn't show a plain window as large
+// as the screen, and what hangs over the screen's edges can't be tapped. Then one of 1366x768 fits on every device.
+CGSize ShackPlayDefaultScreen(CGSize screenPoints, BOOL windows);
 
 // A Steam game's settings: the KEY=VALUE tokens of its launch options (NotProton's store; Properties > Compatibility
 // writes them, host/steam-compat-panel.js), space-separated, as MacShack lifted them from the tool's arguments.
