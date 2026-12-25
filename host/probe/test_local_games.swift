@@ -244,14 +244,17 @@ import zlib
         // Data beside it: the whole folder, as if the player had put it there
         app("mac/Hero v2/Hero.app"); app("mac/Hero v2/Editor.app"); write("mac/Hero v2/data/a"); write("mac/Hero v2/Read me.txt")
         let hero = try add("mac/Hero v2", mac("Hero.app")), whole = hero.deletingLastPathComponent()
-        check(StagedFolder.game(in: whole)?.path == hero.path && whole.path == staging.path + "/Hero", "an app with its data: \(hero.path)")
+        // A listing spells the temporary folder, and an app's own on iOS, /private/var for /var
+        func real(_ url: URL?) -> String? { url?.resolvingSymlinksInPath().path }
+        check(real(StagedFolder.game(in: whole)) == real(hero) && whole.path == staging.path + "/Hero", "an app with its data: \(hero.path)")
         check(files(whole, "").filter { !$0.hasPrefix("Hero.app/") } == ["Read me.txt", "data/a"], "all of it, without the other app: \(files(whole, ""))")
         check(try StagedFolder.unpack(hero, staging: staging, games: url("Documents/Games")).path == staging.path + "/Hero.app", "Prepare takes it")
         // A .zip, and GOG's app with the game's own in it
         zip("mac/Wide-mac.zip", ["Wide/Wide.app/Contents/Info.plist": Data(), "Wide/Wide.app/Contents/MacOS/Wide": Data(), "Wide/version": Data()])
         check(try add("mac/Wide-mac.zip").path == staging.path + "/Wide.app", "a .zip")
         app("mac/Titan GOG.app"); app("mac/Titan GOG.app/Contents/Resources/game/Titan.app")
-        check(try add("mac/Titan GOG.app").path == staging.path + "/Titan GOG.app/Contents/Resources/game/Titan.app", "GOG's app")
+        let titan = staging.appendingPathComponent("Titan GOG.app/Contents/Resources/game/Titan.app")
+        check(try real(add("mac/Titan GOG.app")) == real(titan), "GOG's app")
         // One that is there already
         write("Documents/Games/Taken.app/Contents/Info.plist")
         app("mac/Taken.app"); app("mac/Taken GOG.app"); app("mac/Taken GOG.app/Contents/Resources/game/Taken.app")
