@@ -240,11 +240,11 @@ extension AppModel {
         case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
         case ETIMEDOUT: return "\(name) did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."
         case 0:
-            // Nearly every end, so Play's own lines tell; the engine's log under them can hold any words. Without a line about
-            // its engine the player stopped the game, and with D3DMetal frames are not counted.
+            // Nearly every end, so Play's own lines tell; the engine's log under them can hold any words. The first is the
+            // player's Stop, and with D3DMetal frames are not counted.
             let own = report.components(separatedBy: "--- madeira-log.txt (tail)")[0]
-            let isSeen = ["engine: first frame", "engine: frames not counted", "images of plain windows"].contains(where: own.contains)
-            guard own.contains("engine: "), !isSeen else { return nil }
+            let isFine = ["asked the program to stop", "engine: first frame", "engine: frames not counted", "images of plain windows"].contains(where: own.contains)
+            guard own.contains("engine: "), !isFine else { return nil }
             return "\(name) ended without showing anything. View Log in its menu says more."
                 + (own.contains("NO frame") && LocalGames.windows(at: game)?.alone == true ? " It may need its other files: add the game's whole folder." : "")
         default: return nil     // ENOENT: said, too. -1: closed in the app switcher, or ended by iOS; nothing for a Mac game either

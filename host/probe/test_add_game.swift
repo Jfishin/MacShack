@@ -247,7 +247,8 @@ import SwiftUI
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
             ("Owl", 0, blank, none), ("Dash", 0, blank + tail + "engine: first frame; images of plain windows", none + files),     // one .exe
-            ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "Steam asked the program to stop", nil),      // Stop
+            ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "MacShack asked the program to stop", nil),      // Stop
+            ("Dash", 0, "MacShack asked the program to stop\nengine: registry saved", nil),
             ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool, the game does not start", noJIT),
             ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool, the game does not start", noJIT),
             ("Dash", 126, "JIT: no debugger attached in time: no JIT pool, the game does not start", byHand),
@@ -422,7 +423,7 @@ struct LogView: View {
 }
 @MainActor func ShackPlayRequestQuit() {     // Play hears it at its next ping
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-        AddGameCheck.write("Group/play-run-play.txt", Data("Steam asked the program to stop".utf8))
+        AddGameCheck.write("Group/play-run-play.txt", Data("MacShack asked the program to stop".utf8))
         AddGameCheck.app.out?.ended?(0)
         AddGameCheck.app.out = nil
     }
