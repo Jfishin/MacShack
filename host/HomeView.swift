@@ -242,6 +242,7 @@ struct TypeBadge: View {
         }
         .font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 2)
         .background(.ultraThinMaterial, in: Capsule()).padding(6)
+        .fixedSize().dynamicTypeSize(...(.xLarge))   // larger, it covers the picture
     }
 }
 
