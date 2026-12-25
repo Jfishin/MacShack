@@ -8,7 +8,7 @@ import UniformTypeIdentifiers
 enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
     case needsFiles(URL, GameChoice.Program, WindowsProgram.Missing)
     case installer(URL, GameChoice.Program)
-    case taken(URL, GameChoice.Program, URL)     // the game that has its name
+    case taken(URL, GameChoice.Program, LocalGames.Taken)
     case which(URL, [GameChoice.Program])
     case program(URL, [String])                  // a game that is there already
 
@@ -17,7 +17,8 @@ enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
         case .needsFiles(_, let program, .beside): "“\(program.file)” needs its other files"
         case .needsFiles(_, let program, .inWindows(let file)): "“\(program.file)” needs \(file), a Windows file MacShack doesn't have."
         case .installer(_, let program): "“\(program.file)” looks like an installer"
-        case .taken(_, _, let game): "“\(LocalGames.name(of: game))” is already in Local Games"
+        case .taken(_, _, let there) where there.savesOnly: "“\(LocalGames.name(of: there.game))” has saves from before"
+        case .taken(_, _, let there): "“\(LocalGames.name(of: there.game))” is already in Local Games"
         case .which: "Which one do you want to add?"
         case .program: "Which program is the game?"
         }
@@ -28,6 +29,7 @@ enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
         case .needsFiles(_, _, .beside(let file)): "It looks for \(file) beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip."
         case .needsFiles: "It may not start."
         case .installer: "MacShack can't run installers yet. Install it on a PC and add the installed folder."
+        case .taken(_, _, let there) where there.savesOnly: "They were kept when it was deleted. Use them, if this is the same game."
         case .taken: "Replace its files with the new ones? Its saves stay."
         case .which, .program: ""
         }
@@ -76,7 +78,7 @@ extension AppModel {
     private func copy(_ picked: URL, _ program: GameChoice.Program, _ clash: LocalGames.Clash, _ group: URL, _ mine: Adding) async {
         let staging = Self.documents.appendingPathComponent("Staging")
         mine.copying = true
-        UIApplication.shared.isIdleTimerDisabled = true
+        ShackKeepScreenOn(true, "Add")
         hold()
         let result = await Self.onDisk { Result {
             var said = 0.0
@@ -91,8 +93,8 @@ extension AppModel {
             }
         } }
         release(after: steamRunning ? 120 : 0)   // silent Steam may still be sending a game's saves
-        UIApplication.shared.isIdleTimerDisabled = false
-        if case .failure(let taken as LocalGames.Taken) = result { await ask(.taken(picked, program, taken.game), mine) }
+        ShackKeepScreenOn(false, "Add")
+        if case .failure(let taken as LocalGames.Taken) = result { await ask(.taken(picked, program, taken), mine) }
         idle()
         scan()
         switch result {
@@ -135,11 +137,11 @@ extension AppModel {
                 self.picking = true
             }), anyway(picked, program)]
         case .needsFiles(let picked, let program, .inWindows), .installer(let picked, let program): return [anyway(picked, program)]
-        case .taken(let picked, let program, let game):
-            return [("Replace Files", {
-                if self.runs(game) { self.error = "“\(self.displayName(game))” is still running in MacShack Play. Quit it there first." }
+        case .taken(let picked, let program, let there):
+            return [(there.savesOnly ? "Use Them" : "Replace Files", {
+                if self.runs(there.game) { self.error = "“\(self.displayName(there.game))” is still running in MacShack Play. Quit it there first." }
                 else { self.add(picked, program: program, clash: .replace) }
-            }), ("Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
+            }), (there.savesOnly ? "Start Fresh" : "Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
         case .which(let picked, let programs):
             return zip(Self.labels(programs.map(\.path)), programs).map { label, program in (label, { self.add(picked, chosen: program) }) }
         case .program(let game, let exes):

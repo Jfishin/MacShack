@@ -29,7 +29,7 @@ enum LocalGames {
         case games([GameChoice.Program]), needsFiles(GameChoice.Program, WindowsProgram.Missing), installer(GameChoice.Program), nothing(String)
     }
     enum Clash { case ask, replace, keepBoth }
-    struct Taken: Error { let game: URL; var savesOnly = false }     // savesOnly: a deleted game's saves are all that is there
+    struct Taken: Error, Equatable { let game: URL; var savesOnly = false }     // savesOnly: a deleted game's saves are all that is there
     struct Failure: LocalizedError { let errorDescription: String?; init(_ words: String) { errorDescription = words } }
 
     // What a tile shows, and the key of its settings. Only .app comes off: "Mr. Shifty" is a folder's whole name.
@@ -242,7 +242,7 @@ enum LocalGames {
     // MARK: adding
 
     // Blocks. The new game's folder, or a Mac game's .app in Staging, ready to prepare. progress: false cancels
-    // (CancellationError). Taken: the name is there already and clash is .ask.
+    // (CancellationError). Taken: the name is there already, a game or a deleted one's saves, and clash is .ask.
     static func add(_ picked: URL, program: GameChoice.Program, clash: Clash, group: URL, staging: URL,
                     progress: @escaping (_ step: String, _ done: Int64, _ total: Int64) -> Bool) throws -> URL {
         let scoped = picked.startAccessingSecurityScopedResource()
@@ -320,16 +320,16 @@ enum LocalGames {
         return place
     }
 
-    // The folder for a name; one with only saves in it is used again. Names are the same in any case and Unicode form, as some
-    // disks have it.
+    // The folder for a name. .replace: also one with only a deleted game's saves in it. Names are the same in any case and
+    // Unicode form, as some disks have it.
     private static func place(_ title: String, _ clash: Clash, _ group: URL) throws -> URL {
         let all = names(in: root(group))
         func folder(_ name: String) -> URL {
             root(group).appendingPathComponent(all.first { $0.compare(name, options: .caseInsensitive) == .orderedSame } ?? name, isDirectory: true)
         }
         var game = folder(title), number = 2
-        while clash != .replace, exists(game.appendingPathComponent("game.json")) {
-            if clash == .ask { throw Taken(game: game) }
+        while clash != .replace, let there = ["game.json", "pfx", "Kept"].first(where: { exists(game.appendingPathComponent($0)) }) {
+            if clash == .ask { throw Taken(game: game, savesOnly: there != "game.json") }
             (game, number) = (folder("\(title) \(number)"), number + 1)
         }
         return game

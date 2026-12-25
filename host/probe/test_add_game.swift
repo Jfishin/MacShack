@@ -10,7 +10,7 @@
 //   xcrun simctl spawn --standalone 'iPhone 17 Pro' $A/AddGame --check $PWD/host/steam-compat-panel.js
 // The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has.
 //   cp host/probe/test_add_game.plist $A/Info.plist && codesign -fs - $A && xcrun simctl install booted $A
-//   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-show empty|adding|needs|windows|installer|taken|which|program|options]
+//   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-show empty|adding|needs|windows|installer|taken|saves|which|program|options]
 import JavaScriptCore
 import SwiftUI
 
@@ -58,7 +58,7 @@ import SwiftUI
     }
     @MainActor static func done(line: Int = #line) async {
         await until("done", line: line) { !app.busy }
-        expect(app.adding == nil && app.preparationStatus == "" && app.held == 0 && !app.picking, "all is over: \(app.preparationStatus)", line: line)
+        expect(app.adding == nil && app.preparationStatus == "" && app.held == 0 && screenOn.isEmpty && !app.picking, "all is over: \(app.preparationStatus)", line: line)
         try? await Task.sleep(for: .milliseconds(150))     // the list is read off the main thread
     }
     /// Nothing was added, nothing is asked, nothing is left.
@@ -144,7 +144,7 @@ import SwiftUI
         expect(app.windowsGames[game("Old School")]?.alone == true && app.windowsGames[game("Old School 2")]?.alone == true, "both: \(app.windowsGames)")
         // Not while it runs
         app.playing = URL(fileURLWithPath: game("Old School").path)
-        app.answers(to: .taken(base, .init(path: "a.exe", mac: false), game("Old School")))[0].action()
+        app.answers(to: .taken(base, .init(path: "a.exe", mac: false), .init(game: game("Old School"))))[0].action()
         expect(app.error == "“Old School” is still running in MacShack Play. Quit it there first." && !app.busy, app.error ?? "")
         (app.playing, app.error) = (nil, nil)
         // A file of Windows' own; an installer
@@ -196,7 +196,7 @@ import SwiftUI
         bigZip("in/Whale.zip", exe())
         pick("in/Whale.zip")
         await until("progress") { app.preparationStatus.wholeMatch(of: #/Adding Whale… [\d.,]+ [KMG]B of 2 GB/#) != nil }
-        expect(app.held == 1, "MacShack stays awake")
+        expect(app.held == 1 && screenOn == ["Add"], "MacShack stays awake")
         app.cancelAdd()
         expect(app.busy && app.preparationStatus == "Stopping…", "until what was written is gone: \(app.preparationStatus)")
         await nothing("Whale")
@@ -270,6 +270,15 @@ import SwiftUI
             expect(!app.games.contains(game(name)) && FileManager.default.fileExists(atPath: game(name).path + "/pfx/drive_c/save") == !saves, "\(name): \(saves ? "saves too" : "saves stay")")
         }
         expect(app.games.filter { $0.pathExtension == "app" }.map(app.displayName) == ["Lantern", "Zebra"] && app.error == nil, "the Mac games: \(app.games)")
+        // The saves that stayed: a game of that name is asked whether they are its own
+        let save = game("Dash").path + "/pfx/drive_c/save"
+        for (tap, name, uses) in [(nil, "Dash", false), (1, "Dash 2", false), (0, "Dash", true)] {
+            pick("in/Dash.exe")
+            await asked("“Dash” has saves from before", "They were kept when it was deleted. Use them, if this is the same game.", ["Use Them", "Start Fresh"], tap: tap)
+            await done()
+            expect((app.windowsGames[game(name)] != nil) == (tap != nil) && (app.windowsGames[game("Dash")] != nil) == uses, "\(name): \(app.windowsGames.keys)")
+            expect(FileManager.default.fileExists(atPath: save) && !FileManager.default.fileExists(atPath: game("Dash 2").path + "/pfx"), "\(name): they stay where they are")
+        }
     }
 
     // MARK: the hold menu
@@ -388,6 +397,8 @@ struct LogView: View {
 @MainActor func ShackPlayStart(_ mode: String, _ query: [String: String], _ ended: ((Int32) -> Void)?) {
     if AddGameCheck.app.out == nil { AddGameCheck.app.out = (query, ended) } else { ended?(EAGAIN) }
 }
+@MainActor var screenOn = Set<String>()
+@MainActor func ShackKeepScreenOn(_ on: Bool, _ who: String) { if on { screenOn.insert(who) } else { screenOn.remove(who) } }
 @_cdecl("ShackHooksSetOpenAnswer") func hooks(_ answer: OpaquePointer?) {}
 func offMain<T>(_ work: @escaping () -> T) async -> T { await Task.detached { work() }.value }       // as in SteamSetup.swift
 
@@ -464,7 +475,8 @@ struct AddGamePreview: App {
         case "needs": app.question = .needsFiles(exe, program("Dash.exe"), .beside("UnityPlayer.dll"))
         case "windows": app.question = .needsFiles(exe, program("Dash.exe"), .inWindows("mfc42.dll"))
         case "installer": app.question = .installer(URL(fileURLWithPath: "/Dash Setup.exe"), program("Dash Setup.exe"))
-        case "taken": app.question = .taken(exe, program("Dash.exe"), dash)
+        case "taken": app.question = .taken(exe, program("Dash.exe"), .init(game: dash))
+        case "saves": app.question = .taken(exe, program("Dash.exe"), .init(game: dash, savesOnly: true))
         case "which": app.question = .which(exe, [program("Dash.app"), program("Dash.exe"), program("Editor/Dash Editor.exe")])
         case "program": app.question = .program(dash, ["Game/Dash.exe", "Game/Editor/Dash Editor.exe"])
         case "options":   // Y on a controller, one down, one right

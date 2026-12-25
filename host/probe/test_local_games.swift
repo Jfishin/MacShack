@@ -353,9 +353,12 @@ import zlib
         let game = try add("v1/Racer")
         play(game)
         write("in/RACER.exe", exe())
-        do { _ = try add("in/RACER.exe"); check(false, "the name is taken") } catch let taken as LocalGames.Taken {
-            check(taken.game == game, "by \(taken.game)")
+        func taken(savesOnly: Bool) throws {
+            do { _ = try add("in/RACER.exe"); check(false, "the name is taken") } catch let taken as LocalGames.Taken {
+                check(taken.game == game && taken.savesOnly == savesOnly, "by \(taken)")
+            }
         }
+        try taken(savesOnly: false)
 
         // Replaced: the new files, and the saves
         check(try add("v2/Racer.zip", .replace) == game && texts(game)["game/version.txt"] == "2" && texts(game)["game/old.pak"] == nil, "the new files")
@@ -370,8 +373,23 @@ import zlib
             try LocalGames.delete(game, saves: false)
             let kept = Dictionary(uniqueKeysWithValues: saves.map { ($0.replacingOccurrences(of: "Game/", with: "Kept/").lowercased(), $1) })
             check(LocalGames.list(group)[game] == nil && texts(game) == kept, "only saves are left: \(files(game, ""))")
-            check(try add(version) == game && hasSaves(game) && files(game, "Kept") == [], "all back in \(version): \(files(game, ""))")
+            // Another game may just have the same name: the player is asked, and can have it beside them
+            try taken(savesOnly: true)
+            let fresh = try add("in/RACER.exe", .keepBoth)
+            check(LocalGames.name(of: fresh) == "RACER 2" && files(fresh, "") == ["Game/RACER.exe", "files.json", "game.json"], "without them: \(files(fresh, ""))")
+            try LocalGames.delete(fresh, saves: true)
+            check(texts(game) == kept, "they are as they were: \(files(game, ""))")
+            check(try add(version, .replace) == game && hasSaves(game) && files(game, "Kept") == [], "all back in \(version): \(files(game, ""))")
         }
+        for only in ["pfx/drive_c/a", "Kept/a"] {
+            write(at: folder("Saved").path + "/" + only, Data(), date: nil)
+            write("in/Saved.exe", exe())
+            do { _ = try add("in/Saved.exe"); check(false, "\(only) is there") } catch let taken as LocalGames.Taken { check(taken.savesOnly, only) }
+            try fm.removeItem(at: folder("Saved"))
+        }
+        write(at: folder("Saved").path + "/Game/a", Data(), date: nil)
+        check(try files(add("in/Saved.exe")) == ["Saved.exe"], "what an add that was ended has left is no one's save")
+        try LocalGames.delete(folder("Saved"), saves: true)
 
         // Both: a game of its own, without the first one's saves
         let second = try add("v2/Racer.zip", .keepBoth), third = try add("v2/Racer.zip", .keepBoth)
@@ -521,7 +539,7 @@ import zlib
             ("just added again", made {
                 try LocalGames.delete($0, saves: false)
                 try fm.copyItem(at: $0.appendingPathComponent("Kept"), to: url("from/kept"))
-                _ = try add("v1/Racer")
+                _ = try add("v1/Racer", .replace)
                 try fm.moveItem(at: url("from/kept"), to: $0.appendingPathComponent("Kept"))
             }),
         ]
