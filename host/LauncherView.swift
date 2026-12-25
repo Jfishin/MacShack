@@ -77,7 +77,10 @@ struct LauncherView: View {
             // Heroic Games Launcher: its own screens until it quits; a reason it ended badly shows on the first screen.
             case .heroic:
                 HeroicView(kit: AppModel.heroicKit, node: AppModel.heroicNode,
-                           close: { message in page = nil; app.error = message.map(HeroicKit.plainWords) })
+                           close: { message in
+                               page = nil
+                               if let message { app.error = HeroicKit.plainWords(message) }   // none: what went wrong behind Heroic stays
+                           })
                     .ignoresSafeArea()
             case .heroicSetup: HeroicSetupView(close: { page = nil }, done: { page = nil; openHeroic() })
             }
