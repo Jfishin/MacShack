@@ -279,6 +279,7 @@ import SwiftUI
         let black = "stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
         let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
         let byHand = "did not start, because JIT didn't. Start it again, then enable JIT for MacShack Play in StikDebug."     // no pairing file
+        let tooBig = "can't run on this device. It is made with Unreal Engine 5.8 or later, which wants more address space in one piece than iOS gives an app here."
         for (name, status, report, words) in [
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
@@ -290,6 +291,7 @@ import SwiftUI
             ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool, the game does not start", noJIT),
             ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool, the game does not start", noJIT),
             ("Dash", 126, "JIT: no debugger attached in time: no JIT pool, the game does not start", byHand),
+            ("Dash", ENOMEM, "no 48 GB of address space in one piece: the game does not start", tooBig),
             ("Dash", -1, "MacShack Play: Dash.exe", nil), ("Dash", ENOENT, nil, nil),       // closed in the app switcher; not installed
             ("Dash", EBUSY, nil, "did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."),
         ] as [(String, Int32, String?, String?)] {

@@ -53,6 +53,7 @@ These don't run:
 - DOS games that need DOSBox or ScummVM.
 - Text games that run in a console window: MacShack has none.
 - Games without 3D that fill the whole screen: they stay black. Have them run in a window, or try a larger resolution.
+- Games made with Unreal Engine 5.8 or later, on the devices where iOS gives apps too little address space. MacShack says so.
 
 ## Removing them
 

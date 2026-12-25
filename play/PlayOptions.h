@@ -15,8 +15,13 @@ CGSize ShackPlayDefaultScreen(CGSize screenPoints, BOOL windows);
 // MACSHACK_FPS=30|40|60|max|uncapped -> fpsMode (Madeira's 3, 4, 1, 0, 2). MACSHACK_SYNC=
 // madsync|wine, MACSHACK_BIGRESERVE=1 and MACSHACK_NVIDIA=1 become what Madeira's app sets for the same switches: lines
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
+// MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
                            void (*set)(const char *name, const char *value));
+
+// `options`, a game's settings as above, and before them what the program `exe` needs and they don't say:
+// MACSHACK_BIGBLOCK=1 for a game made with Unreal Engine 5.8 or later. Reads that game's program through once.
+NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options);
 
 NS_ASSUME_NONNULL_END

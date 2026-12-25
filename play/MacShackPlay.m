@@ -306,14 +306,19 @@ static void reportExit(int status) {
     note(@"exit %d reported to MacShack: %s", status, ShackPlayError(ShackPlayCall(g_session, ShackPlayExited, (uint64_t)status, 5000, &reply)));
 }
 
-// No JIT pool, no game: why, for a moment, then back to MacShack (Steam hears 126). Any queue, once.
+// The game does not start: why, for a moment, then back to MacShack. `status` is its end for MacShack and Steam.
+static void doesNotStart(NSString *words, int status) {
+    say(words);
+    reportExit(status);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
+}
+
+// No JIT pool, no game. Any queue, once.
 static void jitFailed(NSString *why) {
     if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
     note(@"JIT: %@: no JIT pool, the game does not start", why);
-    say(atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
-                                  : @"JIT didn't start. Keep the device unlocked and LocalDevVPN connected, then start the game again.");
-    reportExit(126);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
+    doesNotStart(atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
+                                           : @"JIT didn't start. Keep the device unlocked and LocalDevVPN connected, then start the game again.", 126);
 }
 
 // Steam's Stop (ShackPlayQuit) and, until the JIT pool is ready, a failed JIT start (ShackPlayJITFailed) reach Play
@@ -739,12 +744,18 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (query[@"steam"].length) setenv("WINEDLLOVERRIDES", "steamclient=n;steamclient64=n;lsteamclient=b", 1);   // NotProton's
     // A Steam game's settings (its launch options' KEY=VALUE tokens, Properties > Compatibility): the engine's own
     // variables are set before Play's defaults in MadeiraEngineRun, which never replace one that is set.
-    if (request[@"game"]) {
-        ShackPlayApplyOptions(query[@"options"], request, compat.length ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
-        if (query[@"options"].length) note(@"settings: %@", query[@"options"]);
-    } else if (query[@"options"].length) {   // a test run's settings (--play-options): the same tokens, no per-game file
-        ShackPlayApplyOptions(query[@"options"], request, nil, setOption);
-        note(@"settings: %@", query[@"options"]);
+    // A test run's (--play-options) are the same tokens, without a per-game file.
+    NSString *options = request[@"game"] ? ShackPlayOptionsFor(exe, query[@"options"]) : query[@"options"];
+    ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
+    if (options.length) note(@"settings: %@", options);
+    // An app's free address space lies between 448 GB and the end of its map, 512 GB. On some devices that is 454.
+    task_vm_info_data_t map; mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    if ([options containsString:@"MACSHACK_BIGBLOCK=1"] &&
+        task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&map, &count) == KERN_SUCCESS && map.max_address < 512ull << 30) {
+        note(@"no 48 GB of address space in one piece: the game does not start");
+        doesNotStart(@"This game can't run on this device. It is made with Unreal Engine 5.8 or later, "
+                     "which wants more address space in one piece than iOS gives an app here.", ENOMEM);
+        return;
     }
     __block CAMetalLayer *layer;
     dispatch_sync(dispatch_get_main_queue(), ^{

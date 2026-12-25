@@ -30,6 +30,13 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off
         } else if ([name isEqualToString:@"MACSHACK_BIGRESERVE"]) {
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
+        } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {
+            // Madeira's three lines for such a game: the block first, then its x86 emulator's own area, 4 GB of it and not 16,
+            // which else lies in the middle of the only place with room. About 3 GB are left beside them for all the rest, so
+            // the 8 GB Madeira keeps for a web browser go to the game, too, once it needs them.
+            if (![value isEqualToString:@"1"]) continue;
+            [config addObjectsFromArray:@[@"jumbo-mb = 49152", @"jumbo-first = 1", @"arena-mb = 4096"]];
+            set("MADEIRA_CAGE_RELEASE", "1");
         } else if ([name isEqualToString:@"MACSHACK_NVIDIA"]) {   // Madeira's "Report an NVIDIA GPU" (its LibraryBCD)
             if (![value isEqualToString:@"1"]) continue;
             for (NSString *on in @[@"DXMT_ENABLE_NVEXT", @"DXMT_WSI_MONITOR_IDENTITY", @"DXMT_WSI_MODE_TABLE"]) set(on.UTF8String, "1");
@@ -50,4 +57,40 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
     if (!config.count) { [NSFileManager.defaultManager removeItemAtPath:configPath error:nil]; return; }
     if ([[[config componentsJoinedByString:@"\n"] stringByAppendingString:@"\n"] writeToFile:configPath atomically:YES encoding:NSUTF8StringEncoding error:nil])
         set("MADEIRA_CFG_GAME", configPath.fileSystemRepresentation);
+}
+
+// Whether this Unreal program sets aside 48 GB of address space in one piece before anything else, as FMallocBinned3 does, the
+// memory allocator of Unreal Engine 5.8 and later: refused, the game waits forever, without a picture (a game from itch.io,
+// iPad 12-25). A Shipping build has the name only when it uses that allocator. A Development build has all of them and uses
+// its version's; one that doesn't tell its version is left alone.
+static BOOL ReservesBigBlock(NSString *program) {
+    NSData *data = [NSData dataWithContentsOfFile:program options:NSDataReadingMappedAlways error:nil];
+    if (!data) return NO;
+    NSRange (^find)(NSString *) = ^(NSString *words) {
+        return [data rangeOfData:[words dataUsingEncoding:NSUTF16LittleEndianStringEncoding] options:0 range:NSMakeRange(0, data.length)];
+    };
+    if (find(@"FMallocBinned3").location == NSNotFound) return NO;
+    if ([program.lastPathComponent containsString:@"-Shipping"]) return YES;
+    NSRange version = find(@"++UE5+Release-5.");
+    if (version.location == NSNotFound) return NO;
+    NSUInteger at = NSMaxRange(version);
+    NSData *minor = [data subdataWithRange:NSMakeRange(at, MIN(4, data.length - at))];   // two digits
+    return [[NSString alloc] initWithData:minor encoding:NSUTF16LittleEndianStringEncoding].intValue >= 8;
+}
+
+NSString *ShackPlayOptionsFor(NSString *exe, NSString *options) {
+    if ([options containsString:@"MACSHACK_BIGBLOCK="]) return options;
+    // <Project>/Binaries/Win64/<Project>-Win64-Shipping.exe, or Unreal's small start program beside <Project>.
+    NSFileManager *fm = NSFileManager.defaultManager;
+    NSString *folder = exe.stringByDeletingLastPathComponent, *win64 = @"Binaries/Win64";
+    NSMutableArray<NSString *> *programs = [NSMutableArray array];
+    if ([folder hasSuffix:[@"/" stringByAppendingString:win64]]) [programs addObject:exe];
+    else for (NSString *project in [fm contentsOfDirectoryAtPath:folder error:nil]) {
+        if ([project isEqualToString:@"Engine"]) continue;   // the engine's own tools
+        NSString *inside = [[folder stringByAppendingPathComponent:project] stringByAppendingPathComponent:win64];
+        for (NSString *name in [fm contentsOfDirectoryAtPath:inside error:nil])
+            if ([name.pathExtension.lowercaseString isEqualToString:@"exe"]) [programs addObject:[inside stringByAppendingPathComponent:name]];
+    }
+    for (NSString *program in programs) if (ReservesBigBlock(program)) return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
+    return options;
 }
