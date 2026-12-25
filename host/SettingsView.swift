@@ -135,8 +135,7 @@ struct GameDefaultsSection: View {
 struct JITSigningView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.paneCard) private var paneCard
-    @State private var showImporter = false
-    @State private var showPairingImporter = false
+    @State private var wanted: [UTType]?   // the kinds of file Files is open for: a second picker on this view kept the first shut (iOS 26.4)
     @State private var profileEnds: Date?   // the embedded profile's end: games can be signed until then
 
     var body: some View {
@@ -161,10 +160,7 @@ struct JITSigningView: View {
         .themed()
         .navigationTitle("JIT & Signing")
         .navigationBarTitleDisplayMode(.inline)
-        .fileImporter(isPresented: $showImporter, allowedContentTypes: [.pkcs12]) { result in
-            if case .success(let url) = result { app.receive(url) }
-        }
-        .fileImporter(isPresented: $showPairingImporter, allowedContentTypes: [.propertyList, .data]) { result in
+        .fileImporter(isPresented: Binding { wanted != nil } set: { if !$0 { wanted = nil } }, allowedContentTypes: wanted ?? []) { result in
             if case .success(let url) = result { app.receive(url) }
         }
         .task(id: app.certificateReady) {
@@ -184,9 +180,9 @@ struct JITSigningView: View {
                     message: app.signingStatus) {
             if ready {
                 Button("Test Signing") { app.runSigningProof() }.buttonStyle(.bordered).disabled(app.busy)
-                Button("Replace .p12…") { showImporter = true }.buttonStyle(.bordered).disabled(app.busy)
+                Button("Replace .p12…") { wanted = [.pkcs12] }.buttonStyle(.bordered).disabled(app.busy)
             } else {
-                Button("Import .p12…") { showImporter = true }.buttonStyle(.borderedProminent).disabled(app.busy)
+                Button("Import .p12…") { wanted = [.pkcs12] }.buttonStyle(.borderedProminent).disabled(app.busy)
                 Button("Test Signing") { app.runSigningProof() }.buttonStyle(.bordered).disabled(app.busy)
             }
         }
@@ -200,9 +196,9 @@ struct JITSigningView: View {
                                   : "Without a pairing file, start JIT games from StikDebug.",
                     message: app.jitStatus) {
             if ready {
-                Button("Replace Pairing File…") { showPairingImporter = true }.buttonStyle(.bordered)
+                Button("Replace Pairing File…") { wanted = [.propertyList, .data] }.buttonStyle(.bordered)
             } else {
-                Button("Import Pairing File…") { showPairingImporter = true }.buttonStyle(.borderedProminent)
+                Button("Import Pairing File…") { wanted = [.propertyList, .data] }.buttonStyle(.borderedProminent)
             }
         }
     }
