@@ -261,7 +261,7 @@ import SwiftUI
         await done()
         let blank = "engine: NO frame in 120 s; 0 presents", tail = "\n--- madeira-log.txt (tail)\n"
         let none = "ended without showing anything. View Log in its menu says more.", files = " It may need its other files: add the game's whole folder."
-        let text = " It looks like a text game: MacShack has no window for those."
+        let text = " If it is a text game, MacShack has no window for it."
         let black = "stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
         let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
         let byHand = "did not start, because JIT didn't. Start it again, then enable JIT for MacShack Play in StikDebug."     // no pairing file
@@ -269,7 +269,7 @@ import SwiftUI
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
             ("Owl", 0, blank, none), ("Dash", 0, blank + tail + "engine: first frame; images of plain windows", none + files),     // one .exe
-            ("Tale", 0, blank, none + text), ("Tale", 0, blank + "\nengine: 40 images of plain windows", nil),      // some with a window are built so, too
+            ("Tale", 0, blank, none + files + text), ("Tale", 0, blank + "\nengine: 40 images of plain windows", nil),      // some with a window are built so, too
             ("Dash", 0, "engine: NO frame in 120 s: its window fills the whole screen without 3D; 0 presents" + tail, black),
             ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "MacShack asked the program to stop", nil),      // Stop
             ("Dash", 0, "MacShack asked the program to stop\nengine: registry saved", nil),

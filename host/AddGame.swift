@@ -270,12 +270,13 @@ extension AppModel {
             if own.contains("fills the whole screen without 3D") {
                 return "\(name) stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
             }
-            // A program made for a console writes into one, and the engine gives it no window. Some have a window of their own.
+            // A program made for a console writes into one, and the engine gives it no window. But many games with a window of
+            // their own are built so, too, and nothing tells them apart.
             let record = LocalGames.windows(at: game)
             let program = (record?.exe).flatMap { try? WindowsProgram(Data(contentsOf: game.appendingPathComponent($0), options: .mappedIfSafe)) }
             return "\(name) ended without showing anything. View Log in its menu says more."
-                + (!own.contains("NO frame") ? "" : program?.subsystem == 3 ? " It looks like a text game: MacShack has no window for those."
-                   : record?.alone == true ? " It may need its other files: add the game's whole folder." : "")
+                + (!own.contains("NO frame") ? "" : (record?.alone == true ? " It may need its other files: add the game's whole folder." : "")
+                   + (program?.subsystem == 3 ? " If it is a text game, MacShack has no window for it." : ""))
         default: return nil     // ENOENT: said, too. -1: closed in the app switcher, or ended by iOS; nothing for a Mac game either
         }
     }
