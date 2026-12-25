@@ -1,10 +1,10 @@
 # Compatibility status
 
 MacShack is built for **macOS games**. This page is what has been tried on the test devices (iPhone 17 Pro Max with
-iOS 27 and A19 Pro; iPad Pro M5), as of **2026-12-11**. "Native" = an arm64 macOS build, prepared and signed on the
+iOS 27 and A19 Pro; iPad Pro M5), as of **2026-12-25**. "Native" = an arm64 macOS build, prepared and signed on the
 device. "Intel" = an x86_64 build, translated by AArchX. How to bring up a game: [compat-playbook.md](compat-playbook.md).
-The lists below come from the test devices' recently played games on 12-11; the tables further down are older, per-game
-notes.
+The lists below come from the test devices' recently played games on 12-11, plus what was first played since; the tables
+further down are older, per-game notes.
 
 ## Games that play
 
@@ -30,17 +30,18 @@ Pepper Grinder · Shovel Knight · Titan Souls
 **Windows (MacShack Play)**
 
 Advent NEON · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 · Death's Door · Decline's Drops · Furi ·
-Go Mecha Ball · Goobies 2 · HoloCure · Kami Quest · Lunistice · Megabonk · Midnight Fight Express · Nano Apostle ·
+Go Mecha Ball · Goobies 2 · Have a Nice Death · HoloCure · Hyperballin Alpha ·
+Kami Quest · Lunistice · Megabonk · Midnight Fight Express · Nano Apostle ·
 Neon White · Ninja Gaiden: Ragebound · Penny's Big Breakaway · Pizzapocalypse 2 · Queen's Domain · Ravenswatch ·
 Remnant: From the Ashes · SHINOBI: Art of Vengeance · Spark 2 · Thymesia · Toree 3D · Victory Heat Rally ·
-Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
+Voidigo · Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
 
 ## Games that need help
 
 They start but are not right yet; the notes further down say what was seen.
 
 - Intel (AArchX): Aragami · CrossCode · Muck · Subnautica
-- Windows: Faeland · FUMES · Hi-Fi Rush · Outer Wilds · Voidigo
+- Windows: Faeland · FUMES · Hi-Fi Rush · Outer Wilds
 
 **Apps**
 
@@ -83,7 +84,13 @@ Big Breakaway (120), Spark 2, Waltz and Jam demo, Volvy's Adventure, ANIMAL WELL
 Go Mecha Ball (its 40 fps limit), Queen's Domain demo; SHINOBI reached its loading animation in 4 minutes. MINDWAVE demo
 drew on its second start; the first lost its fixed address (0x140000000) to something else in the process. Marvel Cosmic
 Invasion ends at once: it is a .NET Framework game and the engine has no Wine Mono. 32-bit games run too:
-Have a Nice Death (Unity) starts and draws, and Voidigo (GameMaker) reaches its menu, both logged on to Steam.
+Have a Nice Death (Unity) and Voidigo (GameMaker) play, logged on to Steam. Both had failed at `SteamAPI_Init`, as Valve's
+32-bit `steamclient.dll` lacked `tier0_s.dll` and `vstdlib_s.dll`: they get the kit's own (`windows-kit/lsteamclient`).
+
+Hyperballin Alpha rc0305 (itch.io, Unreal Engine 5.8, from Local Games; 12-25, iPad Pro M5, D3DMetal engine): plays. It was
+the first game here with Unreal 5.8's memory allocator, which begins with a 48 GB block of addresses. Without that block the
+screen stayed black; with it, but with 8 GB of addresses kept for a web browser, the game crashed after 86 s (both in
+[compat-playbook.md](compat-playbook.md)). It draws with Direct3D 11.
 
 The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29.
 Native code the game's threads call into (Wine's unix side, Metal, Steam) can leave the CPU flushing denormals to zero,
@@ -116,7 +123,6 @@ Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each ru
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
-| Voidigo | 32-bit GameMaker | Main menu (12-24, Madeira 0.3.4), not played | It quit in half a second with code 0: `SteamAPI_Init` failed, as Valve's 32-bit `steamclient.dll` lacked `tier0_s.dll` and `vstdlib_s.dll`. 32-bit games now get the kit's own `steamclient.dll`, a 32-bit lsteamclient (`windows-kit/lsteamclient`). Have a Nice Death had the same failure but ran without Steam |
 | Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0, and 0.3.4 runs 32-bit games. Installs, then Play's engine cannot set up 32-bit Windows (WoW64) on iOS. Madeira's log (12-13): `[va-scan] FAILED window=0x10000..0x80000000 … errno=12`, `[alloc-fail] … STAGE=fixed-map at 0x10000`, then `Assertion failed: (!status), function build_wow64_parameters, file env_ios.c, line 1976`: memory below 2 GB can't be mapped. Likely true of any 32-bit Windows game; Voidigo (above) may be the same, or the missing 32-bit set |
 | Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
