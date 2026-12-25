@@ -1,6 +1,7 @@
-// Mac check: swiftc -parse-as-library host/WindowsProgram.swift host/probe/test_windows_program.swift -o /tmp/t && /tmp/t
+// Mac check: swiftc -parse-as-library host/WindowsProgram.swift host/GameChoice.swift host/probe/test_windows_program.swift -o /tmp/t && /tmp/t
 // expect `windows program ok`. What an .exe says about itself. The programs are built here, a few hundred bytes each: what
-// real engines, installers and starters look like where the reader looks, then cut, damaged and hostile ones.
+// real engines, installers and starters look like where the reader looks, then cut, damaged and hostile ones. Then which
+// program in a folder or a .zip is the game (how engines lay out what they export), and names made from file names.
 import Foundation
 import ImageIO
 import UniformTypeIdentifiers
@@ -9,6 +10,7 @@ import UniformTypeIdentifiers
     static func check(_ ok: Bool, _ what: String) { if !ok { print("FAIL: \(what)"); exit(1) } }
     static func main() {
         headers(); needs(); engines(); installers(); godot(); icons(); hostile()
+        choice(); order(); names()
         print("windows program ok")
     }
 
@@ -229,6 +231,165 @@ import UniformTypeIdentifiers
         let first = 64 + 24 + 240
         for i in 3..<90 { d.replaceSubrange(first + i * 40 + 16..<first + i * 40 + 24, with: Data(d[first + 96..<first + 104])) }
         return d
+    }
+
+    // MARK: the choice
+
+    /// What is chosen from these files, Mac apps as "Mac:...". "#console" and "#32" are what a program's header says. Asked four
+    /// times, with the headers (a folder) and without (a .zip's list), in two orders: always the same answer.
+    static func check(_ folder: String, _ files: [String], _ wanted: [String], _ what: String) {
+        for headers in [true, false] {
+            for list in [files, files.reversed()] {
+                let got = chosen(folder, list, headers)
+                check(got == wanted, "\(what), \(headers ? "folder" : ".zip"): \(got)")
+            }
+        }
+    }
+    static func chosen(_ folder: String, _ files: [String], _ headers: Bool) -> [String] {
+        GameChoice.programs(files.map { f in
+            let path = f.components(separatedBy: "#")[0]
+            return headers ? .init(path: path, size: 0, window: !f.contains("#console"), x64: !f.contains("#32")) : .init(path: path, size: 0)
+        }, named: folder).map { ($0.mac ? "Mac:" : "") + $0.path }
+    }
+
+    static func choice() {
+        // How engines lay out what they export. "x": a folder's name that says nothing, so only the files do
+        check("x", ["Cave Run/Cave Run.exe", "Cave Run/UnityPlayer.dll", "Cave Run/UnityCrashHandler64.exe", "Cave Run/Cave Run_Data/app.info"],
+              ["Cave Run/Cave Run.exe"], "Unity")
+        check("x", ["Game.exe", "notification_helper.exe", "nw.dll", "www/index.html"], ["Game.exe"], "RPG Maker MV")
+        check("Windows", ["Arena.exe", "Arena/Binaries/Win64/Arena-Win64-Shipping.exe", "Engine/Extras/Redist/en-us/UEPrereqSetup_x64.exe#32",
+                          "Engine/Binaries/Win64/CrashReportClient.exe", "Engine/Binaries/Win64/EpicWebHelper.exe"], ["Arena.exe"], "Unreal")
+        check("x", ["Arena.exe", "Proto/Binaries/Win64/Proto-Win64-Shipping.exe"], ["Arena.exe"], "Unreal, the project under another name")
+        check("x", ["Tale-1.0-pc/Tale.exe", "Tale-1.0-pc/Tale-32.exe#32", "Tale-1.0-pc/lib/py3-windows-x86_64/python.exe#console",
+                    "Tale-1.0-pc/lib/py3-windows-x86_64/pythonw.exe", "Tale-1.0-pc/lib/py3-windows-x86_64/Tale.exe"], ["Tale-1.0-pc/Tale.exe"], "Ren'Py")
+        check("x", ["Dig.exe", "Dig.console.exe#console", "Dig.pck"], ["Dig.exe"], "Godot with its console wrapper")
+        check("x", ["blocks/love.exe", "blocks/lovec.exe#console", "blocks/blocks.exe", "blocks/love.dll"], ["blocks/blocks.exe"], "LÖVE")
+        check("x", ["Tiny Town.exe", "resources/elevate.exe#32"], ["Tiny Town.exe"], "Electron")
+        check("x", ["Miner.exe", "jre/bin/javaw.exe", "jre/bin/java.exe#console", "_jvm/bin/jfr.exe#console"], ["Miner.exe"], "Java")
+        // Builds of one game: the 64-bit Intel one
+        check("x", ["win32/Game.exe#32", "win64/Game.exe"], ["win64/Game.exe"], "two folders")
+        check("x", ["Game32.exe#32", "Game64.exe"], ["Game64.exe"], "one folder")
+        check("x", ["x86.exe#32", "x64.exe"], ["x64.exe"], "nothing but that in their names")
+        check("x", ["Dash-win32-ia32/Dash.exe#32", "Dash-win32-x64/Dash.exe"], ["Dash-win32-x64/Dash.exe"], "Electron's names for them")
+        check("x", ["Dash64/win32/Dash.exe#32", "Dash64/x64/Dash.exe"], ["Dash64/x64/Dash.exe"], "the word next to the program")
+        check("x", ["Dash-arm64.exe", "Dash-x64.exe"], ["Dash-x64.exe"], "Windows on ARM")
+        check("x", ["Dash.exe", "windows/Dash.exe"], ["Dash.exe"], "the same twice: the upper one")
+        check("x", ["win/Dash.exe", "windows/Dash.exe"], ["win/Dash.exe"], "always the same one")
+        check("x", ["64/Grim.exe", "Grim.exe#32", "Assets.exe#32", "engine.dll"], ["64/Grim.exe", "Assets.exe"], "the other build further down")
+        check("x", ["Doom/Doom.exe", "Doom 64/Doom.exe", "Race2064.exe", "Race20.exe"],
+              ["Doom 64/Doom.exe", "Doom/Doom.exe", "Race20.exe", "Race2064.exe"], "a 64 that is part of a name")
+        check("x", ["v1.0/Racer.exe", "v1.1/Racer.exe"], ["v1.0/Racer.exe", "v1.1/Racer.exe"], "two versions")
+        check("DOOM", ["DOOMx64.exe", "DOOMx64vk.exe"], ["DOOMx64.exe", "DOOMx64vk.exe"], "two ways to draw: the player knows")
+        // The folder's name
+        check("Racer Demo", ["RacerHD.exe", "Racer.exe", "Racer_old.exe"], ["Racer.exe"], "the game is called so")
+        check("Pokémon Quest", ["Mapper.exe", "pokemonquest.exe"], ["pokemonquest.exe"], "written another way")
+        check("Racer", ["Settings.exe", "bin/x64/Racer.exe", "bin/Mapper.exe"], ["bin/x64/Racer.exe"], "further down")
+        check("Racer", ["v1.0/Racer.exe", "v1.1/Racer.exe", "Mapper.exe"], ["Mapper.exe", "v1.0/Racer.exe", "v1.1/Racer.exe"], "twice: ask")
+        check("Dungeon Editor", ["DungeonEditor.exe", "Dungeon.exe"], ["DungeonEditor.exe"], "a game that sounds like a tool")
+        check("CrashReport Tycoon", ["CrashReport Tycoon.exe", "UnityCrashHandler64.exe"], ["CrashReport Tycoon.exe"], "a game that sounds like a helper")
+        check("", ["!!!.exe", "Racer.exe"], ["!!!.exe", "Racer.exe"], "names without a letter")
+        // Tools
+        check("x", ["RogueLauncher.exe", "unins000.exe", "winsetup.exe", "Adventure.exe"], ["Adventure.exe"], "beside the game")
+        check("x", ["GAME.EXE", "Observer.exe"], ["GAME.EXE", "Observer.exe"], "\"server\" is not a word in it")
+        check("x", ["Racer.exe", "Extras/LevelEditor.exe", "Old/Racer.exe"], ["Racer.exe"], "a tool and a copy below the game")
+        check("x", ["steam/Racer.exe", "platform/steam/Racer.exe"], ["steam/Racer.exe"], "a copy in a longer path")
+        check("x", ["Racer.exe", "SDL2.dll", "Mods/Mods.exe"], ["Racer.exe"], "in a game's folder all is the game's")
+        check("x", ["bin/Racer.exe", "_redist/PhysX.exe", "recomp/tools/clang.exe"], ["bin/Racer.exe"], "folders of extras")
+        check("x", ["redist/Penumbra.exe", "redist/SDL.dll"], ["redist/Penumbra.exe"], "a game in such a folder")
+        check("x", ["Settings.exe", "a.dll", "bin/x64/Racer.exe"], ["bin/x64/Racer.exe", "Settings.exe"], "a tool above the game: open")
+        check("x", ["UnityCrashHandler64.exe", "a.dll", "bin/Racer.exe"], ["bin/Racer.exe"], "a helper above it: not")
+        check("x", ["setup_racer_1.0.exe", "Read me.txt"], ["setup_racer_1.0.exe"], "an installer")
+        check("x", ["mine.jar", "jre/bin/java.exe#console", "jre/bin/javaw.exe", "jre/bin/kinit.exe#console", "unins000.exe"], [], "no game: a .jar and its Java")
+        check("x", ["Dash.x86_64", "Dash.sh", "Dash.exe.config", "exe"], [], "no program")
+        // Several games: never just the one nearest the top
+        check("Files", ["Solo.exe", "Win Game/game.exe", "Many/a/b.exe"], ["Many/a/b.exe", "Solo.exe", "Win Game/game.exe"], "a whole storage")
+        check("Files", ["Cave Run/Cave Run.exe", "Cave Run/Mapper.exe", "Hero Quest/Game.exe", "Hero Quest/nw.dll"],
+              ["Cave Run/Cave Run.exe", "Hero Quest/Game.exe"], "one of each")
+        check("Files", ["Solo.exe", "dxgi.dll", "Cave Run/Cave Run.exe", "Cave Run/UnityPlayer.dll", "Dig/Dig.exe", "Dig/Dig.pck", "Hero/Game.exe", "Hero/nw.dll"],
+              ["Cave Run/Cave Run.exe", "Dig/Dig.exe", "Hero/Game.exe", "Solo.exe"], "a stray .dll among them")
+        check("Files", ["Game.exe", "Hero Quest/Game.exe"], ["Game.exe", "Hero Quest/Game.exe"], "two games of one name that says nothing")
+        // Mac apps
+        check("Dash", ["Dash.exe", "a.dll", "Mac/Dash.app/Contents/Info.plist"], ["Mac:Mac/Dash.app", "Dash.exe"], "both kinds, the Mac one first")
+        check("x", ["Dash 1.0/Mac/Dash.app/Contents/MacOS/Dash"], ["Mac:Dash 1.0/Mac/Dash.app"], "an app two folders down")
+        check("x", ["Dash.app/Contents/Info.plist", "Dash.app/Contents/Frameworks/Extra.app/Contents/Info.plist", "Dash.app/Contents/Resources/c/Dash.exe",
+                    "Crash Reporter.app/Contents/Info.plist", "Uninstall Dash.app/Contents/Info.plist"], ["Mac:Dash.app"], "what is in an app, and its helpers")
+        check("x", ["Dash.exe", "bin/addoninstaller.app/Contents/Info.plist"], ["Dash.exe"], "a Mac tool in a Windows game")
+        check("x", ["Dash-arm64/Dash.app/Contents/Info.plist", "Dash-x64/Dash.app/Contents/Info.plist"],
+              ["Mac:Dash-arm64/Dash.app", "Mac:Dash-x64/Dash.app"], "two builds for the Mac")
+        check("x", ["Dash.app/Info.plist", "Dash.app/Base.lproj/Info.plist", "Dash.app/Dash.exe", "Old.app/Contents/Resources/a.png"], [], "an iPhone app, half an app")
+        check("x", ["Dash/\u{308}Racer.exe", "Dash/Racer.exe"], ["Dash/Racer.exe", "Dash/\u{308}Racer.exe"], "a / with an accent behind it")
+        check("x", ["Dash.exe", "._Dash.exe", "__MACOSX/Dash.exe", "__MACOSX/Dash.app/Contents/Info.plist"], ["Dash.exe"], "Finder's leftovers")
+        // Only a header tells these
+        for (files, wanted, what) in [
+            (["Rogue.exe", "mapconv.exe#console", "bin/pack.exe#console"], ["Rogue.exe"], "console programs beside and below a game"),
+            (["Game.exe#console", "Settings.exe"], ["Game.exe", "Settings.exe"], "a game that is a console program"),
+            (["Racer.exe#console", "Config.exe#console"], ["Racer.exe"], "nothing but console programs"),
+            (["Conv.exe#console", "a.dll", "bin/Racer.exe"], ["bin/Racer.exe", "Conv.exe"], "a console program above the game: open"),
+            (["Dash64.exe#32", "Dash32.exe"], ["Dash32.exe"], "a wrong name"),
+        ] { check(chosen("x", files, true) == wanted, "\(what): \(chosen("x", files, true))") }
+    }
+
+    static func order() {
+        let sizes: [(String, Int64)] = [("Config.exe", 900), ("A.exe", 5), ("B.exe", 700), ("C.exe", 60)]
+        check(GameChoice.programs(sizes.map { .init(path: $0.0, size: $0.1) }, named: "x").map(\.path) == ["B.exe", "C.exe", "A.exe", "Config.exe"], "large ones first, tools last")
+        // A .zip that lists 60,000 programs; paths no phone could store
+        let many = (0..<60_000).map { GameChoice.File(path: "a/b\($0 % 700)/c/d\($0 % 90)/e\($0).exe", size: 1) } + [.init(path: "a/z.exe", size: 1)], start = Date()
+        check(GameChoice.programs(many, named: "x").contains { $0.path == "a/z.exe" } && Date().timeIntervalSince(start) < 10, "a long list")
+        for path in [String(repeating: "a/", count: 40) + "a.exe", String(repeating: "a", count: 5000) + ".exe"] {
+            check(GameChoice.programs([.init(path: path, size: 1)], named: "a").isEmpty, "a path of \(path.count) letters")
+        }
+    }
+
+    static func names() {
+        for (file, program, wanted) in [
+            ("MyGame_v1.2_Win64.zip", nil, "My Game"), ("game-1.3-win.zip", nil, "game"), ("butterfly_soup_2-1.4-win.zip", nil, "butterfly soup 2"),
+            ("Celeste (1).zip", nil, "Celeste"), ("7 Days.exe", nil, "7 Days"), ("UFO 50 v1.0.exe", nil, "UFO 50"), ("2048.exe", nil, "2048"),
+            ("Baba Is You.exe", nil, "Baba Is You"), ("東方紅魔郷.exe", nil, "東方紅魔郷"), ("Portal 2", nil, "Portal 2"), ("Mr. Shifty", nil, "Mr. Shifty"), ("F.E.A.R.exe", nil, "F.E.A.R"),
+            ("Half-Life.exe", nil, "Half-Life"), ("cave-run-windows-64-bit.zip", nil, "cave run"), ("CaveRun-win32-x64", nil, "Cave Run"),
+            ("Cave.Run.v2023.08.31", nil, "Cave Run"), ("Cave Run (Windows 64-bit) [v1.2].zip", nil, "Cave Run"), ("Cave Run (Demo).zip", nil, "Cave Run (Demo)"), ("Dead Space (2023)", nil, "Dead Space (2023)"),
+            ("Super Mario 64.exe", nil, "Super Mario 64"), ("Racer2.exe", nil, "Racer 2"), ("Racer v2.zip", nil, "Racer"), ("Racer V2", nil, "Racer V2"),
+            ("MyGame-Setup-1.0.0.exe", nil, "My Game"), ("Cave-Run-Deluxe.exe.zip", nil, "Cave Run Deluxe"), ("dash-win32-ia32", nil, "dash"),
+            ("HoloCure - Save the Fans", nil, "HoloCure - Save the Fans"), ("BALLxPIT", nil, "BALLxPIT"), ("th06.exe", nil, "th06"),
+            ("Formula 1 2015", nil, "Formula 1 2015"), ("First Release", nil, "First Release"),
+            ("NieRAutomata", nil, "NieR Automata"), ("setup_racer_1.3.4_(64bit)_(59857).exe", nil, "racer"), ("racer_1_0_3.exe", nil, "racer"), ("racer-0.9-beta-win.zip", nil, "racer"),
+            ("Tale-1.0-pc.zip", "Tale-1.0-pc/Tale.exe", "Tale"), ("Dash.app", nil, "Dash"),
+            // A name that only says what kind of copy it is gives way to the program's
+            ("WindowsNoEditor", "Dusk.exe", "Dusk"), ("Build", "bin/CaveRun.exe", "Cave Run"), ("x64", "Dusk.exe", "Dusk"), ("Windows.zip", "Dusk.exe", "Dusk"),
+            ("win-unpacked", "Tiny Town.exe", "Tiny Town"), ("build (3).zip", "Dusk.exe", "Dusk"), ("Archive.zip", "Hero_Quest/www/Game.exe", "Hero Quest"),
+            ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
+            // What no name may be
+            ("", nil, "Game"), (".zip", nil, "Game"), ("..", "...exe", "Game"), ("/", nil, "Game"), ("___", "Dusk.exe", "Dusk"), (".hidden.exe", nil, "hidden"),
+            ("a:b\\c\u{7}\n?.exe", nil, "a b c"), ("\u{202E}exe.Dash.exe", nil, "exe Dash"), ("Mac/\u{308}Dash.app", nil, "Dash"),
+        ] as [(String, String?, String)] {
+            let got = GameChoice.name(file, program: program)
+            check(got == wanted && isGood(got), "the name of \(file): \(got)")
+        }
+        var random = SystemNumbers(seed: 7)
+        let pieces = ["/", "\\", ":", ".", "..", " ", "-", "_", "(", ")", "\u{301}", "\u{202E}", "\0", "\n", "\u{2028}", "é", "郷", "👨‍👩‍👧", "A", "a", "7", "v1.2", "win", "x64", "demo", ".exe", ".zip"]
+        for _ in 0..<3000 {
+            let made = (0..<Int.random(in: 0...12, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
+            check(isGood(GameChoice.name(made, program: Bool.random(using: &random) ? made : nil)), "a name from \(made.debugDescription)")
+        }
+        for long in [String(repeating: "Very ", count: 90) + ".exe", "e" + String(repeating: "\u{301}", count: 5000), String(repeating: "郷", count: 300)] {
+            check(isGood(GameChoice.name(long)), "a name of \(long.count) letters")
+        }
+        // Names made to keep the patterns busy: a list can have a thousand of them
+        for s in ["1.", "1-", "v1", "(", " win", "win-", "a-", "A", "_", " ", "-", ".", "- "] {
+            let start = Date(), long = String(repeating: s, count: 290 / s.count)
+            for i in 0..<20 { _ = GameChoice.name(long + "x\(i)") }
+            _ = GameChoice.name(String(repeating: s, count: 100_000))
+            let files = (0..<10).flatMap { ["\(long)x\($0)/A.exe", "\(long)x\($0)/B.exe", "\(long)\(long)\(long)\($0).exe"] }
+            _ = GameChoice.programs(files.map { GameChoice.File(path: $0, size: 1) }, named: "x")
+            check(Date().timeIntervalSince(start) < 1, "names of \(s.debugDescription) take \(Date().timeIntervalSince(start)) s")
+        }
+    }
+
+    /// Good as a folder's name on both systems. An accent at the start would hide the "/" before it from a string's own functions.
+    static func isGood(_ name: String) -> Bool {
+        let all = Array(name.unicodeScalars), never = Set("/\\:*?\"<>|".unicodeScalars)
+        return !all.isEmpty && name.count <= 100 && name.utf8.count <= 200 && !" .-".unicodeScalars.contains(all[0]) && !all[0].properties.isDiacritic
+            && all[0].properties.canonicalCombiningClass == .notReordered && !" .".unicodeScalars.contains(all.last!)
+            && all.allSatisfy { !never.contains($0) && ![.control, .format, .lineSeparator].contains($0.properties.generalCategory) }
     }
 
     // MARK: building programs
