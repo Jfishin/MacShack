@@ -234,12 +234,14 @@ BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClie
 @end
 
 NSNotificationName const MadeiraEngineScreenChanged = @"MadeiraEngineScreenChanged";
-static _Atomic BOOL g_noPicture;
+static _Atomic BOOL g_noPicture, g_black;
 BOOL MadeiraEngineHasNoPicture(void) { return g_noPicture; }
+BOOL MadeiraEngineStaysBlack(void) { return g_black; }
 
 // Main queue, four times a second: finds the window that has the 3D picture and takes a launcher off it (PlaySetup.h).
 static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     static struct PlayWindows known;
+    static CFAbsoluteTime shown;   // the last time no window was black, or one with a picture
     unsigned long long game = known.game;
     BOOL away = known.away;
     struct PlayWindow windows[64];
@@ -257,8 +259,12 @@ static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     drawn.bounds = bounds;
     if (known.game != game || known.away != away)   // into the engine's log
         fprintf(stderr, "[macshack] the game's window: 0x%llx, plain windows %s\n", known.game, known.away ? "put away" : "shown");
-    if (known.flat == g_noPicture) return;
+    CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
+    if (!shown || !known.flat || !PlayUnshownWindow(windows, count, MadeiraEngineScreen())) shown = now;
+    BOOL black = now - shown > 20;   // a 3D game has its first frame, or at least its swapchain, by then
+    if (known.flat == g_noPicture && black == g_black) return;
     g_noPicture = known.flat;
+    g_black = black;
     [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];
 }
 
@@ -667,7 +673,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         : first ? [NSString stringWithFormat:@"first frame %.1f s after start%@", first - start,
                    setupStarted ? [NSString stringWithFormat:@" (setup steps over at %.1f s)", clock - start] : @""]
         : setupStarted && ![NSFileManager.defaultManager fileExistsAtPath:setupStarted] ? @"NO frame: the setup steps never reached the game (no started.txt)"
-        : setupStarted && clock > start ? [NSString stringWithFormat:@"NO frame in 120 s after the setup steps (over at %.1f s)", clock - start] : @"NO frame in 120 s",
+        : setupStarted && clock > start ? [NSString stringWithFormat:@"NO frame in 120 s after the setup steps (over at %.1f s)", clock - start]
+        : g_black ? @"NO frame in 120 s: its window fills the whole screen without 3D" : @"NO frame in 120 s",   // MacShack looks for these words
         n, first && !d3dm ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
     if (plainFrames && plainFrames()) [o appendFormat:@"engine: %llu images of plain windows\n", plainFrames()];
     [o appendFormat:@"--- madeira-log.txt (tail)\n%@\n", logTail([docs stringByAppendingPathComponent:@"madeira-log.txt"], 6000)];

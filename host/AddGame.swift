@@ -265,6 +265,9 @@ extension AppModel {
             let own = report.components(separatedBy: "--- madeira-log.txt (tail)")[0]
             let isFine = ["asked the program to stop", "engine: first frame", "engine: frames not counted", "images of plain windows"].contains(where: own.contains)
             guard own.contains("engine: "), !isFine else { return nil }
+            if own.contains("fills the whole screen without 3D") {
+                return "\(name) stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
+            }
             return "\(name) ended without showing anything. View Log in its menu says more."
                 + (own.contains("NO frame") && LocalGames.windows(at: game)?.alone == true ? " It may need its other files: add the game's whole folder." : "")
         default: return nil     // ENOENT: said, too. -1: closed in the app switcher, or ended by iOS; nothing for a Mac game either

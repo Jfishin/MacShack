@@ -102,6 +102,19 @@ static void checkWindows(void) {   // which program a window belongs to makes no
     FOR(12) check(LOOK(YES, 640, 480, small, large) == Game, @"OpenGL beside a larger launcher");
     check(known.away, @"the larger launcher goes off the picture");
     LOOK(NO, 640, 480, large); check(!known.away && known.flat, @"and is back when the game is over");
+
+    // The engine shows no plain window as large as the Windows screen. On the screens Local Games' games get by themselves
+    // (test_play_options.m) every usual window shows, with its frame; one that fills the screen does on none.
+    const int screens[][2] = {{1472, 1024}, {1416, 1064}, {1512, 992}, {1808, 832}, {1640, 920}}, inside[][2] = {{800, 600}, {1024, 768}, {1280, 720}, {1366, 768}};
+    #define UNSHOWN(width, height, ...) ({ const struct PlayWindow list[] = {__VA_ARGS__}; PlayUnshownWindow(list, sizeof list / sizeof *list, (CGSize){width, height}); })
+    for (int s = 0; s < 5; s++) {
+        int w = screens[s][0], h = screens[s][1];
+        for (int i = 0; i < 4; i++) check(!UNSHOWN(w, h, WINDOW(Game, inside[i][0] + 16, inside[i][1] + 39)), @"a usual window shows");
+        check(UNSHOWN(w, h, PLAIN(Launcher, 600, 360), WINDOW(Game, w, h)), @"one over the whole screen doesn't");
+        check(!UNSHOWN(w, h, WINDOW(Game, w, h, .metal = 1)) && !UNSHOWN(w, h, PLAIN(Game, w, h)) && !UNSHOWN(w, h, {.hwnd = Game, .w = w, .h = h}),
+              @"with a 3D picture, or painted all the same, or hidden: nothing to say");
+    }
+    check(UNSHOWN(1152, 800, WINDOW(Game, 1040, 807)), @"nor does one that is nearly as large: the engine rounds up to 128");
 }
 
 int main(void) {

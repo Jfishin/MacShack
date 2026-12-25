@@ -614,7 +614,16 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
     // <App Group>/LocalGames/<Name>. Its Stop is in MacShack, so Play must go on behind it, also with a program that is silent.
     BOOL isLocal = [query[@"compat"].stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
-    if (isLocal) keepRunning();
+    if (isLocal) {
+        keepRunning();
+        [NSNotificationCenter.defaultCenter addObserverForName:MadeiraEngineScreenChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
+            static BOOL told;
+            if (MadeiraEngineStaysBlack() == told) return;
+            told = !told;
+            say(told ? @"Still black? A game without 3D can't fill the whole screen here.\nIn MacShack, hold its tile and tap Stop. Then try a larger "
+                        "Resolution there, or set the game to run in a window." : nil);
+        }];
+    }
     if (meetMacShack()) { askJIT(); watchForQuit(^{
         note(@"MacShack asked the program to stop");
         stopEngine();

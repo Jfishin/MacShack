@@ -73,6 +73,10 @@ struct PlayWindows {
 unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count,
                                      BOOL swapchain, BOOL drew, CGSize picture, CFAbsoluteTime now);
 
+// Whether one of them is as large as the Windows screen and has nothing to show: without 3D the engine takes no picture from
+// such a window (Madeira 0.3.4's winios_CreateWindowSurface; its size is rounded up to multiples of 128 first), so it stays black.
+BOOL PlayUnshownWindow(const struct PlayWindow *_Nullable windows, int count, CGSize screen);
+
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,
 // AMAZON_GAMES_FUEL_PRODUCT_SKU, AMAZON_GAMES_FUEL_DISPLAY_NAME) for the game's Wine process. The host writes them to a file (<compat>/macshack-amazon.json, mode 0600)
 // rather than into the launch URL, so the account's display name and entitlement id stay out of every log; Play reads

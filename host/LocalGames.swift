@@ -507,8 +507,8 @@ enum LocalGames {
         let deep = parts[0] != "pfx" ? 1 : parts.count > 3 && shared.contains(parts[2].lowercased()) ? 4 : 3
         let program = game.path + "/" + exe, folder = (program as NSString).deletingLastPathComponent
         let install = game.path + "/" + parts.prefix(min(deep, parts.count - 1)).joined(separator: "/")
-        // Split at spaces by Play. The first three: windows without 3D show too; the game isn't over while a program that it
-        // started runs, nor before its C: drive is written.
+        // Split at spaces by Play. The first three: windows without 3D show too (but none that fills the screen); the game
+        // isn't over while a program that it started runs, nor before its C: drive is written.
         let options = ["MADEIRA_GAME_WINDOWS=1", "MADEIRA_WAIT_CHILDREN=1", "MADEIRA_WAIT_SYSTEM_END=1"]
             + [("MACSHACK_SCREEN=", screen), ("MACSHACK_FPS=", fps)].filter { !$1.isEmpty && !$1.contains(" ") }.map { $0 + $1 }
         var query = ["exe": program, "install": install, "compat": game.path, "engine": engine, "options": options.joined(separator: " "),

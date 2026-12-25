@@ -57,6 +57,8 @@ BOOL MadeiraEngineShowsPlainWindows(void);
 extern NSNotificationName const MadeiraEngineScreenChanged;
 // No 3D picture yet, or none any more: there is nothing an on-screen controller could play.
 BOOL MadeiraEngineHasNoPicture(void);
+// For 20 s now a window without 3D has filled the whole Windows screen, which the engine can't show.
+BOOL MadeiraEngineStaysBlack(void);
 
 // Call first in main(): holds the low address space the engine's JIT pool needs until MadeiraEngineRun asks for the pool.
 void MadeiraEngineHoldPoolSpace(void);

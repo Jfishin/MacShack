@@ -353,6 +353,13 @@ unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct Pla
     return game && !game->metal ? game->hwnd : 0;
 }
 
+BOOL PlayUnshownWindow(const struct PlayWindow *windows, int count, CGSize screen) {
+    for (int i = 0; i < count; i++)
+        if (windows[i].visible && !windows[i].metal && !windows[i].painted &&
+            ((windows[i].w + 127) & ~127) >= screen.width && ((windows[i].h + 127) & ~127) >= screen.height) return YES;
+    return NO;
+}
+
 // A value in the form Wine saves it: \ and " escaped, every UTF-16 unit below 0x20 or above 0x7e as \x plus 4 hex digits.
 // That leaves the file pure ASCII, so it reads the same whatever encoding the loader assumes (Madeira's parse_strW
 // decodes UTF-8; the file is written back as Latin-1 here), and it matches what Wine writes when it saves the key.
