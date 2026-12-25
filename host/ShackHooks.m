@@ -193,14 +193,25 @@ static BOOL redirectSecondGuest(int sig, void *ucv) {
 }
 @end
 
+// What a game gets as OpenGL.framework's bundle while MacShack's OpenGL is on: a stand-in, set by ShackHooksEnableGL.
+static NSBundle *gGLFramework;
+#define GL_FRAMEWORK @"/System/Library/Frameworks/OpenGL.framework"
+
 @implementation NSBundle (Shack)
 + (NSBundle *)shack_mainBundle { return isSecondCaller(__builtin_return_address(0)) ? gSecond.bundle : gGuestBundle ?: [self shack_mainBundle]; }
+// Godot 4 opens OpenGL.framework's bundle, then dlopens its executable (ShackDlopen answers that path). iOS has no such
+// folder: "Could not initialize native OpenGL." (Dome Keeper). In place only while OpenGL is on; whole paths, since a
+// bundle inside the framework, or a game's own folder of that name, is the system's to find.
++ (NSBundle *)shack_bundleWithPath:(NSString *)path {
+    BOOL gl = [@[GL_FRAMEWORK, GL_FRAMEWORK @"/Versions/A", GL_FRAMEWORK @"/Versions/Current"] containsObject:path.stringByStandardizingPath];
+    return gl ? gGLFramework : [self shack_bundleWithPath:path];
+}
 // iOS CFBundle does not resolve a macOS Contents/MacOS executable: executablePath is nil without this.
 - (NSString *)shack_executablePath {
-    return self == gGuestBundle ? @(gGuestExec) : self == gSecond.bundle ? @(gSecond.exec) : [self shack_executablePath];
+    return self == gGuestBundle ? @(gGuestExec) : self == gSecond.bundle ? @(gSecond.exec) : self == gGLFramework ? GL_FRAMEWORK @"/OpenGL" : [self shack_executablePath];
 }
 - (NSURL *)shack_executableURL {
-    return self == gGuestBundle || self == gSecond.bundle ? [NSURL fileURLWithPath:self.executablePath] : [self shack_executableURL];
+    return self == gGuestBundle || self == gSecond.bundle || self == gGLFramework ? [NSURL fileURLWithPath:self.executablePath] : [self shack_executableURL];
 }
 @end
 
@@ -576,6 +587,12 @@ static CFURLRef shack_CFBundleCopyExecutableURL(CFBundleRef bundle) {
 // (shims/AppKit/ShackGL.m). Stand-in bundles are real CFBundles of iOS frameworks, used only as identities here.
 static CFBundleRef gGLBundle, gTISBundle;
 static void *(*gGLGetProc)(const char *);
+// ShackGL knows only the gl names, metalgldrv's adapter some of the CGL ones: the rest of those are libShackOpenGL's, as
+// for a game that links OpenGL. A gl name stays the layer's: NULL tells a game what the driver does not have.
+static void *glSymbol(const char *name) {
+    void *f = gGLGetProc(name);
+    return f || strncmp(name, "CGL", 3) ? f : dlsym(RTLD_DEFAULT, name);
+}
 static CFBundleRef (*orig_CFBundleGetBundleWithIdentifier)(CFStringRef);
 static CFBundleRef shack_CFBundleGetBundleWithIdentifier(CFStringRef ident) {
     if (gGLBundle && ident && CFEqual(ident, CFSTR("com.apple.opengl"))) return gGLBundle;
@@ -585,7 +602,7 @@ static CFBundleRef shack_CFBundleGetBundleWithIdentifier(CFStringRef ident) {
 static void *shimSymbol(CFBundleRef bundle, CFStringRef name) {
     char n[256];
     if (!CFStringGetCString(name, n, sizeof n, kCFStringEncodingASCII)) return NULL;
-    return bundle == gGLBundle ? gGLGetProc(n) : dlsym(RTLD_DEFAULT, n);
+    return bundle == gGLBundle ? glSymbol(n) : dlsym(RTLD_DEFAULT, n);
 }
 static void *(*orig_CFBundleGetFunctionPointerForName)(CFBundleRef, CFStringRef);
 static void *shack_CFBundleGetFunctionPointerForName(CFBundleRef bundle, CFStringRef name) {
@@ -608,7 +625,7 @@ static void *shack_dlsym(void *h, const char *name);
 static int (*o_dlclose)(void *);
 static int shack_dlclose(void *h) { return h == GL_HANDLE ? 0 : o_dlclose(h); }
 static void *shack_dlsym(void *h, const char *name) {
-    if (h == GL_HANDLE) return gGLGetProc(name);
+    if (h == GL_HANDLE) return glSymbol(name);
     // A game that asks for the loader's own functions by name gets the ones its imports are bound to: .NET and Mono
     // resolve a DllImport of dlopen this way, and the system's dlopen cannot load the game's library, only its prepared
     // copy (MonoGame's "Failed to load library: libSDL2.dylib", Dungeon Munchies 2).
@@ -869,8 +886,12 @@ void ShackHooksAddGuest(NSString *bundlePath, NSString *execPath, NSString *code
 void ShackHooksAdoptGuestThread(void) { tSecondThread = YES; }
 BOOL ShackHooksIsSecondCaller(const void *pc) { return isSecondCaller(pc); }
 void ShackHooksEnableGL(void) {
-    if (!gGLBundle && (gGLGetProc = dlsym(RTLD_DEFAULT, "ShackGLGetProcAddress")))
-        gGLBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/OpenGLES.framework"]);
+    if (gGLBundle || !(gGLGetProc = dlsym(RTLD_DEFAULT, "ShackGLGetProcAddress"))) return;
+    NSString *es = @"/System/Library/Frameworks/OpenGLES.framework";
+    gGLBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:es]);
+    if (gGLBundle && (gGLFramework = [NSBundle bundleWithPath:es]))   // once: a second swap would undo the first
+        method_exchangeImplementations(class_getClassMethod(NSBundle.class, @selector(bundleWithPath:)),
+                                       class_getClassMethod(NSBundle.class, @selector(shack_bundleWithPath:)));
 }
 
 // A hook's original is what the guest binds the name to: a MacShack shim's own export where one defines it, the
@@ -901,8 +922,7 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
         realpath(gHome, gHomeReal);
         realpath(codePath.fileSystemRepresentation, gGuestCode);
         const char *gl = getenv("SHACK_OPENGL");
-        if (gl && gl[0] == '1' && (gGLGetProc = dlsym(RTLD_DEFAULT, "ShackGLGetProcAddress")))
-            gGLBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/OpenGLES.framework"]);
+        if (gl && gl[0] == '1') ShackHooksEnableGL();
         gTISBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/CoreServices.framework"]);
         Method a = class_getClassMethod(NSBundle.class, @selector(mainBundle));
         Method b = class_getClassMethod(NSBundle.class, @selector(shack_mainBundle));

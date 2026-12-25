@@ -70,6 +70,7 @@ or iOS kills dyld on a cached invalid page.
 | Textures and views (BC decoding) | `clang -fobjc-arc -DSHACK_BC_TEST shims/AppKit/ShackGLTexture.m shims/AppKit/ShackASTC.c host/probe/test_bc.m -framework Foundation -o /tmp/t && /tmp/t` |
 | S3TC-to-ASTC transcoder against Arm's reference decoder | `host/probe/test_astc.c` (its header lists the astc-encoder build) |
 | GLSL 1.x shaders on OpenGL ES 3 (iOS simulator; a folder of shaders) | header of `host/probe/test_glsl_legacy.m` |
+| `OpenGL.framework` as Godot 4 looks it up (its bundle, executable and CGL functions), with OpenGL off and on each layer (iOS simulator) | header of `host/probe/test_gl_framework.m` (expect `gl framework ok` from each run) |
 | Virtual display geometry (`SHACK_DISPLAY_SIZE`) | `clang host/probe/test_display_profile.c -framework CoreGraphics -o /tmp/t && /tmp/t` |
 | Layer autoresizing (iOS simulator; Chromium's layer tree) | header of `host/probe/test_layer_resize.m` (expect `layer resize ok`) |
 | Main-nib parsing | header of `host/probe/test_nib.m` |
