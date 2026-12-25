@@ -130,6 +130,11 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
         case ShackPlayJIT: {
             pid_t pid = request->pid;
             unsigned start = g_starts;
+            if (![NSData dataWithContentsOfURL:ShackJITPairingFileURL()].length) {   // no failure: Play goes on waiting for a debugger
+                note(@"JIT asked for Play pid %d: no pairing file, the player starts it in StikDebug", pid);
+                reply->value = ShackPlayJITByHand;
+                break;
+            }
             note(@"JIT asked for Play pid %d, MacShack %s: starting the JIT extension", pid, stateName());
             ShackJITHelperStartForPID(pid, g_queue, ^(BOOL ok, NSString *log) {
                 note(@"JIT extension for pid %d: %@\n%@", pid, ok ? @"ok" : @"FAILED", log);

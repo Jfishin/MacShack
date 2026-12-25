@@ -4,7 +4,7 @@
 // every step to Documents/Logs/jit-spike.log and NSLog. See ShackJIT.m for the plan.
 void ShackJITSpike(void);
 // Mono guests: wait for StikDebug, have it prepare one RX pool of `bytes`, alias it RW, publish both
-// through SHACK_JIT_POOL for the patched Mono code manager, detach. NO when no debugger attached in 90 s.
+// through SHACK_JIT_POOL for the patched Mono code manager, detach. NO when no debugger attached in 180 s.
 BOOL ShackJITPoolSetup(size_t bytes);
 // The same, holding [avoid, avoid + avoidLength) while the debugger picks the RX address (Madeira's engine: never in
 // its guest window), released before the RW alias is mapped.

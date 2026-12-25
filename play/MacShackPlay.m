@@ -50,10 +50,12 @@ static _Atomic bool g_quitAsked;  // a Mac game was asked to quit (once)
 static _Atomic bool g_gameStarted;  // the game's main was called (ShackStartGuest)
 static _Atomic bool g_jitReady;     // its JIT pool is ready: a late word from MacShack's JIT extension changes nothing
 static _Atomic bool g_noJIT;        // JIT set-up failed: the game is not started
+static _Atomic bool g_jitByHand;    // MacShack has no pairing file: the player starts JIT in StikDebug
 static BOOL g_steamForGame;      // a Mac game Steam started: its own Steam API (runMacGame)
 static mach_port_t g_steamIPC;   // MacShack's Steam ipcserver, for it
 static _Atomic bool g_background;   // Play is not in front (another app, e.g. MacShack for Steam's Stop)
 static UILabel *g_status;   // main queue
+static BOOL g_saying;       // main queue: it has words for the player (say), not the report's last line
 static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program or probe has started
 static NSString *g_container;    // this app's own container, before anything changes HOME
 static NSString *g_frameworks;   // Play's Frameworks: the shims a Mac game links
@@ -80,8 +82,21 @@ static void note(NSString *format, ...) {   // from any queue
     if (g_group) [text writeToURL:[g_group URLByAppendingPathComponent:[name stringByAppendingString:@"-play.txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     if (![g_mode isEqualToString:@"back"])   // on its way back at once: it says so itself (start)
         dispatch_async(dispatch_get_main_queue(), ^{
-            if (!atomic_load(&g_noJIT)) g_status.text = [@"MacShack Play test\n" stringByAppendingString:line];   // else jitFailed's words stay
+            if (!g_saying) g_status.text = [@"MacShack Play test\n" stringByAppendingString:line];
         });
+}
+
+// Words for the player while the game is not there yet; nil: none. Any queue.
+static void say(NSString *_Nullable words) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        g_saying = words != nil;
+        [PlayOverlay setMessage:words];   // a Mac game's splash, which covers the rest
+        g_status.text = words;            // a Windows game has none: in the middle, between its touch controls
+        g_status.textAlignment = NSTextAlignmentCenter;
+        CGRect all = g_status.superview.bounds;
+        g_status.frame = CGRectInset(all, all.size.width / 4, 0);
+        g_status.hidden = !words;
+    });
 }
 
 // What Game Mode gives the frontmost app: 6 GB at launch, 8 GB once it is on (about 2 s).
@@ -103,10 +118,15 @@ static BOOL meetMacShack(void) {   // g_queue
     return kr == KERN_SUCCESS;
 }
 
-// MacShack starts its JIT extension for this pid; the pool setup then waits for the debugger.
+// MacShack starts its JIT extension for this pid; the pool setup then waits for the debugger, whoever attaches it.
 static void askJIT(void) {   // g_queue
     ShackPlayMessage reply;
-    note(@"JIT request: %s", ShackPlayError(ShackPlayCall(g_session, ShackPlayJIT, 0, 5000, &reply)));
+    kern_return_t kr = ShackPlayCall(g_session, ShackPlayJIT, 0, 5000, &reply);
+    BOOL byHand = kr == KERN_SUCCESS && reply.value == ShackPlayJITByHand;
+    note(@"JIT request: %s%@", ShackPlayError(kr), byHand ? @", no pairing file: the player starts it in StikDebug" : @"");
+    atomic_store(&g_jitByHand, byHand);
+    if (byHand && ![g_mode isEqualToString:@"probe"])   // whose report has the screen
+        say(@"This game needs JIT. Enable it for MacShack Play in StikDebug, then come back here.");
 }
 
 // The five Amazon names out of a prefix's registry (nothing is written when none is there). A failure is noted: its
@@ -287,14 +307,8 @@ static void reportExit(int status) {
 static void jitFailed(NSString *why) {
     if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
     note(@"JIT: %@: no JIT pool, the game does not start", why);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        NSString *message = @"JIT didn't start. Keep the phone unlocked and LocalDevVPN connected, then start the game again.";
-        [PlayOverlay setMessage:message];   // a Mac game's splash, which covers the rest
-        g_status.text = message;            // a Windows game has none: in the middle, between its touch controls
-        g_status.textAlignment = NSTextAlignmentCenter;
-        g_status.frame = CGRectInset(g_view.bounds, g_view.bounds.size.width / 4, 0);
-        g_status.hidden = NO;
-    });
+    say(atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
+                                  : @"JIT didn't start. Keep the phone unlocked and LocalDevVPN connected, then start the game again.");
     reportExit(126);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
 }
@@ -737,7 +751,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
     request[@"poolReady"] = ^BOOL {
         atomic_store(&g_jitReady, true);
-        return !atomic_load(&g_finished) && !atomic_load(&g_noJIT);   // else stopped, or JIT failed, while waiting
+        if (atomic_load(&g_finished) || atomic_load(&g_noJIT)) return NO;   // stopped, or JIT failed, while waiting
+        say(nil);
+        return YES;
     };
     NSString *report = MadeiraEngineRun(request, layer);
     note(@"%@", report);
@@ -1051,7 +1067,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         if (!ShackJITPoolSetup((size_t)mb << 20)) { jitFailed(@"no debugger attached in time"); return; }
         atomic_store(&g_jitReady, true);
         note(@"JIT pool ready");
-        dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:nil]; });
+        say(nil);
     }
     if (atomic_load(&g_finished) || atomic_load(&g_noJIT)) return;   // quit, or JIT failed, while waiting
     ShackWatchStart([ready[@"watch"] boolValue]);
