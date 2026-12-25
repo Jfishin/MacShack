@@ -25,7 +25,7 @@ static BOOL g_returned;            // Play's report merged for this program
 static BOOL g_held;               // ShackPlayHold: silence without a program
 static NSURL *g_group;
 static NSString *g_mode = @"run";
-static BOOL g_running;             // a program is out in MacShack Play
+static _Atomic BOOL g_running;     // a program is out in MacShack Play
 static void (^g_ended)(int status);
 static _Atomic bool g_quit;        // Steam asked it to stop: ping replies say so
 static _Atomic bool g_jitFailed;   // the JIT extension failed for this program's Play: ping replies say so
@@ -194,6 +194,8 @@ void ShackGameNotStarted(NSString *why) {
         [NSNotificationCenter.defaultCenter postNotificationName:@"ShackGameNotStarted" object:why];
     });
 }
+
+BOOL ShackPlayBusy(void) { return g_running; }
 
 void ShackPlayRequestQuit(void) {
     atomic_store(&g_quit, true);

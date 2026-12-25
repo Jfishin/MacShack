@@ -208,6 +208,15 @@ extension AppModel {
         }
         return true
     }
+    // Steam in the dock, over an idle silent one: MacShack starts afresh, and MacShack Play has to open it again. A copy would
+    // be cut off, and with a game out there Steam would only end.
+    func steamMustWait() -> Bool {
+        if adding != nil { say("A game is being added. Open Steam when it is done.") { self.adding != nil }; return true }
+        if mustStop() { return true }
+        guard ShackPlayBusy() else { return false }
+        say("A game is still running in MacShack Play. Quit it first.") { ShackPlayBusy() }         // a Mac game
+        return true
+    }
     // A reason that goes by itself, once it is none any more.
     func say(_ why: String, while still: @escaping @MainActor () -> Bool) {
         error = why

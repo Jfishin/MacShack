@@ -94,7 +94,9 @@ import SwiftUI
         expect(app.busy && app.adding != nil && app.preparationStatus == "Looking at “Dash.exe”…", app.preparationStatus)
         app.add(base.appendingPathComponent("in/Mr. Shifty é")); app.pickGame()
         expect(!app.picking, "one at a time")
+        expect(app.steamMustWait() && app.error == "A game is being added. Open Steam when it is done.", app.error ?? "nothing said")
         await done()
+        await until("that goes with it") { app.error == nil }
         expect(app.windowsGames[game("Dash")]?.alone == true && app.error == nil && app.question == nil, "Dash: \(app.windowsGames), \(app.error ?? "")")
         pick("in/Mr. Shifty é")
         await done()
@@ -254,12 +256,19 @@ import SwiftUI
             let said = app.said
             expect(app.mustStop(before: other) && app.shown == 1 && app.error == out && app.said == said + 1, "\(String(describing: other)): \(app.error ?? "nothing said")")
         }
+        expect(app.steamMustWait() && app.error == out, "Steam in the dock: \(app.error ?? "nothing said")")
         // Its end: the report is its log. The status says why it did not start, Play's own lines whether there was a picture
         let ended = app.out!.ended
         write("Group/play-run-play.txt", Data("engine: first frame 2.0 s after start; 900 presents".utf8))
         ended?(0)
+        app.out = nil
         await until("what was said about Owl goes with it") { app.error == nil }
-        expect(!app.mustStop(before: game("Dash")) && app.error == nil && app.shown == 1, "nothing is out: \(app.error ?? "")")
+        expect(!app.mustStop(before: game("Dash")) && !app.steamMustWait() && app.error == nil && app.shown == 1, "nothing is out: \(app.error ?? "")")
+        // A Mac game runs there, too
+        app.out = ([:], nil)
+        expect(app.steamMustWait() && app.error == "A game is still running in MacShack Play. Quit it first.", "a Mac game is out: \(app.error ?? "nothing said")")
+        app.out = nil
+        await until("that goes with the Mac game") { app.error == nil }
         write("Documents/Logs/play-run.txt", Data("MacShack's own lines".utf8))        // the log when Play wrote none
         write("in/Tale.exe", exe(subsystem: 3))
         pick("in/Tale.exe")
@@ -461,6 +470,7 @@ struct LogView: View {
 @MainActor func ShackPlayStart(_ mode: String, _ query: [String: String], _ ended: ((Int32) -> Void)?) {
     if AddGameCheck.app.out == nil { AddGameCheck.app.out = (query, ended) } else { ended?(EAGAIN) }
 }
+@MainActor func ShackPlayBusy() -> Bool { AddGameCheck.app.out != nil }
 @MainActor func ShackPlayShow() { AddGameCheck.app.shown += 1 }
 @MainActor func ShackPlayRequestQuit() {     // Play hears it at its next ping
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {

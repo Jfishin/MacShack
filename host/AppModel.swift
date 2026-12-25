@@ -445,12 +445,7 @@ final class AppModel {
     }
 
     // The dock's Steam over an idle silent one: that one quits properly and Big Picture opens in a fresh MacShack.
-    func openSteamAfresh() {
-        // MacShack starts afresh: the copy would be cut off
-        guard adding == nil else { return say("A game is being added. Open Steam when it is done.") { self.adding != nil } }
-        guard !mustStop() else { return }       // MacShack Play opens MacShack again, and it has a game: Steam would only end
-        openForAnswer(nil, "Steam", why: nil)
-    }
+    func openSteamAfresh() { if !steamMustWait() { openForAnswer(nil, "Steam", why: nil) } }
 
     // Steam's own UI must take over, and it cannot come up in a Steam that started without it: silent Steam quits, MacShack
     // Play opens MacShack afresh (only another app can), and that one starts Big Picture with the game (resumeForAnswer),

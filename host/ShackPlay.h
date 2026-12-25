@@ -85,6 +85,8 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
 void ShackPlayHold(BOOL on);
 // The screen doesn't sleep while anyone here wants it on: what ends first doesn't let it sleep under the others. Main thread.
 void ShackKeepScreenOn(BOOL on, NSString *who);
+// A program is out in MacShack Play. Any thread.
+BOOL ShackPlayBusy(void);
 // Steam's Stop: the program's next ping tells MacShack Play to quit.
 void ShackPlayRequestQuit(void);
 // The program that is out, in front again. Not while the link that starts it is still on its way: once another one has taken
