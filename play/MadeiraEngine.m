@@ -396,6 +396,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSString *pool = preparePool(jitMB, image, imageSize);
     [o appendFormat:@"engine: %@\n", pool];
     if (!getenv("WINE_IOS_JIT_RX")) return o;
+    BOOL (^poolReady)(void) = request[@"poolReady"];
+    if (poolReady && !poolReady()) return [o stringByAppendingString:@"engine: not started: the run was over before its JIT pool was ready\n"];
 
     void *engine = dlopen(dylib.fileSystemRepresentation, RTLD_NOW | RTLD_GLOBAL);   // GLOBAL: DXMT dlsyms macdrv_functions
     if (!engine) return [o stringByAppendingFormat:@"engine: not loaded (%s)\n", dlerror()];

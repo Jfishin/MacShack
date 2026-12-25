@@ -79,7 +79,9 @@ static void note(NSString *format, ...) {   // from any queue
     [text writeToFile:[logs stringByAppendingPathComponent:[name stringByAppendingString:@".txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     if (g_group) [text writeToURL:[g_group URLByAppendingPathComponent:[name stringByAppendingString:@"-play.txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     if (![g_mode isEqualToString:@"back"])   // on its way back at once: it says so itself (start)
-        dispatch_async(dispatch_get_main_queue(), ^{ g_status.text = [@"MacShack Play test\n" stringByAppendingString:line]; });
+        dispatch_async(dispatch_get_main_queue(), ^{
+            if (!atomic_load(&g_noJIT)) g_status.text = [@"MacShack Play test\n" stringByAppendingString:line];   // else jitFailed's words stay
+        });
 }
 
 // What Game Mode gives the frontmost app: 6 GB at launch, 8 GB once it is on (about 2 s).
@@ -276,9 +278,25 @@ static void reportExit(int status) {
     note(@"exit %d reported to MacShack: %s", status, ShackPlayError(ShackPlayCall(g_session, ShackPlayExited, (uint64_t)status, 5000, &reply)));
 }
 
+// No JIT pool, no game: why, for a moment, then back to MacShack (Steam hears 126). Any queue, once.
+static void jitFailed(NSString *why) {
+    if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
+    note(@"JIT: %@: no JIT pool, the game does not start", why);
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *message = @"JIT didn't start. Keep the phone unlocked and LocalDevVPN connected, then start the game again.";
+        [PlayOverlay setMessage:message];   // a Mac game's splash, which covers the rest
+        g_status.text = message;            // a Windows game has none: in the middle, between its touch controls
+        g_status.textAlignment = NSTextAlignmentCenter;
+        g_status.frame = CGRectInset(g_view.bounds, g_view.bounds.size.width / 4, 0);
+        g_status.hidden = NO;
+    });
+    reportExit(126);
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
+}
+
 // Steam's Stop (ShackPlayQuit) and, until the JIT pool is ready, a failed JIT start (ShackPlayJITFailed) reach Play
 // through ping replies.
-static void watchForQuit(void (^quit)(void), void (^_Nullable onJITFailed)(void)) {
+static void watchForQuit(void (^quit)(void)) {
     static dispatch_source_t timer;
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
@@ -286,10 +304,10 @@ static void watchForQuit(void (^quit)(void), void (^_Nullable onJITFailed)(void)
         ShackPlayMessage reply;
         if (ShackPlayCall(g_session, ShackPlayPing, 0, 2000, &reply) != KERN_SUCCESS) return;
         BOOL stop = reply.value == ShackPlayQuit;
-        BOOL noJIT = reply.value == ShackPlayJITFailed && onJITFailed && !atomic_load(&g_jitReady);
+        BOOL noJIT = reply.value == ShackPlayJITFailed && !atomic_load(&g_jitReady);
         if (!stop && !noJIT) return;
         dispatch_source_cancel(timer);
-        if (stop) quit(); else onJITFailed();
+        if (stop) quit(); else jitFailed(@"MacShack's JIT extension failed");
     });
     dispatch_resume(timer);
 }
@@ -577,7 +595,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         reportExit(0);
         if (atomic_load(&g_background)) ShackExitProcess(0);   // MacShack is in front already (its Stop): just end
         backToMacShack();
-    }, nil); }
+    }); }
     if (query[@"steam"].length) note(@"%@", steamForWine());
     if (query[@"winedebug"].length) setenv("WINEDEBUG", query[@"winedebug"].UTF8String, 1);   // Wine's debug channels, for a diagnosis
     note(@"%@", ShackVAReport(NO));
@@ -711,10 +729,17 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
     watchGPUTrace(layer);
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
-    note(@"%@", MadeiraEngineRun(request, layer));
+    request[@"poolReady"] = ^BOOL {
+        atomic_store(&g_jitReady, true);
+        return !atomic_load(&g_finished) && !atomic_load(&g_noJIT);   // else stopped, or JIT failed, while waiting
+    };
+    NSString *report = MadeiraEngineRun(request, layer);
+    note(@"%@", report);
     clearAmazon(request[@"prefix"]);   // the game's settings out again
     if (recordSetup) recordSetup();
     if (result) note(@"C:\\%@:\n%@", query[@"result"], [NSString stringWithContentsOfFile:result encoding:NSUTF8StringEncoding error:NULL] ?: @"(not written)");
+    if (!atomic_load(&g_jitReady) && [report containsString:@"no JIT pool"]) jitFailed(@"no debugger attached in time");
+    if (atomic_load(&g_noJIT)) return;   // jitFailed goes back, once its message has been read
     reportExit(0);
     backToMacShack();
 }
@@ -914,16 +939,6 @@ static void askGameToQuit(NSString *why) {
 void PlayRequestGameQuit(void) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ askGameToQuit(@"the island menu's Quit"); });
 }
-// No JIT pool, no game: why, on the splash for a moment, then back to MacShack (Steam hears 126). Any queue, once.
-static void jitFailed(NSString *why) {
-    if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
-    note(@"JIT: %@: the game does not start", why);
-    dispatch_async(dispatch_get_main_queue(), ^{
-        [PlayOverlay setMessage:@"JIT didn't start. Keep the phone unlocked and LocalDevVPN connected, then start the game again."];
-    });
-    reportExit(126);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
-}
 int PlayFrameCap(void) { return ShackMetalFrameCap(); }
 // MacShack reads the note when the game ends and keeps it as `fpsCap.<Name>` (ShackPlay.m): Play cannot write its settings.
 void PlaySetFrameCap(int fps) {
@@ -984,7 +999,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     waitForGameMode();
     MadeiraEngineReleasePoolSpace();   // no Madeira pool will come: the space is the game's
     BOOL met = meetMacShack();
-    if (met) watchForQuit(^{ askGameToQuit(@"Steam's Stop"); }, ^{ jitFailed(@"MacShack's JIT extension failed"); });
+    if (met) watchForQuit(^{ askGameToQuit(@"Steam's Stop"); });
     NSString *refused = !launch ? @"no launch note" : nil;
     if (refused) {
         note(@"refused: %@", refused);
@@ -1200,7 +1215,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 }
 - (void)sceneDidEnterBackground:(UIScene *)scene {
     atomic_store(&g_background, true);
-    if (!g_finished) return;
+    if (!g_finished && !g_noJIT) return;   // noJIT: the player leaves the message; suspended, Play would miss the next start
     endPlay();
 }
 - (void)sceneWillEnterForeground:(UIScene *)scene {
