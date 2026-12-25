@@ -86,14 +86,14 @@ enum LocalGames {
     }
     private static let notOneGame = "Open the game's own folder, then tap Open."
 
-    // What Files handed over, listed once. Paths start at base: the picked folder, or the one around a picked .exe or .app.
+    // What Files handed over. Paths start at base: the picked folder, or the one around a picked .exe, .app or .zip.
     private struct Source {
-        let name: String, base: String, archive: ShackArchive?
+        let picked: URL, name: String, base: String, archive: ShackArchive?
         var items: [Item] = [], files: [GameChoice.File] = []
         var others = Set<String>()      // .exe files for DOS or Windows 3, or no programs at all
 
         init(_ picked: URL, briefly: Bool = false) throws {
-            name = picked.lastPathComponent
+            (self.picked, name) = (picked, picked.lastPathComponent)
             var info = stat()
             guard stat(picked.path, &info) == 0 else { throw failure(name, errno) }
             let isFolder = info.st_mode & S_IFMT == S_IFDIR, kind = picked.pathExtension.lowercased()
@@ -104,12 +104,12 @@ enum LocalGames {
                 archive = ShackArchive.open(picked.path, failure: &why)
                 guard let archive else { throw Failure(why as String? ?? "") }
                 files = zip(archive.files, archive.sizes).map { .init(path: $0, size: $1.int64Value) }
+                items = try list()
                 return
             }
             archive = nil
             guard isFolder || isGame else { throw Failure("MacShack adds a Windows .exe, a Mac .app, a .zip or a game's folder.") }
-            if isGame { items = [Item(path: name, info: info)] }
-            if isFolder { items += try walk(picked.path, briefly: briefly).map { isGame ? Item(path: name + "/" + $0.path, info: $0.info) : $0 } }
+            items = try list(briefly)
             var read = 0
             for one in items where one.kind == S_IFREG {
                 var file = GameChoice.File(path: one.path, size: one.info.st_size)
@@ -122,6 +122,13 @@ enum LocalGames {
                 }
                 files.append(file)
             }
+        }
+        // As the disk has it now: one file, or all that is in a folder.
+        private func list(_ briefly: Bool = false) throws -> [Item] {
+            var info = stat()
+            guard stat(picked.path, &info) == 0 else { throw failure(name, errno) }
+            let all = info.st_mode & S_IFMT == S_IFDIR ? try walk(picked.path, briefly: briefly) : []
+            return base == picked.path ? all : [Item(path: name, info: info)] + all.map { Item(path: name + "/" + $0.path, info: $0.info) }
         }
         // As long as the file, but blank behind its start: that has the header, and is read at once from a stick too.
         private func start(of path: String, _ size: Int64) -> Data {
@@ -166,7 +173,9 @@ enum LocalGames {
             let new = above.reduce(here) { $0.appendingPathComponent($1, isDirectory: true) }, disk = here.deletingLastPathComponent()
             var info = stat()
             stat(disk.path, &info)
-            let items = items.filter { isWanted($0.path.parts) }, all = items.filter { $0.kind == S_IFREG }
+            func isPart(_ one: Item) -> Bool { archive != nil || isWanted(one.path.parts) }
+            var items = items.filter(isPart)
+            let all = items.filter { $0.kind == S_IFREG }
             // A clone takes no room. Else it is the bytes, and 4 KB a file; the second kind of free space is 0 on some disks.
             let sizes = archive?.sizes.map(\.int64Value) ?? all.filter { $0.info.st_dev != info.st_dev || $0.isInCloud }.map(\.info.st_size)
             let needed = sizes.reduce(0) { $0 + $1 + 4096 }
@@ -177,27 +186,40 @@ enum LocalGames {
                 throw Failure("“\(title)” needs \(needed) of free space, and there is only \(free).")
             }
             let copying = Copying(title, (archive?.sizes.map(\.int64Value) ?? all.map(\.info.st_size)).reduce(0, +), progress)
+            // Listed once more: what another app was still writing has come in cut off, or not at all.
+            func checkAgain() throws {
+                func files(_ items: [Item]) -> Set<String> { Set(items.filter { $0.kind != S_IFDIR }.map { "\($0.path) \($0.info.st_size) \($0.date.timeIntervalSince1970)" }) }
+                if files(try list().filter(isPart)) != files(items) { throw Failure("“\(title)” changed while it was copied. Add it again when all of it is there.") }
+            }
             if let archive {
-                if let why = archive.unpack(into: here.path, progress: { copying.done = $0; return copying.goesOn() }) {
-                    throw why == ShackArchiveStopped ? CancellationError() : Failure(why)
-                }
+                let why = archive.unpack(into: here.path, progress: { copying.done = $0; return copying.goesOn() })
+                if why == ShackArchiveStopped { throw CancellationError() }
+                try checkAgain()
+                if let why { throw Failure(why) }
                 for name in names(in: new) where !isWanted(above + [name]) { try remove(new.appendingPathComponent(name)) }
                 return new
             }
             try FileManager.default.createDirectory(at: new, withIntermediateDirectories: true)
-            for one in items {
-                let from = base + "/" + one.path
-                let to = here.path + "/" + (composed ? one.path.precomposedStringWithCanonicalMapping : one.path)
-                switch one.kind {
-                case S_IFDIR: if mkdir(to, 0o755) != 0 { throw failure(to, errno) }
-                case S_IFREG, S_IFLNK:
-                    if one.isInCloud { try fetch(from) { copying.goesOn(0, "Downloading “\(one.path.parts.last!)”…") } }
-                    try copy(from, to: to, copying)
-                    if one.kind == S_IFREG { copying.done += one.info.st_size }
-                default: break      // a pipe, a device
+            do {
+                for (i, one) in items.enumerated() {
+                    let from = base + "/" + one.path
+                    let to = here.path + "/" + (composed ? one.path.precomposedStringWithCanonicalMapping : one.path)
+                    switch one.kind {
+                    case S_IFDIR: if mkdir(to, 0o755) != 0 { throw failure(to, errno) }
+                    case S_IFREG, S_IFLNK:
+                        if one.isInCloud {      // its size and date are certain only when it is here
+                            try fetch(from) { copying.goesOn(0, "Downloading “\(one.path.parts.last!)”…") }
+                            var info = stat()
+                            if lstat(from, &info) == 0 { items[i] = Item(path: one.path, info: info) }
+                        }
+                        try copy(from, to: to, copying)
+                        if one.kind == S_IFREG { copying.done += one.info.st_size }
+                    default: break      // a pipe, a device
+                    }
+                    if !copying.goesOn() { throw CancellationError() }
                 }
-                if !copying.goesOn() { throw CancellationError() }
-            }
+            } catch let why as Failure { try checkAgain(); throw why }      // a file that is gone meanwhile
+            try checkAgain()
             return new
         }
     }

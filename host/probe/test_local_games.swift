@@ -299,6 +299,7 @@ import zlib
         try LocalGames.fetch(file.path) { asked += 1; return true }
         check(asked > 3, "one that ends")
         #endif
+        try changing()
         // MacShack was ended: copies on their way in, files without a record. A record that can't be read is a newer MacShack's
         for path in [".incoming/1/Game/a", "Half/Game/a", "Half/pfx/drive_c/save", "Half/Kept/save", "Half/icon.png", "Crumbs/Game/a", "Newer/Game/save"] {
             write("Group/LocalGames/" + path)
@@ -321,6 +322,49 @@ import zlib
         }
         check(from <= 1 || last.0 < last.1 && Steps.copied != 0, "\(path): in the middle of a file, \(last)")
         check(!fm.fileExists(atPath: folder("Stop").path) && incoming() == [] && state(url(path)) == before, "\(path): nothing stays")
+    }
+
+    /// Files, or another app, is still writing what was picked: some of it would come in cut off, or not at all.
+    static func changing() throws {
+        func changes(_ what: String, in path: String = "in/Late", from: Int64 = 0, _ change: @escaping (String) -> Void) {
+            write("in/Late/Late.exe", exe()); write("in/Late/big", Data(count: 3 << 20)); write("in/Late/data/a")
+            zip("zips/Late.zip", ["Late.exe": exe(), "big": Data(count: 30 << 20)])
+            var isDone = false
+            fails("“Late” changed while it was copied. Add it again when all of it is there.", "\(path): \(what)") {
+                _ = try add(url(path), exe("Late.exe")) { done, _ in
+                    if !isDone, done >= from { isDone = true; change(url(path).path) }
+                    return true
+                }
+            }
+            check(isDone && !fm.fileExists(atPath: folder("Late").path), "\(path): \(what), not added")
+            try? fm.removeItem(at: url("in/Late"))
+        }
+        changes("a file is cut off") { truncate($0 + "/big", 10) }
+        changes("it grows") { truncate($0 + "/big", 4 << 20) }
+        changes("it is written over") { write(at: $0 + "/big", Data(repeating: 1, count: 3 << 20), date: nil) }
+        changes("one more comes") { write(at: $0 + "/data/b", Data(), date: old) }
+        changes("one goes") { unlink($0 + "/data/a"); unlink($0 + "/big") }
+        changes("another .zip takes its place", in: "zips/Late.zip", from: 1) { write(at: $0, Data(count: 1 << 20), date: old) }
+        changes("a .zip gets another date", in: "zips/Late.zip", from: 1) { utimes($0, nil) }
+        // What does not come along may change, and so may a folder's own date
+        for name in ["Late", "Other"] { write("in/Shelf 2/\(name)/\(name).exe", exe()); write("in/Shelf 2/\(name)/a.dll") }
+        let late = try add(url("in/Shelf 2"), exe("Late/Late.exe")) { _, _ in
+            write("in/Shelf 2/Other/b"); write("in/Shelf 2/Late/.DS_Store"); write("in/Shelf 2/Late/new/")
+            return true
+        }
+        check(files(late) == ["Late.exe", "a.dll"], "another game's files: \(files(late))")
+        try LocalGames.delete(late, saves: true)
+        #if os(macOS)
+        // Its cloud app knew the size and the date only roughly until it had fetched the file
+        write("in/Cloudy/Cloudy.exe", exe())
+        for file in ["a", "b"] { write("in/Cloudy/" + file); Cloud.away.insert(url("in/Cloudy/" + file).path) }
+        let cloud = Cloud.away.map(Cloud.init)
+        cloud.forEach(NSFileCoordinator.addFilePresenter)
+        let cloudy = try add(url("in/Cloudy"), exe("Cloudy.exe")) { _, _ in true }
+        check(Cloud.away.isEmpty && ["a", "b"].allSatisfy { read(cloudy, "Game/" + $0) == Cloud.whole }, "fetched, and no false alarm: \(files(cloudy)), \(Cloud.away)")
+        cloud.forEach(NSFileCoordinator.removeFilePresenter)
+        try LocalGames.delete(cloudy, saves: true)
+        #endif
     }
 
     // MARK: the same game again
@@ -543,6 +587,11 @@ import zlib
         let kept = (group, staging), stick = disk("Stick", "200m", "ExFAT").lastPathComponent + "/Stop"
         write(stick + "/Stop.exe", exe()); write(stick + "/big", Data(count: 40 << 20))
         cancel(stick, 1 << 20)
+        // Cut off in the middle of its copy, which ends there as if that were all
+        fails("“Stop” changed while it was copied.", "a file cut off on a stick") {
+            _ = try add(url(stick), exe("Stop.exe")) { done, _ in if done > 1 << 20 { truncate(url(stick).path + "/big", 20 << 20) }; return true }
+        }
+        write(stick + "/big", Data(count: 40 << 20))
         check(files(try add(stick)) == ["Stop.exe", "big"], "a game from a stick")
         // It must fit. This small disk tells Save from save, as an iPad's does: so all of again() once more
         let small = disk("Small", "30m", "Case-sensitive APFS")
@@ -807,6 +856,25 @@ extension Data {
         try (self as NSData).write(to: url, options: options)
     }
 }
+#if os(macOS)
+/// Files that are still in the cloud, as the disk lists them, and the app that brings each one when it is read.
+final class Cloud: NSObject, NSFilePresenter, @unchecked Sendable {
+    nonisolated(unsafe) static var away = Set<String>()
+    static let whole = Data("all of it".utf8)
+    let presentedItemURL: URL?, presentedItemOperationQueue = OperationQueue()
+    init(_ path: String) { presentedItemURL = URL(fileURLWithPath: path) }
+    func relinquishPresentedItem(toReader reader: @escaping @Sendable ((@Sendable () -> Void)?) -> Void) {
+        try! (Self.whole as NSData).write(to: presentedItemURL!)
+        Self.away.remove(presentedItemURL!.path)
+        reader(nil)
+    }
+}
+func fts_read(_ tree: UnsafeMutablePointer<FTS>) -> UnsafeMutablePointer<FTSENT>? {
+    let one = Darwin.fts_read(tree)
+    if let one, Cloud.away.contains(String(cString: one.pointee.fts_path)) { one.pointee.fts_statp.pointee.st_flags |= UInt32(SF_DATALESS) }
+    return one
+}
+#endif
 private func failed() -> Int32 { errno = ENOSPC; return -1 }
 @discardableResult func mkdir(_ path: UnsafePointer<CChar>, _ mode: mode_t) -> Int32 { Steps.next() ? Darwin.mkdir(path, mode) : failed() }
 @discardableResult func rmdir(_ path: UnsafePointer<CChar>) -> Int32 { Steps.next() ? Darwin.rmdir(path) : failed() }
