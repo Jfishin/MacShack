@@ -2,7 +2,8 @@
 # Mac check: Madeira's engine as MacShack downloads it (host/WindowsKit.swift's pin; since 0.2.0 the app's executable,
 # made a library on the device) exports every entry point MacShack Play finds with dlsym (play/MadeiraEngine.m), calls iOS
 # where Play stands in between, and still asks for the 8 GB that Play refuses it (ShackPlayEngineMap, play/PlayOptions.m).
-# The app's newest Visual C++ runtime is the one MacShack registers (ShackWineVCRuntime, host/ShackHome.m).
+# The newest Visual C++ runtime it gives x64 games is the one MacShack registers (ShackWineVCRuntime, host/ShackHome.m); the
+# version Unreal's start program finds in two of its files is printed.
 #   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.4.ipa
 # The same for the D3DMetal engine, an executable of its own in the Windows kit. The D3DMetal beside it still asks for 64 MB
 # for each area of a command list and gives them back as such (play/PlayD3DMetal.m):
@@ -37,9 +38,11 @@ for n in $kept; do
 done
 case "$1" in *.ipa)
   registered=$(grep -oE '@"14\.[0-9]+\.[0-9]+"' "$play/../host/ShackHome.m" | tr -d '@"')
-  newest=$(unzip -p "$1" 'Payload/Madeira.app/*/msvcp140*.dll' 'Payload/Madeira.app/*/vcruntime140*.dll' | LC_ALL=C tr -d '\0' |
-    LC_ALL=C grep -aoE '14\.[0-9]{2}\.[0-9]{5}' | sort -V | tail -1)
-  [ -n "$newest" ] && [ "$registered" = "$newest" ] || { echo "RUNTIME: registers $registered, the app brings ${newest:-none}"; missing=1; } ;;
+  x64=Payload/Madeira.app/arm64ec-windows
+  versions() { unzip -p "$@" | LC_ALL=C tr -d '\0' | LC_ALL=C grep -aoE '14\.[0-9]{2}\.[0-9]{5}' | sort -V; }
+  newest=$(versions "$1" "$x64/msvcp140*.dll" "$x64/vcruntime140*.dll" | tail -1)
+  [ -n "$newest" ] && [ "$registered" = "$newest" ] || { echo "RUNTIME: registers $registered, the app brings ${newest:-none}"; missing=1; }
+  echo "Unreal's start program is content up to $(versions "$1" "$x64/msvcp140_2.dll" "$x64/vcruntime140_1.dll" | head -1)" ;;
 *)
   xcrun llvm-objdump --arch=arm64 -d "$(dirname "$1")/gptk/redist/lib/external/D3DMetal.framework/Versions/A/D3DMetal" |
     awk '/^[^ ].*:$/ { on = /newCommandList\]:$/ || /^__ZN14MPLCommandListD1Ev:$/ } on' > "$tmp/lists"

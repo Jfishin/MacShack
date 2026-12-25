@@ -19,9 +19,10 @@ NSString *ShackWineProfileLinks(NSString *profile);
 // A Wine prefix's registry (system.reg) gains the entries the Visual C++ 2015-2022 runtime package leaves
 // (VC\Runtimes\x64 and arm64, both registry views) in the version the engine brings; older ones are raised to it (the
 // engine's template prefix has 14.42 for x64 only). Unreal's launcher (5.3+) wants at least the version it was built with,
-// here (for arm64 on Madeira, x64 on ARM) and in the DLLs. Otherwise it asks to install the package, a 32-bit program with no
-// room beside Unreal 5.8's 48 GB block (PlayOptions.h), and ends without starting the game. The engine makes system.reg at a
-// game's first start: call after that and before its Wine server reads it.
+// here (for arm64 on Madeira, x64 on ARM) and in msvcp140_2.dll and vcruntime140_1.dll, which are the engine's own (14.50 in
+// Madeira 0.3.4). Otherwise it asks to install the package, a 32-bit program with no room beside Unreal 5.8's 48 GB block
+// (PlayOptions.h), and ends without starting the game. The engine makes system.reg at a game's first start: call after that
+// and before its Wine server reads it.
 NSString *ShackWineVCRuntime(NSString *prefix);
 // The app's own: its container, <App Group>/Home, Application Support and Logs; the report goes to
 // Documents/Logs/shared-home.txt. Call first, before anything reads those folders. Without an App Group: nothing.
