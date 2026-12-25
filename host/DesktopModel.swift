@@ -317,6 +317,19 @@ func pinAction(_ s: LaunchState) -> PinAction {
     return s.steamLaunched || s.steamCurrent ? .play : .steamSetup
 }
 
+// What a tap on a pinned game says while MacShack is busy (Steam is not in the list: its screen has no pins).
+enum Busy { case adding, preparing, signing, starting(String) }
+func pinWait(_ title: String, _ busy: Busy) -> String {
+    let later = " Start “\(title)” when it is done."
+    return switch busy {
+    case .adding: "A game is being added." + later
+    case .preparing: "A game is being prepared." + later
+    case .signing: "Signing is being tested." + later
+    case .starting(title): "“\(title)” is being started."   // tapped again: a Mac game's first start can take minutes
+    case .starting(let other): "“\(other)” is being started." + later
+    }
+}
+
 // The desktop Settings window's panes, in sidebar groups.
 enum SettingsPane: String, CaseIterable, Identifiable {
     case steam, games, windows, desktop, jit, logs, selftest, device

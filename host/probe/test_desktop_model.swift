@@ -343,6 +343,11 @@ import ImageIO
         check(pinAction(s) == .steamSetup, "no Steam: setup")
         s = fresh; s.heroicEverStarted = true
         check(pinAction(s) == .restart(.heroicOpen), "Heroic ran: restart for a pinned game")
+        check(pinWait("Racer", .adding) == "A game is being added. Start “Racer” when it is done.", "a copy goes on: a pinned game says so")
+        check(pinWait("Racer", .preparing) == "A game is being prepared. Start “Racer” when it is done.", "a Mac game is being prepared")
+        check(pinWait("Racer", .signing) == "Signing is being tested. Start “Racer” when it is done.", "Settings' Test Signing")
+        check(pinWait("Racer", .starting("Dash")) == "“Dash” is being started. Start “Racer” when it is done.", "another game is on its way")
+        check(pinWait("Racer", .starting("Racer")) == "“Racer” is being started.", "the same pin again: it is on its way")
         s = fresh; s.heroicInstalled = false
         check(dockAction(.heroic, s) == .heroicSetup, "Heroic missing: setup")
         check(dockAction(.heroic, fresh) == .heroic, "Heroic set up: Heroic")

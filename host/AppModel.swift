@@ -37,6 +37,7 @@ final class AppModel {
     var adding: Adding?
     var playing: URL?               // a Windows game that is out in MacShack Play
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for
+    @ObservationIgnored private var starting: String?   // the game `preparing` is for, when it is a start
     @ObservationIgnored private var hostRoot: UIViewController?
 
     // Silent Steam (ShackSteamSilent.h): this process's Steam runs without its UI, for games pinned to the desktop. A
@@ -131,6 +132,7 @@ final class AppModel {
     func prepare(_ url: URL) {
         guard !busy else { return }
         preparing = true
+        starting = nil
         error = nil
         preparationStatus = "Preparing \(url.deletingPathExtension().lastPathComponent)…"
         ShackKeepScreenOn(true, "Prepare")
@@ -155,11 +157,12 @@ final class AppModel {
     // A tap in Local Games: the game runs in MacShack Play (host/ShackPlayMac.m), prepared for Play first when needed.
     // When it ends, its log may name a fix (auto-config).
     func launch(_ url: URL) {
-        guard !busy else { return }
+        let name = displayName(url)
+        guard !mustWait(name) else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
+        starting = name
         guard url.pathExtension == "app" else { launchWindows(url); return }
         AutoConfig.prepare(game: url)   // remembered/known launch arguments, before Play reads the .args
-        let name = displayName(url)
         error = nil
         preparing = true
         preparationStatus = "Starting \(name) in MacShack Play…"
@@ -167,6 +170,19 @@ final class AppModel {
             ShackPlayMacRun(name, 0, 1) { _ in DispatchQueue.main.async { self.checkConfig(url) } }
             DispatchQueue.main.async { self.preparing = false; self.preparationStatus = "" }
         }
+    }
+
+    // Local Games' tiles are dimmed while MacShack is busy, a pin can still be tapped: it says why nothing starts, for as
+    // long as that is so.
+    private func mustWait(_ title: String) -> Bool {
+        guard busy, !steamOnScreen else { return busy }
+        let why = pinWait(title, adding != nil ? .adding : signingBusy ? .signing : starting.map { .starting($0) } ?? .preparing)
+        error = why
+        Task {
+            while busy { try? await Task.sleep(for: .milliseconds(250)) }
+            if error == why { error = nil }
+        }
+        return true
     }
 
     // Built-in JIT for this process (`--jit-spike`; games get it in MacShack Play): the MacShackJIT extension attaches
@@ -349,7 +365,7 @@ final class AppModel {
     // A Steam game pinned to the desktop: Steam starts without its UI, or the silent one that runs starts another game.
     // A Steam build that ShackSteamSilent doesn't know opens Big Picture instead, as Steam always did.
     func playSilently(_ steamApp: UInt32, title: String) {
-        guard !busy, !launched || (silentSteam && !ended) else { return }
+        guard !mustWait(title), !launched || (silentSteam && !ended) else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
         error = nil
         if launched { silentGame = SilentGame(title: title, text: "Preparing the game…"); followSilently(steamApp); return }
