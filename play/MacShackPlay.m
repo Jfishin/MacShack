@@ -773,7 +773,7 @@ static void runSteam(NSDictionary<NSString *, NSString *> *query) {   // g_queue
 static void showHome(UIView *view) {
     if (g_home.hidden) return;   // a run has the screen (start)
     BOOL ready = [NSFileManager.defaultManager fileExistsAtPath:[MadeiraEngineDirectory().stringByDeletingLastPathComponent stringByAppendingPathComponent:@"setup.json"]];
-    g_status.text = ready ? @"MacShack Play\nWindows games are set up. Start them from Steam Big Picture in MacShack."
+    g_status.text = ready ? @"MacShack Play\nWindows games are set up. Start them in MacShack: from Steam, Heroic or Local Games."
                           : @"MacShack Play\nWindows games are not set up yet.";
     if (!g_home) {
         g_home = [UIButton buttonWithType:UIButtonTypeSystem];
