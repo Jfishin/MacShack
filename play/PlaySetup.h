@@ -48,6 +48,29 @@ BOOL PlayFirstFrameOverdue(CFAbsoluteTime now, CFAbsoluteTime *clock, NSString *
 // screen that the picture is, and always on the screen.
 CGPoint PlayScreenPoint(double x, double y, CGRect shown, CGSize screen);
 
+// A window of the program, as the engine lists them (Madeira's Winios.h: struct winios_census_window).
+struct PlayWindow {
+    unsigned long long hwnd;
+    int x, y, w, h;
+    unsigned process, painted;   // how often it painted
+    unsigned char visible, metal, shownOnce, restored, caption;   // metal: a 3D picture is presented into it
+    char program[264];
+};
+_Static_assert(sizeof(struct PlayWindow) == 304, "winios_census_window layout");
+
+// What one look at them leaves for the next; all zero at the start.
+struct PlayWindows {
+    unsigned long long shown[64], game;   // those on screen in the order they came; the one with the 3D picture
+    int count;
+    CFAbsoluteTime since;   // the first frame of that picture
+    BOOL away;              // the plain windows are to be off the picture: only launchers left open, no message box
+};
+
+// Looks at them (64 at most; `drew`: the picture, of size `picture`, went on since the last look) and returns the window
+// that is the game's though the engine does not know it, or 0. The engine draws every window but that one over the picture.
+unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count,
+                                     BOOL drew, CGSize picture, CFAbsoluteTime now);
+
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,
 // AMAZON_GAMES_FUEL_PRODUCT_SKU, AMAZON_GAMES_FUEL_DISPLAY_NAME) for the game's Wine process. The host writes them to a file (<compat>/macshack-amazon.json, mode 0600)
 // rather than into the launch URL, so the account's display name and entitlement id stay out of every log; Play reads

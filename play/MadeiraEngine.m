@@ -215,9 +215,12 @@ CGSize MadeiraEngineScreen(void) {
 
 // Plain Windows windows (a message box, a launcher, a game without 3D): the engine draws them in a view of Play's, the whole
 // Windows screen fitted into it, whatever the 3D picture's scaling.
-static BOOL g_plainWindows;   // main queue
+static UIView *g_plainWindows;   // that view (main queue); nil: they are not asked for
 static void (*g_plainWindowsHost)(void *, int);
 static int (*g_gameClientRect)(int *, int *, int *, int *);
+static int (*g_listWindows)(struct PlayWindow *, int);
+static int (*g_swapchainOf)(void *);
+static void (*g_tellGameWindow)(void *);
 BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClientRect(NULL, NULL, NULL, NULL); }
 
 @interface ShackPlainWindows : UIView
@@ -228,6 +231,26 @@ BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClie
     g_plainWindowsHost((__bridge void *)self, 1);
 }
 @end
+
+// Main queue, four times a second: finds the window that has the 3D picture and takes a launcher off it (PlaySetup.h).
+static void lookAtPlainWindows(BOOL drew, CGSize picture) {
+    static struct PlayWindows known;
+    unsigned long long game = known.game;
+    BOOL away = known.away;
+    struct PlayWindow windows[64];
+    int count = g_listWindows(windows, 64);
+    for (int i = 0; i < count; i++) windows[i].metal = g_swapchainOf((void *)windows[i].hwnd) != 0;   // the list says so in desktop sessions only
+    unsigned long long unknown = PlayLookAtWindows(&known, windows, count, drew, picture, CFAbsoluteTimeGetCurrent());
+    if (unknown) g_tellGameWindow((void *)unknown);   // every time: a new swapchain in a child window makes the engine forget it
+    // The engine never draws a window again that it was told about, and a launcher is needed once the game is over: so
+    // the engine's view of them only scrolls to where there are none. The engine then says where the game's window is.
+    UIView *drawn = g_plainWindows.subviews.firstObject;   // made anew at times
+    CGRect bounds = drawn.bounds;
+    bounds.origin.y = known.away ? 100000 : 0;
+    drawn.bounds = bounds;
+    if (known.game != game || known.away != away)   // into the engine's log
+        fprintf(stderr, "[macshack] the game's window: 0x%llx, plain windows %s\n", known.game, known.away ? "put away" : "shown");
+}
 
 CGPoint MadeiraEnginePoint(double x, double y, CGSize screen) {
     CGRect shown = {CGPointZero, screen};
@@ -446,8 +469,11 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     g_pointer = dlsym(engine, "winios_pointer");
     g_plainWindowsHost = dlsym(engine, "winios_compositor_set_host");
     g_gameClientRect = dlsym(engine, "winios_game_client_rect");
-    int (*hidePlainWindows)(int) = dlsym(engine, "winios_compositor_set_hidden");
-    uint64_t (*plainFrames)(void) = dlsym(engine, "winios_surface_present_count"), (*d3dPresents)(void) = dlsym(engine, "madeira_get_present_count");
+    g_listWindows = dlsym(engine, "winios_window_census");
+    g_swapchainOf = dlsym(engine, "winios_swapchain_hwnd");
+    g_tellGameWindow = dlsym(engine, "winios_note_game_metal_hwnd");
+    void (*keepList)(int) = dlsym(engine, "winios_window_census_enable");
+    uint64_t (*plainFrames)(void) = dlsym(engine, "winios_surface_present_count");
     void (*cursorEnable)(void (*)(void)) = [request[@"input"] isEqual:@"off"] ? NULL : dlsym(engine, "winios_direct_cursor_enable");
     if (cursorEnable) { cursorEnable(cursorChanged); g_cursorGet = dlsym(engine, "winios_direct_cursor_get"); }
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
@@ -500,7 +526,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     // Plain windows are for who asks (Local Games: MADEIRA_GAME_WINDOWS=1 in its options), and only with all it takes here.
-    setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && hidePlainWindows && plainFrames && d3dPresents));
+    setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && plainFrames && g_listWindows && g_swapchainOf &&
+                                          g_tellGameWindow && keepList));
     BOOL plainWindows = getenv("MADEIRA_GAME_WINDOWS")[0] != '0';   // as the engine reads it
     // DXGI's monitor is the one user32 names, and its mode list is user32's: DXMT's own defaults (for 64-bit programs) are
     // a private monitor handle and three modes. Unity matches the window's monitor against DXGI's outputs to list
@@ -552,7 +579,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
             host.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
             host.userInteractionEnabled = NO;   // a touch goes to Play's view, which passes it on in Windows' coordinates
             [view insertSubview:host atIndex:0];
-            g_plainWindows = YES;
+            g_plainWindows = host;
+            keepList(1);   // it also opens a window that starts minimized: there is no taskbar here to do it
         }
     });
 
@@ -605,19 +633,14 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSString *setupStarted = request[@"setupStarted"];
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
     BOOL exited = NO;
+    uint64_t counted = 0;
     while (first || !PlayFirstFrameOverdue(CFAbsoluteTimeGetCurrent(), &clock, setupStarted)) {
-        uint64_t all = presents();   // first: a Direct3D frame between the two counts must not pass for an OpenGL one
+        uint64_t all = presents();
         if (!first && (all || (plainWindows && plainFrames()))) first = CFAbsoluteTimeGetCurrent();   // a launcher waits for the player
-        // To the engine an OpenGL game's own window is a plain one (a Direct3D game's is not) and would cover its picture:
-        // from its first frame on, such a game goes without them.
-        if (plainWindows && all > d3dPresents()) {
-            plainWindows = NO;
-            [o appendString:@"engine: the game draws with OpenGL: no plain windows from here on\n"];
-            dispatch_async(dispatch_get_main_queue(), ^{   // where the engine draws them: none comes in between
-                setenv("MADEIRA_GAME_WINDOWS", "0", 1);
-                hidePlainWindows(1);
-                g_plainWindows = NO;
-            });
+        if (plainWindows) {
+            BOOL drew = all != counted;
+            counted = all;
+            dispatch_async(dispatch_get_main_queue(), ^{ lookAtPlainWindows(drew, layer.drawableSize); });
         }
         if (first && CFAbsoluteTimeGetCurrent() - first > seconds) break;
         if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { exited = YES; [o appendString:@"engine: the Windows program exited\n"]; break; }

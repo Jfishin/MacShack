@@ -10,7 +10,9 @@
 // all worked leaves []. A step queued before the kit skipped GOG's redistributables (ISI's script interpreter) is
 // skipped and leaves the file. The engine's 120 s first-frame deadline starts once the steps are over.
 // A finger or the mouse on the picture lands where the picture shows it: in the client area of a game that runs in a
-// window, over the whole Windows screen otherwise, never beside the screen.
+// window, over the whole Windows screen otherwise, never beside the screen. Of a program's windows the one with the 3D
+// picture is found also when only its size tells (OpenGL, a picture in a child window); a launcher left open goes off the
+// picture after 3 s and is back for a message box and once the game is over; a message box is never taken for the game's.
 //   clang -fobjc-arc -Iplay play/PlaySetup.m host/probe/test_play_setup.m -framework Foundation -o /tmp/t && /tmp/t
 // expect `play setup ok`.
 #import <sys/stat.h>
@@ -30,8 +32,73 @@ static void writeJSON(id value, NSString *path) {
     check([[NSJSONSerialization dataWithJSONObject:value options:0 error:nil] writeToFile:path atomically:YES], @"write the setup file");
 }
 
+// Made-up windows as the engine counts them, and one look at them a quarter of a second after the last.
+#define WINDOW(id, width, height, ...) {.hwnd = id, .w = width, .h = height, .visible = 1, __VA_ARGS__}
+#define PLAIN(id, width, height) WINDOW(id, width, height, .painted = 1)
+#define LOOK(drew, width, height, ...) ({ const struct PlayWindow list[] = {__VA_ARGS__}; look(drew, width, height, list, sizeof list / sizeof *list); })
+static struct PlayWindows known;
+static unsigned long long look(BOOL drew, int width, int height, const struct PlayWindow *windows, size_t count) {
+    static CFAbsoluteTime now = 1000;
+    return PlayLookAtWindows(&known, windows, (int)count, drew, (CGSize){width, height}, now += 0.25);
+}
+
+static void checkWindows(void) {   // which program a window belongs to makes no difference
+    enum { Launcher = 1, Game, Box, New };
+    const struct PlayWindow launcher = PLAIN(Launcher, 600, 360), large = PLAIN(Launcher, 1000, 600), box = PLAIN(Box, 400, 200),
+        direct3D = WINDOW(Game, 808, 634, .metal = 1), openGL = PLAIN(Game, 808, 634), small = PLAIN(Game, 648, 514),   // a frame around the picture
+        full = WINDOW(New, 1280, 720), hidden = {.hwnd = Game, .w = 808, .h = 634};
+    #define START known = (struct PlayWindows){0}
+    #define FOR(looks) for (int i = 0; i < looks; i++)
+
+    check(!look(NO, 1280, 720, NULL, 0) && !look(YES, 1280, 720, NULL, 0) && !known.away, @"no window: nothing to do");
+
+    START;   // the engine knows a Direct3D game's window by itself
+    FOR(20) check(!LOOK(YES, 1280, 720, WINDOW(New, 1280, 720, .metal = 1)) && !known.away, @"Direct3D: left alone");
+    FOR(20) check(!LOOK(YES, 1280, 720, WINDOW(New, 1280, 720, .metal = 1), box) && !known.away, @"Direct3D: a message box stays");
+
+    START;   // OpenGL, or a picture in a child window: only the size tells, the picture's plus a frame
+    check(!LOOK(NO, 1280, 720, openGL), @"OpenGL: no picture yet");
+    check(LOOK(YES, 800, 600, openGL) == Game, @"OpenGL: found by its size");
+    FOR(20) check(LOOK(YES, 800, 600, openGL, box) == Game && !known.away, @"OpenGL: a message box stays");
+    check(!LOOK(YES, 800, 600, box), @"an error box as the game's window goes is not the game's");
+    FOR(20) check(!LOOK(NO, 800, 600, box) && !known.away, @"the error box stays");
+    START;
+    FOR(12) check(!LOOK(YES, 640, 360, openGL, box), @"a picture of another size: wait for its window");
+    check(LOOK(YES, 640, 360, openGL, box) == Game, @"a picture of another size: the largest window's after 3 s");
+    START;
+    LOOK(YES, 800, 600, openGL);
+    FOR(20) check(LOOK(YES, 800, 600, openGL, PLAIN(Box, 1200, 700)) == Game && !known.away, @"a larger tool window that the game opens stays");
+    START;
+    LOOK(YES, 800, 600, openGL); LOOK(YES, 800, 600, openGL);
+    FOR(20) check(!LOOK(YES, 800, 600, hidden, box), @"a box while the game's window is hidden is not the game's");
+
+    START;   // full screen by a new window, the old one gone or only hidden
+    LOOK(YES, 800, 600, openGL); LOOK(YES, 800, 600, openGL);
+    LOOK(YES, 1280, 720, full); check(LOOK(YES, 1280, 720, full) == New, @"a window made anew");
+    START;
+    LOOK(YES, 800, 600, openGL); LOOK(YES, 800, 600, openGL);
+    LOOK(YES, 1280, 720, hidden, full); check(LOOK(YES, 1280, 720, hidden, full) == New, @"a new window, the old one hidden");
+
+    START;   // a launcher starts the game and stays open (the engine lists windows in any order)
+    FOR(20) check(!LOOK(NO, 1280, 720, launcher) && !known.away, @"a launcher alone stays");
+    FOR(12) check(!LOOK(YES, 800, 600, direct3D, launcher) && !known.away, @"for 3 s it may still close by itself");
+    check(!LOOK(YES, 800, 600, direct3D, launcher) && known.away, @"then it goes off the picture");
+    LOOK(NO, 800, 600, direct3D, launcher); check(known.away, @"also while the game pauses");
+    LOOK(YES, 800, 600, direct3D, launcher, box); check(!known.away, @"a message box is shown");
+    LOOK(YES, 800, 600, direct3D, launcher); check(known.away, @"until it is closed");
+    LOOK(YES, 800, 600, direct3D, launcher, WINDOW(Box, 1, 1)); check(known.away, @"a window that shows nothing does not count");
+    LOOK(YES, 800, 600, direct3D); LOOK(YES, 800, 600, direct3D, launcher); check(!known.away, @"a launcher that comes back is shown");
+    START;
+    LOOK(NO, 0, 0, large);
+    check(!LOOK(YES, 640, 480, large) && !LOOK(YES, 640, 480, small, large), @"a picture before its window: not the launcher's");
+    FOR(12) check(LOOK(YES, 640, 480, small, large) == Game, @"OpenGL beside a larger launcher");
+    check(known.away, @"the larger launcher goes off the picture");
+    LOOK(NO, 640, 480, large); check(!known.away, @"and is back when the game is over");
+}
+
 int main(void) {
     @autoreleasepool {
+        checkWindows();
         NSFileManager *fm = NSFileManager.defaultManager;
         NSString *root = [NSTemporaryDirectory() stringByAppendingPathComponent:[@"play-setup-" stringByAppendingString:NSUUID.UUID.UUIDString]];
         NSString *home = [root stringByAppendingPathComponent:@"Home"], *install = [home stringByAppendingPathComponent:@"Games/Heroic/Fake Game"];

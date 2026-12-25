@@ -308,6 +308,50 @@ CGPoint PlayScreenPoint(double x, double y, CGRect shown, CGSize screen) {
     return (CGPoint){MIN(MAX(left, 0), screen.width - 1), MIN(MAX(top, 0), screen.height - 1)};
 }
 
+unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *windows, int count,
+                                     BOOL drew, CGSize picture, CFAbsoluteTime now) {
+    const struct PlayWindow *shown[64], *game = NULL;   // on screen, in the order they came
+    int n = 0;
+    for (int i = 0; i < known->count; i++)
+        for (int j = 0; j < count; j++) if (windows[j].visible && windows[j].hwnd == known->shown[i]) shown[n++] = &windows[j];
+    int seen = n;   // the others were not there at the last look
+    BOOL exists = NO;   // the game's window, if only hidden
+    for (int j = 0; j < count; j++) {
+        exists |= windows[j].metal || windows[j].hwnd == known->game;
+        BOOL new = windows[j].visible;
+        for (int i = 0; i < seen; i++) new &= shown[i] != &windows[j];
+        if (new) shown[n++] = &windows[j];
+    }
+    if (known->game && !exists) { known->game = 0; known->since = 0; }   // over, or its window is made anew
+    if (drew && !known->since) known->since = now;
+    BOOL settled = known->since && now - known->since >= 3;
+
+    for (int i = 0; i < n; i++) if (shown[i]->metal || shown[i]->hwnd == known->game) game = shown[i];
+    // OpenGL, or a swapchain in a child window: nobody says which window has the picture. The picture has the size of the
+    // window's inside; one of another size gets the largest window, but not at once: a game may draw before it shows its
+    // window, and a launcher taken for it is off the screen for good. An error box that comes as the game's window goes was
+    // not there at the last look.
+    if (drew && !game) {
+        for (int i = 0; i < seen; i++)
+            if (shown[i]->w >= picture.width && shown[i]->w < picture.width + 64 &&   // borders, title bar, menu
+                shown[i]->h >= picture.height && shown[i]->h < picture.height + 128) game = shown[i];
+        if (!game && !exists && settled)
+            for (int i = 0; i < seen; i++)
+                if (!game || (double)shown[i]->w * shown[i]->h > (double)game->w * game->h) game = shown[i];
+    }
+
+    BOOL others = NO, newer = NO;   // plain windows; those that came after the game's and have something to show
+    for (int i = 0; i < n; i++) {
+        if (shown[i] == game) newer = NO;
+        else if (!shown[i]->metal) { others = YES; newer |= shown[i]->painted > 0; }
+    }
+    known->away = game && settled && others && !newer;
+    if (game) known->game = game->hwnd;
+    known->count = n;
+    for (int i = 0; i < n; i++) known->shown[i] = shown[i]->hwnd;
+    return game && !game->metal ? game->hwnd : 0;
+}
+
 // A value in the form Wine saves it: \ and " escaped, every UTF-16 unit below 0x20 or above 0x7e as \x plus 4 hex digits.
 // That leaves the file pure ASCII, so it reads the same whatever encoding the loader assumes (Madeira's parse_strW
 // decodes UTF-8; the file is written back as Latin-1 here), and it matches what Wine writes when it saves the key.
