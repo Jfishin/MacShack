@@ -288,7 +288,7 @@ struct AddGameFlow: ViewModifier {
     }
 }
 
-// Tap to play; hold for its settings, its program, its log and Delete. No Archive, as a Mac game has: its folder holds its saves.
+// Tap to play; hold for Stop, its settings, its program, its log and Delete. No Archive, as a Mac game has: its folder holds its saves.
 struct WindowsTile: View {
     @Environment(AppModel.self) private var app
     let url: URL
@@ -310,6 +310,9 @@ struct WindowsTile: View {
         .buttonStyle(.plain)
         .disabled(app.busy)
         .contextMenu {
+            // As Steam's and Heroic's Stop: Play has no menu with Quit for a Windows game, and one that waits for a program
+            // it left running never ends by itself.
+            if app.runs(url) { Button("Stop", systemImage: "stop.circle", role: .destructive) { ShackPlayRequestQuit() } }
             WindowsChoices(name: name)
             Group {
                 Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.runs(url))
@@ -377,11 +380,13 @@ struct WindowsPicker: View {
     }
 }
 
-// The same three for a controller (Y in Local Games), as well as touch.
+// The same three for a controller (Y in Local Games), as well as touch, and Stop.
 struct WindowsOptions: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     let name: String
     @State private var row = 0
+    private var runs: Bool { app.playing.map(app.displayName) == name }
 
     var body: some View {
         let settings = WindowsSetting.here
@@ -391,7 +396,8 @@ struct WindowsOptions: View {
                     ForEach(Array(settings.enumerated()), id: \.element.key) { i, setting in
                         WindowsPicker(setting, name).listRowBackground(Color(i == row ? .systemGray4 : .secondarySystemGroupedBackground))
                     }
-                } footer: { Text("▲ ▼ choose · ◀ ▶ change · B close") }
+                } footer: { Text("▲ ▼ choose · ◀ ▶ change\(runs ? " · X stop" : "") · B close") }
+                if runs { Button("Stop (X)", role: .destructive) { ShackPlayRequestQuit() } }
             }
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
@@ -403,6 +409,7 @@ struct WindowsOptions: View {
             case .down: row = min(row + 1, settings.count - 1)
             case .left: step(settings[row], -1)
             case .right: step(settings[row], 1)
+            case .x: if runs { ShackPlayRequestQuit() }
             case .b: dismiss()
             default: break
             }

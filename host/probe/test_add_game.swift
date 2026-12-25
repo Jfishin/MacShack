@@ -8,9 +8,11 @@
 //   /tmp/Shack{Archive,SteamWeb}.o -larchive -o $A/AddGame
 // The order of the questions and their words, on little games made here (any simulator, none is booted; expect `add game ok`):
 //   xcrun simctl spawn --standalone 'iPhone 17 Pro' $A/AddGame --check $PWD/host/steam-compat-panel.js
-// The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has.
+// The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has. A tap on a Windows game
+// (or -running YES, for Dash) is as if it were out in MacShack Play, until Stop.
 //   cp host/probe/test_add_game.plist $A/Info.plist && codesign -fs - $A && xcrun simctl install booted $A
-//   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-show empty|adding|needs|windows|installer|taken|saves|which|program|options]
+//   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-running YES]
+//     [-show empty|adding|needs|windows|installer|taken|saves|which|program|options|failed]
 import JavaScriptCore
 import SwiftUI
 
@@ -387,7 +389,7 @@ import SwiftUI
     func hold() { held += 1 }
     func release(after seconds: Double = 0) { held -= 1 }
     func prepare(_ url: URL) { prepared.append(url) }
-    func launch(_ url: URL) {}
+    func launch(_ url: URL) { if url.pathExtension != "app" { launchWindows(url) } }
     func displayName(_ url: URL) -> String { LocalGames.name(of: url) }
     func logURL(for url: URL) -> URL { url.appendingPathComponent("log.txt") }
     func delete(_ url: URL) {}
@@ -404,6 +406,13 @@ struct LogView: View {
 @MainActor func ShackPlayStart(_ mode: String, _ query: [String: String], _ ended: ((Int32) -> Void)?) {
     if AddGameCheck.app.out == nil { AddGameCheck.app.out = (query, ended) } else { ended?(EAGAIN) }
 }
+@MainActor func ShackPlayRequestQuit() {     // Play hears it at its next ping
+    DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
+        AddGameCheck.write("Group/play-run-play.txt", Data("Steam asked the program to stop".utf8))
+        AddGameCheck.app.out?.ended?(0)
+        AddGameCheck.app.out = nil
+    }
+}
 @MainActor var screenOn = Set<String>()
 @MainActor func ShackKeepScreenOn(_ on: Bool, _ who: String) { if on { screenOn.insert(who) } else { screenOn.remove(who) } }
 @_cdecl("ShackHooksSetOpenAnswer") func hooks(_ answer: OpaquePointer?) {}
@@ -412,7 +421,7 @@ func offMain<T>(_ work: @escaping () -> T) async -> T { await Task.detached { wo
 // MARK: the screens
 
 struct AddGamePreview: App {
-    @State private var app = AppModel()
+    @State private var app = AddGameCheck.app
     @State private var pad = PadNav()
     @State private var look = Appearance()
     @State private var shell = ShellSettings(phone: UIDevice.current.userInterfaceIdiom == .phone)
@@ -476,6 +485,7 @@ struct AddGamePreview: App {
     private func showOne() {
         let exe = URL(fileURLWithPath: "/Dash.exe"), dash = WindowsSetup.group!.appendingPathComponent("LocalGames/Dash")
         func program(_ path: String) -> GameChoice.Program { .init(path: path, mac: path.hasSuffix(".app")) }
+        if UserDefaults.standard.bool(forKey: "running") || show == "failed" { app.launchWindows(dash) }
         switch show {
         case "adding":
             (app.adding, app.preparing, app.preparationStatus) = (Adding(), true, "Adding Dash… 120.4 MB of 1.2 GB")
@@ -490,6 +500,7 @@ struct AddGamePreview: App {
             pad.active = true
             pad.dispatch(.y)
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { pad.dispatch(.down); pad.dispatch(.right) }
+        case "failed": DispatchQueue.main.asyncAfter(deadline: .now() + 1) { app.out?.ended?(ETIMEDOUT) }
         default: break
         }
     }
