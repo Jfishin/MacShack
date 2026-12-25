@@ -590,6 +590,7 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
     };
 }
 
+static NSString *keepRunningWhileLoading(void);
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     // Before anything asks MadeiraEngineDirectory: which engine this run loads.
     if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
@@ -609,6 +610,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     BOOL audio = [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
                               options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
+    // <App Group>/LocalGames/<Name>. Its Stop is in MacShack, so Play must go on behind it, also with a program that is silent.
+    BOOL isLocal = [query[@"compat"].stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
+    if (isLocal) note(@"%@", keepRunningWhileLoading());
     if (meetMacShack()) { askJIT(); watchForQuit(^{
         note(@"MacShack asked the program to stop");
         stopEngine();
@@ -634,8 +638,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         request[@"gameExe"] = exe;   // its header: a .exe fixed at its link base gets a smaller pool (MadeiraEngine.m)
         request[@"run"] = [[exe substringFromIndex:install.length + 1] stringByReplacingOccurrencesOfString:@"/" withString:@"\\"];
         request[@"prefix"] = g_gamePrefix = [compat stringByAppendingPathComponent:@"pfx"];
-        // <App Group>/LocalGames/<Name>. ponytail: Heroic's games need it too, once it has been seen working on a device.
-        request[@"saveRegistry"] = @([compat.stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"]);
+        request[@"saveRegistry"] = @(isLocal);   // ponytail: Heroic's games need it too, once it has been seen working on a device
         note(@"%@", useSteamProfile(request[@"prefix"]));
         note(@"%@", ShackWineVCRuntime(request[@"prefix"]));   // before the engine starts: Wine reads system.reg then
         // The five Amazon names out of the registry first, for every start: an earlier game's values must not stay.
@@ -974,9 +977,10 @@ void PlayToggleKeyboard(void) {
     if (toggle) toggle();
 }
 
-// Silence on a mixable playback session (UIBackgroundModes audio) from Play's start until the game's first frame: iOS
-// keeps a playing app running in the background, so Steam's Stop reaches Play while MacShack is in front during JIT
-// set-up and loading. As MacShack's keep-alive (host/ShackPlay.m); then the game's own audio keeps Play running.
+// Silence on a mixable playback session (UIBackgroundModes audio) from Play's start until the game's first frame (a Mac
+// game's; for one of Local Games' Windows games as long as it runs): iOS keeps a playing app running in the background, so
+// Stop reaches Play while MacShack is in front during JIT set-up and loading. As MacShack's keep-alive (host/ShackPlay.m);
+// then the game's own audio keeps Play running.
 static AVAudioEngine *g_silence;
 static NSString *keepRunningWhileLoading(void) {   // g_queue
     AVAudioSession *session = AVAudioSession.sharedInstance;
