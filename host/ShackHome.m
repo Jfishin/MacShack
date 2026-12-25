@@ -97,13 +97,23 @@ NSString *ShackWineVCRuntime(NSString *prefix) {
     NSString *reg = [prefix stringByAppendingPathComponent:@"system.reg"];
     NSString *text = [NSString stringWithContentsOfFile:reg encoding:NSUTF8StringEncoding error:NULL];
     if (!text) return @"VC++ runtime entries: no system.reg yet";
-    if ([text containsString:@"\\\\VC\\\\Runtimes\\\\arm64]"]) return @"VC++ runtime entries: present";
-    NSMutableString *add = [NSMutableString string];   // 14.44.35211.0, the 2022 runtime's
+    NSString *const version = @"14.51.36247";   // Madeira 0.3.4's newest, as its wine.inf has it; test_engine_symbols.sh compares
+    NSArray<NSString *> *part = [version componentsSeparatedByString:@"."];
+    NSMutableString *add = [NSMutableString string];
     for (NSString *view in @[@"", @"Wow6432Node\\\\"])
-        for (NSString *arch in @[@"x64", @"arm64"])
-            [add appendFormat:@"\n[Software\\\\%@Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\%@]\n\"Bld\"=dword:0000898b\n"
-                               "\"Installed\"=dword:00000001\n\"Major\"=dword:0000000e\n\"Minor\"=dword:0000002c\n\"Rbld\"=dword:00000000\n"
-                               "\"Version\"=\"v14.44.35211.00\"\n", view, arch];
+        for (NSString *arch in @[@"x64", @"arm64"]) {
+            NSString *key = [NSString stringWithFormat:@"[Software\\\\%@Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\%@]", view, arch];
+            // The last entry counts: Wine's server reads the file from the top.
+            NSUInteger at = NSMaxRange([text rangeOfString:key options:NSBackwardsSearch | NSCaseInsensitiveSearch]);
+            if (at < text.length) {
+                NSUInteger end = MIN([text rangeOfString:@"\n[" options:0 range:NSMakeRange(at, text.length - at)].location, text.length);
+                NSRange has = [text rangeOfString:@"(?<=\"Version\"=\"v?)[0-9.]+" options:NSRegularExpressionSearch range:NSMakeRange(at, end - at)];
+                if (has.length && [[text substringWithRange:has] compare:version options:NSNumericSearch] != NSOrderedAscending) continue;
+            }
+            [add appendFormat:@"\n%@\n\"Bld\"=dword:%08x\n\"Installed\"=dword:00000001\n\"Major\"=dword:%08x\n\"Minor\"=dword:%08x\n"
+                               "\"Rbld\"=dword:00000000\n\"Version\"=\"v%@.00\"\n", key, part[2].intValue, part[0].intValue, part[1].intValue, version];
+        }
+    if (!add.length) return @"VC++ runtime entries: present";
     NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:reg];
     if (![file seekToEndReturningOffset:NULL error:NULL] || ![file writeData:[add dataUsingEncoding:NSUTF8StringEncoding] error:NULL])
         return @"VC++ runtime entries: FAILED to write system.reg";

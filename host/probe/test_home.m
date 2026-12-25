@@ -176,17 +176,41 @@ int main(void) {
         check([ShackWineProfileLinks(profile) isEqual:@"Local Settings/Application Data: linked; My Documents: linked; Application Data: linked"] &&
               [readText([profile stringByAppendingPathComponent:@"Local Settings/Application Data/VHR/save/savedata.dat"]) isEqual:@"cloud"],
               [[@"Wine profile again: nothing moves (first: " stringByAppendingString:wine] stringByAppendingString:@")"].UTF8String);
-        // A prefix's registry gains the Visual C++ runtime's entries once (Unreal's launcher: Pizzapocalypse 2).
+        // A prefix's registry gains the Visual C++ runtime's entries (Unreal's launcher: Pizzapocalypse 2), in the version the
+        // engine brings: Unreal 5.8's asks for 14.50 and otherwise runs a 32-bit installer.
         NSString *pfx = [scratch stringByAppendingPathComponent:@"pfx"], *reg = [pfx stringByAppendingPathComponent:@"system.reg"];
         check([ShackWineVCRuntime([scratch stringByAppendingPathComponent:@"nopfx"]) containsString:@"no system.reg"], "VC++ runtime: no prefix yet, nothing written");
-        writeText(reg, @"WINE REGISTRY Version 2\n;; All keys relative to \\\\Machine\n\n#arch=win64\n");
-        check([ShackWineVCRuntime(pfx) hasSuffix:@"added"], "VC++ runtime: entries added");
-        NSString *regText = readText(reg);
-        check([regText hasPrefix:@"WINE REGISTRY Version 2\n"] &&
-              [regText containsString:@"\n[Software\\\\Wow6432Node\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\arm64]\n\"Bld\"=dword:0000898b\n\"Installed\"=dword:00000001\n"] &&
-              [regText containsString:@"\n[Software\\\\Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\x64]\n"] &&
-              [regText containsString:@"\"Version\"=\"v14.44.35211.00\"\n"], "VC++ runtime: Wine's registry format, both views, header kept");
-        check([ShackWineVCRuntime(pfx) hasSuffix:@"present"] && [readText(reg) isEqual:regText], "VC++ runtime: once only");
+        NSArray<NSString *> *(^adds)(NSString *) = ^(NSString *before) {   // the keys it writes below this registry
+            writeText(reg, before);
+            NSString *said = ShackWineVCRuntime(pfx), *after = readText(reg);
+            check([after hasPrefix:before] && [said hasSuffix:[after isEqual:before] ? @"present" : @"added"], "VC++ runtime: what was there is kept, and it says what it did");
+            NSMutableArray *keys = [NSMutableArray array];
+            for (NSString *part in [[after substringFromIndex:before.length] componentsSeparatedByString:@"\n["])
+                if (part.length) [keys addObject:[part componentsSeparatedByString:@"]"][0]];
+            return [keys copy];
+        };
+        NSString *empty = @"WINE REGISTRY Version 2\n;; All keys relative to \\\\Machine\n\n#arch=win64\n", *vc = @"Microsoft\\\\VisualStudio\\\\14.0\\\\VC\\\\Runtimes\\\\";
+        NSArray<NSString *> *all = @[[NSString stringWithFormat:@"Software\\\\%@x64", vc], [NSString stringWithFormat:@"Software\\\\%@arm64", vc],
+                                     [NSString stringWithFormat:@"Software\\\\Wow6432Node\\\\%@x64", vc], [NSString stringWithFormat:@"Software\\\\Wow6432Node\\\\%@arm64", vc]];
+        NSArray<NSString *> *(^but)(NSUInteger) = ^(NSUInteger one) { NSMutableArray *a = [all mutableCopy]; [a removeObjectAtIndex:one]; return [a copy]; };
+        check([adds(empty) isEqual:all], "VC++ runtime: both views, both kinds");
+        NSString *full = readText(reg);
+        check([full hasSuffix:[NSString stringWithFormat:@"\n[%@]\n\"Bld\"=dword:00008d97\n\"Installed\"=dword:00000001\n\"Major\"=dword:0000000e\n\"Minor\"=dword:00000033\n"
+                                                          "\"Rbld\"=dword:00000000\n\"Version\"=\"v14.51.36247.00\"\n", all[3]]], "VC++ runtime: Wine's registry format");
+        check(!adds(full).count, "VC++ runtime: once only");
+        // As Wine's server saves a key, before another with a Version. Wine's own (wine.inf, the engine's template) have no v.
+        NSString *(^saved)(NSString *, NSString *) = ^(NSString *key, NSString *version) {
+            return [NSString stringWithFormat:@"%@\n[%@] 1766682822\n#time=1dc75b2a0\n\"Bld\"=dword:0000898b\n%@\n[Software\\\\Other] 1766682822\n\"Version\"=\"v99\"\n", empty, key, version];
+        };
+        NSString *old = @"\"Version\"=\"v14.44.35211.00\"\n", *newer = @"\"Version\"=\"v14.60.40000.00\"\n";
+        for (NSString *v in @[old, @"\"Version\"=\"14.42.34433.0\"\n", @"\"Version\"=\"v14.9.99999.00\"\n", @""]) {
+            check([adds(saved(all[1], v)) isEqual:all], "VC++ runtime: an older entry is raised");
+            check(!adds(readText(reg)).count, "VC++ runtime: raised once, as the last entry counts");
+        }
+        for (NSString *v in @[newer, @"\"Version\"=\"14.60.40000.00\"\n", @"\"Version\"=\"v14.51.36247.00\"\n"])
+            check([adds(saved(all[1], v)) isEqual:but(1)], "VC++ runtime: a newer one is not lowered");
+        check([adds(saved([all[3] stringByReplacingOccurrencesOfString:@"Software" withString:@"SOFTWARE"], newer)) isEqual:but(3)], "VC++ runtime: a key's case does not count");
+        check([adds([saved(all[1], newer) stringByAppendingString:saved(all[1], old)]) isEqual:all], "VC++ runtime: an older entry below a newer one is raised");
         // A game's log copied where the user can share it (Documents/Logs) is masked: a game can print its own
         // arguments, an Epic game's exchange code and account among them (Brotato). The original is left as it is.
         NSString *gameLog = [scratch stringByAppendingPathComponent:@"group/Logs/Game.log"], *keptLog = [container stringByAppendingPathComponent:@"Documents/Logs/Game.log"];

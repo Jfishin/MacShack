@@ -2,6 +2,7 @@
 # Mac check: Madeira's engine as MacShack downloads it (host/WindowsKit.swift's pin; since 0.2.0 the app's executable,
 # made a library on the device) exports every entry point MacShack Play finds with dlsym (play/MadeiraEngine.m), calls iOS
 # where Play stands in between, and still asks for the 8 GB that Play refuses it (ShackPlayEngineMap, play/PlayOptions.m).
+# The app's newest Visual C++ runtime is the one MacShack registers (ShackWineVCRuntime, host/ShackHome.m).
 #   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.4.ipa
 # The same for the D3DMetal engine, an executable of its own in the Windows kit:
 #   sh host/probe/test_engine_symbols.sh windows-kit/build/kit/d3dmetal/Madeira
@@ -33,4 +34,10 @@ kept=$(grep -oE 'at == \(void \*\)0x[0-9a-f]+ && size == 0x[0-9a-f]+' "$play/Pla
 for n in $kept; do
   grep -q "#$n\b" "$tmp/start" || { echo "NOT ASKED FOR $n"; missing=1; }
 done
+case "$1" in *.ipa)
+  registered=$(grep -oE '@"14\.[0-9]+\.[0-9]+"' "$play/../host/ShackHome.m" | tr -d '@"')
+  newest=$(unzip -p "$1" 'Payload/Madeira.app/*/msvcp140*.dll' 'Payload/Madeira.app/*/vcruntime140*.dll' | LC_ALL=C tr -d '\0' |
+    LC_ALL=C grep -aoE '14\.[0-9]{2}\.[0-9]{5}' | sort -V | tail -1)
+  [ -n "$newest" ] && [ "$registered" = "$newest" ] || { echo "RUNTIME: registers $registered, the app brings ${newest:-none}"; missing=1; } ;;
+esac
 [ "$missing" = 0 ] && echo "engine symbols ok"
