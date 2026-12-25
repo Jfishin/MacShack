@@ -299,6 +299,7 @@ import UniformTypeIdentifiers
         check("Racer", ["v1.0/Racer.exe", "v1.1/Racer.exe", "Mapper.exe"], ["Mapper.exe", "v1.0/Racer.exe", "v1.1/Racer.exe"], "twice: ask")
         check("Dungeon Editor", ["DungeonEditor.exe", "Dungeon.exe"], ["DungeonEditor.exe"], "a game that sounds like a tool")
         check("CrashReport Tycoon", ["CrashReport Tycoon.exe", "UnityCrashHandler64.exe"], ["CrashReport Tycoon.exe"], "a game that sounds like a helper")
+        check("Crash Pad v1.2.exe", ["Crash Pad v1.2.exe"], ["Crash Pad v1.2.exe"], "and by itself, its version in its name")
         check("", ["!!!.exe", "Racer.exe"], ["!!!.exe", "Racer.exe"], "names without a letter")
         // Tools
         check("x", ["RogueLauncher.exe", "unins000.exe", "winsetup.exe", "Adventure.exe"], ["Adventure.exe"], "beside the game")

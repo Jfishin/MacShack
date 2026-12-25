@@ -59,7 +59,7 @@ enum GameChoice {
             // 0 a program, 1 in a folder of extras (yet Penumbra starts from "redist"), 2 never a game
             let java = above.contains { $0.range(of: #"^_*j(re|dk|vm)(?![a-z])"#, options: .regularExpression) != nil }
             let extra = above.contains { ["redist", "commonredist", "tools", "installer", "support"].contains($0.trimmingCharacters(in: ["_"])) }
-            rank = name != title && (java || matches(GameChoice.helpers)) ? 2 : extra ? 1 : 0
+            rank = (java || matches(GameChoice.helpers)) && name != title && GameChoice.title(stem) != title ? 2 : extra ? 1 : 0
         }
     }
 
