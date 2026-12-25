@@ -570,6 +570,12 @@ import zlib
         check(rats.map(LocalGames.name) == ["Rat", "Rat 2"], "a sequel: \(rats)")
         asks("again/Rat 3", "Rat")
         for rat in rats { try LocalGames.delete(rat, saves: true) }
+        // A version is no such number: the first game's folder is not taken for the sequel's
+        for folder in ["Newt 2", "Newt 1.2", "Newt-1.2"] { write("again/\(folder)/Game.exe", exe()); write("again/\(folder)/a") }
+        let newts = [try add("again/Newt 2"), try add("again/Newt 1.2")]
+        check(newts.map(LocalGames.name) == ["Newt 2", "Newt"], "a version: \(newts)")
+        asks("again/Newt-1.2", "Newt")
+        for newt in newts { try LocalGames.delete(newt, saves: true) }
         // With only the sequel there, the first game is no version of it
         for name in ["Vole 2", "Vole", "Vole_v1.1-2"] { write("again/\(name).exe", exe()) }
         let sequel = try add("again/Vole 2.exe"), vole = try add("again/Vole.exe")

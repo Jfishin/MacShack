@@ -142,7 +142,7 @@ enum GameChoice {
     }
     /// The name before a second download got a number: Racer.zip is "Racer 2.zip" on iOS, "Racer-2.zip" on a Mac, else "Racer (1).zip".
     static func once(_ file: String) -> String {
-        file.replacingOccurrences(of: #"([ -]\d{1,2}| ?\(\d{1,2}\))(?=(\.\w+)?$)"#, with: "", options: .regularExpression)
+        file.replacingOccurrences(of: #"([ -]\d{1,2}| ?\(\d{1,2}\))(?=(\.[A-Za-z]\w*)?$)"#, with: "", options: .regularExpression)
     }
     /// Names that say nothing about the game.
     private static let vague: Set = [
