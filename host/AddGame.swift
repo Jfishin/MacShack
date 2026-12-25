@@ -407,7 +407,7 @@ struct WindowsOptions: View {
                         WindowsPicker(setting, name).listRowBackground(Color(i == row ? .systemGray4 : .secondarySystemGroupedBackground))
                     }
                 } footer: { Text("▲ ▼ choose · ◀ ▶ change\(runs ? " · X stop" : "") · B close") }
-                if runs { Button("Stop (X)", role: .destructive) { ShackPlayRequestQuit() } }
+                if runs { Button("Stop (X)", role: .destructive) { ShackPlayRequestQuit() }.listRowBackground(Color(.secondarySystemGroupedBackground)) }
             }
             .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
