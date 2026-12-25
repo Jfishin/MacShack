@@ -52,8 +52,8 @@ A Mac game started from Steam also takes them in its Steam launch options, for t
 SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1
 ```
 
-That is the frame cap (0 = uncapped), the render scale, the resolution and the Metal HUD. Leave out `%command%`: Steam on
-a Mac runs a launch option before `%command%` as the program.
+That is the frame cap (0 = uncapped), the render scale, the resolution and the Metal HUD (most games that draw with OpenGL
+don't show it). Leave out `%command%`: Steam on a Mac runs a launch option before `%command%` as the program.
 
 ## More
 
