@@ -61,6 +61,13 @@ import zlib
             write("places/\(place)/Racer.exe", exe())
             says("places/\(place)", own)
         }
+        // iCloud Drive's own two, with a program somewhere in them; right there, it may be the game
+        for place in ["Documents", "Desktop"] {
+            write("places/\(place)/Letters/1.docx"); write("places/\(place)/Old PC/tools/ping.exe", exe())
+            says("places/\(place)", own)
+            write("places/Mac/\(place)/Racer.app/Contents/Info.plist"); write("places/PC/\(place)/RACER.EXE", exe()); write("places/PC/\(place)/a.dll")
+            check(look("places/Mac/\(place)") == .games([mac("Racer.app")]) && look("places/PC/\(place)") == .games([exe("RACER.EXE")]), "a game lies in \(place)")
+        }
         #if !os(macOS)
         let documents = fm.urls(for: .documentDirectory, in: .userDomainMask)[0]
         check(LocalGames.look(at: documents, engine: nil, tapped: nil) == .nothing(own), "MacShack's own folder")
@@ -202,8 +209,8 @@ import zlib
             }
         }
 
-        // Names: legal, never hidden, never a Mac app's
-        for (picked, file, name) in [("Mr. Shifty", "/a.exe", "Mr. Shifty"), ("Foo.app v1.2", "/Foo.exe", "Foo"), (".hidden.exe", "", "hidden"),
+        // Names: legal, never hidden, never a Mac app's, never a place's
+        for (picked, file, name) in [("Mr. Shifty", "/a.exe", "Mr. Shifty"), ("Documents", "/Owl.exe", "Owl"), ("Desktop", "/Lamp.exe", "Lamp"), ("Foo.app v1.2", "/Foo.exe", "Foo"), (".hidden.exe", "", "hidden"),
                                      ("東方紅魔郷", "/th06.exe", "東方紅魔郷"), ("100% & #1 + \"Fun\"", "/a.exe", "100% & #1 + Fun")] {
             write("names/" + picked + file, exe())
             let made = LocalGames.name(of: try add("names/" + picked))
@@ -211,7 +218,7 @@ import zlib
         }
         check(LocalGames.name(of: URL(fileURLWithPath: "/Vol. 2.5.app")) == "Vol. 2.5", "a Mac game's")
         check(Set(LocalGames.list(group).keys.map(LocalGames.name)) == ["Tiny Town", "Dome Keeper", "Outer", "Engine", "Hero Quest", "Twins", "Mapper",
-            "Mr. Shifty", "Foo", "hidden", "東方紅魔郷", "100% & #1 + Fun"], "all of them are listed: \(LocalGames.list(group).keys)")
+            "Mr. Shifty", "Owl", "Lamp", "Foo", "hidden", "東方紅魔郷", "100% & #1 + Fun"], "all of them are listed: \(LocalGames.list(group).keys)")
     }
 
     static func zips() throws {
@@ -583,8 +590,15 @@ import zlib
     }
 
     static func otherDisks() throws {
-        // From a stick nothing can be cloned: there is progress, and Cancel in the middle of a file
+        // The top of a stick is no game, unless one lies right there. It is not called after the stick
         let kept = (group, staging), stick = disk("Stick", "200m", "ExFAT").lastPathComponent + "/Stop"
+        write("Stick/DCIM/1.jpg"); write("Stick/Photos/tools/ping.exe", exe())
+        check(LocalGames.look(at: url("Stick"), engine: nil, tapped: nil) == .nothing("Open the game's own folder, then tap Open."), "the top of a stick")
+        write("Stick/Disc.exe", exe()); write("Stick/a.dll")
+        let disc = try add("Stick")
+        check(LocalGames.name(of: disc) == "Disc" && files(disc).contains("a.dll"), "a stick that is the game: \(disc.lastPathComponent)")
+        try LocalGames.delete(disc, saves: true)
+        // From a stick nothing can be cloned: there is progress, and Cancel in the middle of a file
         write(stick + "/Stop.exe", exe()); write(stick + "/big", Data(count: 40 << 20))
         cancel(stick, 1 << 20)
         // Cut off in the middle of its copy, which ends there as if that were all

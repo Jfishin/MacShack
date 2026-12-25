@@ -356,7 +356,7 @@ import UniformTypeIdentifiers
             // A name that only says what kind of copy it is gives way to the program's
             ("WindowsNoEditor", "Dusk.exe", "Dusk"), ("Build", "bin/CaveRun.exe", "Cave Run"), ("x64", "Dusk.exe", "Dusk"), ("Windows.zip", "Dusk.exe", "Dusk"),
             ("win-unpacked", "Tiny Town.exe", "Tiny Town"), ("build (3).zip", "Dusk.exe", "Dusk"), ("Archive.zip", "Hero_Quest/www/Game.exe", "Hero Quest"),
-            ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
+            ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Documents", "Racer.exe", "Racer"), ("Desktop", "bin/Racer.exe", "Racer"), ("My Games", "Racer.exe", "Racer"), ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
             // What no name may be
             ("", nil, "Game"), (".zip", nil, "Game"), ("..", "...exe", "Game"), ("/", nil, "Game"), ("___", "Dusk.exe", "Dusk"), (".hidden.exe", nil, "hidden"),
             ("a:b\\c\u{7}\n?.exe", nil, "a b c"), ("\u{202E}exe.Dash.exe", nil, "exe Dash"), ("Mac/\u{308}Dash.app", nil, "Dash"),

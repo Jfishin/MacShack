@@ -61,6 +61,9 @@ enum LocalGames {
         let own = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).map { $0.resolvingSymlinksInPath().path }
         if ["File Provider Storage", "com~apple~CloudDocs", "Downloads"].contains(picked.lastPathComponent)
             || own.contains(picked.resolvingSymlinksInPath().path) { return .nothing(notOneGame) }
+        // iCloud Drive's own folders and the top of a stick hold a game only when it lies right there
+        if ["Documents", "Desktop"].contains(picked.lastPathComponent) || isVolume(picked),
+           !names(in: picked).contains(where: { ["exe", "app"].contains(($0 as NSString).pathExtension.lowercased()) }) { return .nothing(notOneGame) }
         do {
             let source = try Source(picked, briefly: true)
             var programs = source.programs
@@ -85,6 +88,7 @@ enum LocalGames {
         } catch { return .nothing(error.localizedDescription) }
     }
     private static let notOneGame = "Open the game's own folder, then tap Open."
+    private static func isVolume(_ folder: URL) -> Bool { (try? folder.resourceValues(forKeys: [.isVolumeKey]))?.isVolume == true }
 
     // What Files handed over. Paths start at base: the picked folder, or the one around a picked .exe, .app or .zip.
     private struct Source {
@@ -285,9 +289,9 @@ enum LocalGames {
         func isWanted(_ path: [String]) -> Bool {
             path.count > depth && path.starts(with: above) && (!program.mac || path[depth] == top || !isAlone && !isApp(path[depth]))
         }
-        // One of several games is called after its own folder.
+        // One of several games is called after its own folder, none after a stick.
         let isOneOf = choice.contains { !$0.path.parts.starts(with: above) }
-        var title = GameChoice.name(isOneOf ? path[depth - 1] : source.name, program: program.path)
+        var title = GameChoice.name(isOneOf ? path[depth - 1] : isVolume(picked) ? "" : source.name, program: program.path)
         while isApp(title) { title.removeLast(4) }
 
         // Where it goes, and all that can be said against it before the copy
