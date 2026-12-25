@@ -92,6 +92,12 @@ the first game here with Unreal 5.8's memory allocator, which begins with a 48 G
 screen stayed black; with it, but with 8 GB of addresses kept for a web browser, the game crashed after 86 s (both in
 [compat-playbook.md](compat-playbook.md)). It draws with Direct3D 11.
 
+MOTORSLICE Demo (Steam, Unreal Engine 5.7; 12-25, iPad Pro M5, D3DMetal engine): plays. It closed 27 and 6 s after its
+first picture until MacShack Play made D3DMetal's command lists smaller ([compat-playbook.md](compat-playbook.md)):
+after half a minute it has 333 of them, which would be 83 GB of addresses, and iOS had 25 GB left.
+
+Mr Records Demo (Steam, Unity IL2CPP; 12-25, iPad Pro M5): plays, about 60 fps.
+
 The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29.
 Native code the game's threads call into (Wine's unix side, Metal, Steam) can leave the CPU flushing denormals to zero,
 and FEX never cleared it: the game's MXCSR read 0x1f80 (no flushing) while `Mathf.Epsilon * 8` came out 0, so Unity's
