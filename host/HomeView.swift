@@ -63,6 +63,7 @@ struct LocalGamesContent: View {
             if app.games.indices.contains(i) { withAnimation { scroll.scrollTo(app.games[i], anchor: .center) } }
         }
         .onChange(of: error) { _, new in if new != nil { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
+        .onChange(of: app.adding != nil) { _, adding in if adding { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
         }
         .refreshable { app.scan() }
         .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) {
