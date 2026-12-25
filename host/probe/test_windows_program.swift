@@ -373,6 +373,7 @@ import UniformTypeIdentifiers
             ("GOG Games", "Hero Quest/bin/Game.exe", "Hero Quest"), ("Program Files (x86)", "Racer/Racer.exe", "Racer"), ("common", "Racer.exe", "Racer"),
             ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
             ("windows-2.zip", "Dusk.exe", "Dusk"), ("Game 2.zip", "Hero Quest/Game.exe", "Hero Quest"), ("Racer-2.exe", nil, "Racer-2"),     // a second download's number
+            ("Run 3", "game.exe", "Run 3"), ("Run 3", "Hero Quest/game.exe", "Hero Quest"),        // or a title, if nothing says more
             // Joined emoji and letters stay so. Nothing else that is invisible does, nor a joiner that joins nothing
             ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family.zip", nil, "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family"), ("می\u{200C}خواهم.exe", nil, "می\u{200C}خواهم"),
             ("a\u{200B}b\u{FEFF}c\u{200F}.exe", nil, "a b c"), ("\u{200D}Dash\u{200C}.exe", nil, "Dash"), ("\u{200C}\u{200D}", "Dusk.exe", "Dusk"), ("\u{200D}", nil, "Game"),
