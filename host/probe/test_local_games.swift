@@ -248,14 +248,14 @@ import zlib
 
         // Names: legal, never hidden, never a Mac app's, never a place's
         for (picked, file, name) in [("Mr. Shifty", "/a.exe", "Mr. Shifty"), ("Documents", "/Owl.exe", "Owl"), ("Desktop", "/Lamp.exe", "Lamp"), ("Foo.app v1.2", "/Foo.exe", "Foo"), (".hidden.exe", "", "hidden"),
-                                     ("東方紅魔郷", "/th06.exe", "東方紅魔郷"), ("100% & #1 + \"Fun\"", "/a.exe", "100% & #1 + Fun")] {
+                                     ("東方紅魔郷", "/th06.exe", "東方紅魔郷"), ("می\u{200C}خواهم", "/a.exe", "می\u{200C}خواهم"), ("100% & #1 + \"Fun\"", "/a.exe", "100% & #1 + Fun")] {
             write("names/" + picked + file, exe())
             let made = LocalGames.name(of: try add("names/" + picked))
             check(made == name, "\(picked) is called \(made)")
         }
         check(LocalGames.name(of: URL(fileURLWithPath: "/Vol. 2.5.app")) == "Vol. 2.5", "a Mac game's")
         check(Set(LocalGames.list(group).keys.map(LocalGames.name)) == ["Tiny Town", "Dome Keeper", "Outer", "Engine", "Hero Quest", "Twins", "Mapper",
-            "Mr. Shifty", "Owl", "Lamp", "Foo", "hidden", "東方紅魔郷", "100% & #1 + Fun"], "all of them are listed: \(LocalGames.list(group).keys)")
+            "Mr. Shifty", "Owl", "Lamp", "Foo", "hidden", "東方紅魔郷", "می\u{200C}خواهم", "100% & #1 + Fun"], "all of them are listed: \(LocalGames.list(group).keys)")
     }
 
     static func zips() throws {

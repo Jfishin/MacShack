@@ -155,7 +155,8 @@ enum GameChoice {
             s = s.replacingOccurrences(of: "(?i)" + pattern, with: with, options: .regularExpression)
         }
         let joined = !s.contains(" ")                                           // "My.Game-1.2-win": signs stand for spaces
-        cut(#"[\p{Cc}\p{Cf}<>:"/\\|?*_]+"#)                                     // what no name may have, in Windows either
+        // What no name may have, in Windows either, and what is invisible; but emoji and Persian letters need their joiners.
+        cut(#"[\p{Cc}[\p{Cf}&&[^\u200C\u200D]]<>:"/\\|?*_]+"#)
         if joined { cut(#"(?<!\d|\b\p{L})\.|\.(?!\d|\p{L}\b)"#) }               // not 1.2 or F.E.A.R
         let build = #"win(dows)?[ -]?(32|64)?([ -]?bit)?|x(64|86)([ -]64)?|(32|64)[ -]?bit|amd64|ia32"#
             + (joined ? "|pc|gog|mac(os)?|osx|universal|arm64|portable|release|final" : "")
@@ -174,7 +175,7 @@ enum GameChoice {
         cut(#"\s+"#)
         s = String(s.prefix(100))
         while s.utf8.count > 200 { s.removeLast() }
-        cut(#"^[\s.\p{M}-]+|[\s.-]+$"#, "")
+        cut(#"^[\s.\p{M}\u200C\u200D-]+|[\s.\u200C\u200D-]+$"#, "")
         return s
     }
 }

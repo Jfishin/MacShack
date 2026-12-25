@@ -369,6 +369,9 @@ import UniformTypeIdentifiers
             ("WindowsNoEditor", "Dusk.exe", "Dusk"), ("Build", "bin/CaveRun.exe", "Cave Run"), ("x64", "Dusk.exe", "Dusk"), ("Windows.zip", "Dusk.exe", "Dusk"),
             ("win-unpacked", "Tiny Town.exe", "Tiny Town"), ("build (3).zip", "Dusk.exe", "Dusk"), ("Archive.zip", "Hero_Quest/www/Game.exe", "Hero Quest"),
             ("Archive.zip", "Hero_Quest/Racer.exe", "Racer"), ("Documents", "Racer.exe", "Racer"), ("Desktop", "bin/Racer.exe", "Racer"), ("My Games", "Racer.exe", "Racer"), ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
+            // Joined emoji and letters stay so. Nothing else that is invisible does, nor a joiner that joins nothing
+            ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family.zip", nil, "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family"), ("می\u{200C}خواهم.exe", nil, "می\u{200C}خواهم"),
+            ("a\u{200B}b\u{FEFF}c\u{200F}.exe", nil, "a b c"), ("\u{200D}Dash\u{200C}.exe", nil, "Dash"), ("\u{200C}\u{200D}", "Dusk.exe", "Dusk"), ("\u{200D}", nil, "Game"),
             // What no name may be
             ("", nil, "Game"), (".zip", nil, "Game"), ("..", "...exe", "Game"), ("/", nil, "Game"), ("___", "Dusk.exe", "Dusk"), (".hidden.exe", nil, "hidden"),
             ("a:b\\c\u{7}\n?.exe", nil, "a b c"), ("\u{202E}exe.Dash.exe", nil, "exe Dash"), ("Mac/\u{308}Dash.app", nil, "Dash"),
@@ -377,7 +380,7 @@ import UniformTypeIdentifiers
             check(got == wanted && isGood(got), "the name of \(file): \(got)")
         }
         var random = SystemNumbers(seed: 7)
-        let pieces = ["/", "\\", ":", ".", "..", " ", "-", "_", "(", ")", "\u{301}", "\u{202E}", "\0", "\n", "\u{2028}", "é", "郷", "👨‍👩‍👧", "A", "a", "7", "v1.2", "win", "x64", "demo", ".exe", ".zip"]
+        let pieces = ["/", "\\", ":", ".", "..", " ", "-", "_", "(", ")", "\u{301}", "\u{202E}", "\u{200B}", "\u{200C}", "\u{200D}", "\0", "\n", "\u{2028}", "é", "郷", "👨‍👩‍👧", "A", "a", "7", "v1.2", "win", "x64", "demo", ".exe", ".zip"]
         for _ in 0..<3000 {
             let made = (0..<Int.random(in: 0...12, using: &random)).map { _ in pieces.randomElement(using: &random)! }.joined()
             check(isGood(GameChoice.name(made, program: Bool.random(using: &random) ? made : nil)), "a name from \(made.debugDescription)")
@@ -398,10 +401,11 @@ import UniformTypeIdentifiers
 
     /// Good as a folder's name on both systems. An accent at the start would hide the "/" before it from a string's own functions.
     static func isGood(_ name: String) -> Bool {
-        let all = Array(name.unicodeScalars), never = Set("/\\:*?\"<>|".unicodeScalars)
+        let all = Array(name.unicodeScalars), never = Set("/\\:*?\"<>|".unicodeScalars), joiners = "\u{200C}\u{200D}".unicodeScalars
         return !all.isEmpty && name.count <= 100 && name.utf8.count <= 200 && !" .-".unicodeScalars.contains(all[0]) && !all[0].properties.isDiacritic
             && all[0].properties.canonicalCombiningClass == .notReordered && !" .".unicodeScalars.contains(all.last!)
-            && all.allSatisfy { !never.contains($0) && ![.control, .format, .lineSeparator].contains($0.properties.generalCategory) }
+            && !joiners.contains(all[0]) && !joiners.contains(all.last!)
+            && all.allSatisfy { !never.contains($0) && (joiners.contains($0) || ![.control, .format, .lineSeparator].contains($0.properties.generalCategory)) }
     }
 
     // MARK: building programs
