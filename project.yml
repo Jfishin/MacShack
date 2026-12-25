@@ -277,6 +277,7 @@ targets:
       - path: host/ShackJIT.m
       - path: host/ShackPlayMach.m
       - path: host/ShackVAReport.m
+      - path: host/ShackSilence.m   # keeps an app running behind another one
       - path: host/vendor/fishhook.c
       - path: host/ShackTouchPad.m   # MacShack's on-screen pad (a GCController), polled like any pad
       - path: host/TouchControls.swift

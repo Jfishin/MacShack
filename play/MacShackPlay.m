@@ -12,6 +12,7 @@
 #import "ShackMask.h"
 #import "ShackMetal.h"
 #import "ShackPlay.h"
+#import "ShackSilence.h"
 #import "ShackTouchPad.h"
 #import "ShackTranslated.h"
 #import "ShackVAReport.h"
@@ -590,7 +591,7 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
     };
 }
 
-static NSString *keepRunningWhileLoading(void);
+static void keepRunning(void);
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     // Before anything asks MadeiraEngineDirectory: which engine this run loads.
     if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
@@ -612,7 +613,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
     // <App Group>/LocalGames/<Name>. Its Stop is in MacShack, so Play must go on behind it, also with a program that is silent.
     BOOL isLocal = [query[@"compat"].stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
-    if (isLocal) note(@"%@", keepRunningWhileLoading());
+    if (isLocal) keepRunning();
     if (meetMacShack()) { askJIT(); watchForQuit(^{
         note(@"MacShack asked the program to stop");
         stopEngine();
@@ -977,31 +978,14 @@ void PlayToggleKeyboard(void) {
     if (toggle) toggle();
 }
 
-// Silence on a mixable playback session (UIBackgroundModes audio) from Play's start until the game's first frame (a Mac
-// game's; for one of Local Games' Windows games as long as it runs): iOS keeps a playing app running in the background, so
-// Stop reaches Play while MacShack is in front during JIT set-up and loading. As MacShack's keep-alive (host/ShackPlay.m);
-// then the game's own audio keeps Play running.
-static AVAudioEngine *g_silence;
-static NSString *keepRunningWhileLoading(void) {   // g_queue
-    AVAudioSession *session = AVAudioSession.sharedInstance;
-    NSError *error = nil;
-    BOOL ok = [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
-                           options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
-    g_silence = [AVAudioEngine new];
-    AVAudioFormat *format = [g_silence.outputNode inputFormatForBus:0];
-    AVAudioSourceNode *zeros = [[AVAudioSourceNode alloc] initWithFormat:format renderBlock:
-        ^OSStatus(BOOL *isSilence, const AudioTimeStamp *time, AVAudioFrameCount frames, AudioBufferList *out) {
-            for (UInt32 i = 0; i < out->mNumberBuffers; i++) memset(out->mBuffers[i].mData, 0, out->mBuffers[i].mDataByteSize);
-            return noErr;   // isSilence stays NO: the output must really run
-        }];
-    [g_silence attachNode:zeros];
-    [g_silence connect:zeros to:g_silence.mainMixerNode format:format];
-    ok = ok && [g_silence startAndReturnError:&error];
+// Silence (host/ShackSilence.h) from Play's start until the game's first frame (a Mac game's; for one of Local Games'
+// Windows games as long as it runs), so Stop reaches Play while MacShack is in front during JIT set-up and loading. Then
+// the game's own audio keeps Play running.
+static void keepRunning(void) {   // g_queue
+    ShackSilenceStart(dispatch_get_main_queue(), ^(NSString *said) { note(@"keep-alive audio (playback, mix with others): %@", said); });
     [NSNotificationCenter.defaultCenter addObserverForName:@"ShackGameFirstFrame" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
-        [g_silence stop];   // ShackMetal.m: the game draws, its own audio is up or coming
-        g_silence = nil;
+        ShackSilenceStop();   // ShackMetal.m: the game draws, its own audio is up or coming
     }];
-    return [@"keep-alive audio while loading (playback, mix with others): " stringByAppendingString:ok ? @"playing" : error.localizedDescription];
 }
 
 // The shims MacShack links (so they are loaded before the game, as there): a game's own images link them too.
@@ -1022,7 +1006,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
     });
-    note(@"%@", keepRunningWhileLoading());
+    keepRunning();
     waitForGameMode();
     MadeiraEngineReleasePoolSpace();   // no Madeira pool will come: the space is the game's
     BOOL met = meetMacShack();

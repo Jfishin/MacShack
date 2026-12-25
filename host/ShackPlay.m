@@ -1,8 +1,8 @@
 #import "ShackPlay.h"
 #import "ShackJITHelper.h"
 #import "ShackMask.h"
+#import "ShackSilence.h"
 #import "ShackSteamClient.h"
-#import <AVFAudio/AVFAudio.h>
 #import <UIKit/UIKit.h>
 #import <stdatomic.h>
 #import <sys/resource.h>
@@ -22,7 +22,6 @@ static dispatch_queue_t g_queue;   // everything below runs on it
 static NSMutableArray<NSString *> *g_report;
 static CFAbsoluteTime g_start, g_awayAt;
 static BOOL g_returned;            // Play's report merged for this program
-static AVAudioEngine *g_silence;
 static BOOL g_held;               // ShackPlayHold: silence without a program
 static NSURL *g_group;
 static NSString *g_mode = @"run";
@@ -74,34 +73,14 @@ static void heartbeat(void) {
     lastCPU = cpu;
 }
 
-// Silence on a mixable playback session while a program is out, or silent Steam works on one (ShackPlayHold): with UIBackgroundModes audio, iOS keeps a playing app
-// running in the background; mixable, so neither MacShack nor the game interrupts the other's audio.
+// While a program is out, or silent Steam works on one (ShackPlayHold), MacShack goes on in the background.
 static void startSilence(void) {
-    if (g_silence) return;
-    AVAudioSession *session = AVAudioSession.sharedInstance;
-    NSError *error = nil;
-    BOOL ok = [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
-                           options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
-    g_silence = [AVAudioEngine new];
-    AVAudioFormat *format = [g_silence.outputNode inputFormatForBus:0];
-    AVAudioSourceNode *zeros = [[AVAudioSourceNode alloc] initWithFormat:format renderBlock:
-        ^OSStatus(BOOL *isSilence, const AudioTimeStamp *time, AVAudioFrameCount frames, AudioBufferList *out) {
-            for (UInt32 i = 0; i < out->mNumberBuffers; i++) memset(out->mBuffers[i].mData, 0, out->mBuffers[i].mDataByteSize);
-            return noErr;   // isSilence stays NO: the output must really run
-        }];
-    [g_silence attachNode:zeros];
-    [g_silence connect:zeros to:g_silence.mainMixerNode format:format];
-    ok = ok && [g_silence startAndReturnError:&error];
-    NSString *said = ok ? @"playing" : error.localizedDescription;
-    if (g_running) note(@"keep-alive audio (playback, mix with others): %@", said);
-    else NSLog(@"[MacShack] keep-alive audio: %@", said);   // no program: no report to write it in
+    ShackSilenceStart(g_queue, ^(NSString *said) {
+        if (g_running) note(@"keep-alive audio (playback, mix with others): %@", said);
+        else NSLog(@"[MacShack] keep-alive audio: %@", said);   // no program: no report to write it in
+    });
 }
-
-static void stopSilence(void) {   // MacShack may be suspended in the background again, once nothing needs it
-    if (g_running || g_held) return;
-    [g_silence stop];
-    g_silence = nil;
-}
+static void stopSilence(void) { if (!g_running && !g_held) ShackSilenceStop(); }   // it may be suspended again, once nothing needs it
 
 // The program's end, reported once: Play's own Exited, or Play's process gone without one (-1).
 static void finish(int status) {
