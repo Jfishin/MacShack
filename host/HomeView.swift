@@ -191,7 +191,7 @@ struct GameOptions: View {
         scale = Self.scales[max(0, min(Self.scales.count - 1, i + d))]
     }
     private var title: String { app.displayName(url) }
-    private var caps: [Int] { [-1, 0] + (2...5).map { displayHz / $0 }.filter { $0 >= 24 } }
+    private var caps: [Int] { [-1, 0] + frameCaps }
     private func label(_ c: Int) -> String { c == -1 ? "Default (\(capLabel(defaultCap)))" : capLabel(c) }
     private func step(_ d: Int) {
         let i = caps.firstIndex(of: cap) ?? 0
@@ -314,6 +314,7 @@ struct StatusBanner: View {
 // Frame caps are whole numbers of display refreshes (120 Hz: 60/40/30/24) so every frame stays on screen equally
 // long; 0 = uncapped (up to the display's rate). The loader reads `fpsCap.<Name>`, else the default `fpsCap`.
 @MainActor var displayHz: Int { UIScreen.main.maximumFramesPerSecond }   // ponytail: main screen; games only run on the device's own panel
+@MainActor var frameCaps: [Int] { (1...5).map { displayHz / $0 }.filter { 24...60 ~= $0 } }   // 60, the default, on a 60 Hz screen too
 @MainActor func capLabel(_ cap: Int) -> String { cap == 0 ? "\(displayHz) (uncapped)" : "\(cap) fps" }
 // Render scales (`renderScale.<Name>`): full screen, fewer pixels, cooler GPU. 0 = the default (`renderScale`, else 2x).
 let renderScales: [Double] = [3, 2, 1.5, 1]
@@ -329,6 +330,6 @@ let renderScales: [Double] = [3, 2, 1.5, 1]
 struct CapChoices: View {
     var body: some View {
         Text(capLabel(0)).tag(0)
-        ForEach((2...5).map { displayHz / $0 }.filter { $0 >= 24 }, id: \.self) { Text(capLabel($0)).tag($0) }
+        ForEach(frameCaps, id: \.self) { Text(capLabel($0)).tag($0) }
     }
 }
