@@ -9,7 +9,10 @@ struct HomeView: View {
             LocalGamesContent()
             .navigationTitle("Local Games")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } }
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) }
+                ToolbarItem(placement: .topBarTrailing) { AddGameButton() }
+            }
         }
         .padHandler { press in   // B closes
             guard press == .b else { return false }
@@ -38,14 +41,19 @@ struct LocalGamesContent: View {
             }
             LazyVGrid(columns: HomeView.columns, spacing: 20) {
                 ForEach(Array(app.games.enumerated()), id: \.element) { i, url in
-                    GameTile(url: url, focused: pad.active && i == focus).id(url)
+                    Group {
+                        if url.pathExtension == "app" { GameTile(url: url, focused: pad.active && i == focus) }
+                        else { WindowsTile(url: url, focused: pad.active && i == focus) }
+                    }.id(url)
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { gridWidth = $0 }
             .padding()
             if app.games.isEmpty && app.staged.isEmpty {
-                ContentUnavailableView("No games yet", systemImage: "gamecontroller",
-                    description: Text("Copy an unmodified .app, or the game's whole Mac folder, into MacShack/Staging with Files."))
+                ContentUnavailableView { Label("No games yet", systemImage: "gamecontroller") } description: {
+                    Text("Add a game you own: a Windows .exe, a Mac .app, a .zip or the game's whole folder. MacShack copies it in; the original stays where it is.")
+                        .frame(maxWidth: 480)
+                } actions: { AddGameButton().buttonStyle(.borderedProminent) }
             }
         }
         .themed(picture: true)
@@ -54,8 +62,12 @@ struct LocalGamesContent: View {
         }
         }
         .refreshable { app.scan() }
-        .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) { if let options { GameOptions(url: options) } }
-        .padHandler { press in   // A plays, Y opens the frame cap and memory swap
+        .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) {
+            if let options {
+                if options.pathExtension == "app" { GameOptions(url: options) } else { WindowsOptions(name: app.displayName(options)) }
+            }
+        }
+        .padHandler { press in   // A plays, Y opens the game's settings
             let games = app.games
             guard !games.isEmpty else { return false }
             focus = min(focus, games.count - 1)
@@ -67,6 +79,24 @@ struct LocalGamesContent: View {
                 focus = j
             }
             return true
+        }
+    }
+}
+
+// The desktop's Local Games window: the count under the title, on the window's own gray, and + at its end.
+struct LocalGamesWindow: View {
+    @Environment(AppModel.self) private var app
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(app.games.count == 1 ? "1 game" : "\(app.games.count) games")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity).padding(.bottom, 4)
+                .overlay(alignment: .trailing) {
+                    Button { app.pickGame() } label: { Image(systemName: "plus").font(.system(size: 17)).frame(width: 44, height: 44).contentShape(.rect) }
+                        .disabled(app.busy).accessibilityLabel("Add Game")
+                }
+                .zIndex(1)   // + reaches over the games below: easier to hit than it looks
+            LocalGamesContent()
         }
     }
 }
@@ -205,7 +235,8 @@ struct TypeBadge: View {
 
     var body: some View {
         Group {
-            if app.intelGames.contains(url) { Label("Intel", systemImage: "applelogo") }
+            if url.pathExtension != "app" { Label("Windows", systemImage: "pc") }
+            else if app.intelGames.contains(url) { Label("Intel", systemImage: "applelogo") }
             else if app.jitGames.contains(url) { Label("Arm+JIT", systemImage: "applelogo") }
             else { Label("Arm", systemImage: "applelogo") }
         }
@@ -259,7 +290,12 @@ struct StatusBanner: View {
             if app.ended {
                 Label(LauncherView.steamEnded, systemImage: "checkmark.circle").font(.footnote)
             }
-            if app.preparing { ProgressView { Text(app.preparationStatus) } }
+            if app.preparing {
+                HStack(alignment: .lastTextBaseline, spacing: 16) {
+                    ProgressView { Text(app.preparationStatus).monospacedDigit() }   // Cancel stays put while it counts
+                    if app.adding != nil { Button("Cancel") { app.cancelAdd() } }
+                }
+            }
             else if !app.preparationStatus.isEmpty { Text(app.preparationStatus).font(.footnote).foregroundStyle(.secondary) }
             if !app.jitStatus.isEmpty { Label(app.jitStatus, systemImage: "bolt.fill").font(.footnote) }
             if let e = app.error { Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red) }

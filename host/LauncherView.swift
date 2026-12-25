@@ -51,13 +51,7 @@ struct LauncherView: View {
                         DesktopScreen(state: desk, status: status, notice: Binding { app.error } set: { app.error = $0 },
                                       launch: launch, play: play) { window in
                             switch window {
-                            case .games:
-                                VStack(spacing: 0) {   // the count under the title, on the window's own gray
-                                    Text(app.games.count == 1 ? "1 game" : "\(app.games.count) games")
-                                        .font(.system(size: 12)).foregroundStyle(.secondary)
-                                        .frame(maxWidth: .infinity).padding(.bottom, 4)
-                                    LocalGamesContent()
-                                }
+                            case .games: LocalGamesWindow()
                             // equatable: a window drag redraws the desktop, not the Settings panes (they read files)
                             case .settings: DesktopSettings(pane: $desk.pane, setUpSteam: { setupMode = $0 }).equatable()
                             default: EmptyView()
@@ -88,6 +82,7 @@ struct LauncherView: View {
             case .heroicSetup: HeroicSetupView(close: { page = nil }, done: { page = nil; openHeroic() })
             }
         }
+        .modifier(AddGameFlow())
         // The desktop's windows follow the system's light or dark mode (its menu bar and dock stay dark over the picture).
         .preferredColorScheme(page == nil && shell.mode == .desktop ? nil : .dark)
         // A self-test at start opened as a pane on the desktop: classic Settings mustn't push it again later.

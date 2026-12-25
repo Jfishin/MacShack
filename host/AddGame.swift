@@ -1,0 +1,403 @@
+import SwiftUI
+import Synchronization
+import UniformTypeIdentifiers
+
+// + in Local Games: Files, what has to be asked before a copy, the copy, and a Windows game's tile. LocalGames.swift knows
+// what was picked and where it goes; here is the order: pick, look, ask, copy, then a Mac game is prepared and a Windows game
+// has its tile. Nothing is written before the copy, and Cancel ends it anywhere.
+enum AddQuestion: Equatable {
+    case needsFiles(URL, WindowsProgram.Missing)
+    case installer(URL)
+    case taken(URL, GameChoice.Program, URL)     // what was picked, the program in it, the game that has its name
+    case which(URL, [GameChoice.Program])
+    case program(URL, [String])                  // a game that is there already
+
+    var title: String {
+        switch self {
+        case .needsFiles(let picked, .beside): "“\(picked.lastPathComponent)” needs its other files"
+        case .needsFiles(let picked, .inWindows(let file)): "“\(picked.lastPathComponent)” needs \(file), a Windows file MacShack doesn't have."
+        case .installer(let picked): "“\(picked.lastPathComponent)” looks like an installer"
+        case .taken(_, _, let game): "“\(LocalGames.name(of: game))” is already in Local Games"
+        case .which: "Which one do you want to add?"
+        case .program: "Which program is the game?"
+        }
+    }
+    var message: String {
+        switch self {
+        case .needsFiles(let picked, .beside(let file)) where picked.isExe: "It looks for \(file) beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip."
+        case .needsFiles(_, .beside(let file)): "It looks for \(file) beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip."
+        case .needsFiles: "It may not start."
+        case .installer: "MacShack can't run installers yet. Install it on a PC and add the installed folder."
+        case .taken: "Replace its files with the new ones? Its saves stay."
+        case .which, .program: ""
+        }
+    }
+}
+
+// One add on its way: a class, so that the copy, on its own thread, sees Cancel.
+final class Adding: Sendable {
+    let stopped = Atomic(false)
+    @MainActor var copying = false
+}
+
+extension AppModel {
+    func pickGame() {
+        guard !busy else { return }
+        tapped = nil
+        picking = true
+    }
+
+    // What Files gave back, or an answer to a question about it.
+    func add(_ picked: URL, program: GameChoice.Program? = nil, clash: LocalGames.Clash = .ask) {
+        guard !busy else { return }
+        guard let group = WindowsSetup.group else { error = "MacShack has no App Group container: reinstall MacShack and MacShack Play."; return }
+        let mine = Adding(), tapped = tapped, engine = ShackWindowsGamesSetUp() ? group.appendingPathComponent("Windows/engine") : nil
+        adding = mine
+        preparing = true
+        error = nil
+        preparationStatus = "Looking at “\(picked.lastPathComponent)”…"
+        Task {
+            if let program { return await copy(picked, program, clash, group, mine) }
+            let found = await offMain { LocalGames.look(at: picked, engine: engine, tapped: tapped) }
+            guard adding === mine else { return }   // cancelled meanwhile
+            switch found {
+            case .games(let all) where all.count == 1: return await copy(picked, all[0], clash, group, mine)
+            case .games(let all): await ask(.which(picked, all), mine)
+            case .needsFiles(let missing): await ask(.needsFiles(picked, missing), mine)
+            case .installer: await ask(.installer(picked), mine)
+            case .nothing(let why): error = why
+            }
+            if adding === mine { idle() }
+        }
+    }
+
+    // Goes on behind another app, as a launch of silent Steam does.
+    private func copy(_ picked: URL, _ program: GameChoice.Program, _ clash: LocalGames.Clash, _ group: URL, _ mine: Adding) async {
+        let staging = Self.documents.appendingPathComponent("Staging")
+        mine.copying = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        hold()
+        let result = await Self.onDisk { Result {
+            var said = 0.0
+            return try LocalGames.add(picked, program: program, clash: clash, group: group, staging: staging) { step, done, total in
+                let now = CFAbsoluteTimeGetCurrent()
+                if now - said > 0.1 {
+                    said = now
+                    let bytes = [done, total].map { $0.formatted(.byteCount(style: .file, spellsOutZero: false)) }
+                    DispatchQueue.main.async { if mine.running { self.preparationStatus = "\(step) \(bytes[0]) of \(bytes[1])" } }
+                }
+                return mine.running
+            }
+        } }
+        release(after: steamRunning ? 120 : 0)   // silent Steam may still be sending a game's saves
+        UIApplication.shared.isIdleTimerDisabled = false
+        if case .failure(let taken as LocalGames.Taken) = result { await ask(.taken(picked, program, taken.game), mine) }
+        idle()
+        scan()
+        switch result {
+        case .success(let game): if game.pathExtension == "app", mine.running { prepare(game) }
+        case .failure(is LocalGames.Taken): break
+        case .failure(let why): if mine.running { error = why.localizedDescription }
+        }
+    }
+
+    private func idle() {
+        adding = nil
+        preparing = false
+        preparationStatus = ""
+    }
+
+    // An alert asked for while Files, a sheet or another alert is still closing never shows, and one asked for in the moment
+    // SwiftUI takes the last alert down neither (iOS 27.2): a tenth of a second, then until nothing is in the way.
+    private func ask(_ next: AddQuestion, _ mine: Adding? = nil) async {
+        question = nil
+        repeat { try? await Task.sleep(for: .milliseconds(100)) } while UIApplication.shared.connectedScenes.contains { scene in
+            (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
+        }
+        if mine?.running != false, !steamOnScreen { question = next }
+    }
+
+    // A look writes nothing, so its answer is dropped at once; a copy first removes what it wrote.
+    func cancelAdd() {
+        guard let adding else { return }
+        adding.stopped.store(true, ordering: .relaxed)
+        if adding.copying { preparationStatus = "Stopping…" } else { idle() }
+    }
+
+    // One button each; Cancel is the alert's own.
+    func answers(to question: AddQuestion) -> [(title: String, action: () -> Void)] {
+        func anyway(_ picked: URL) -> (String, () -> Void) {
+            ("Add Anyway", { self.add(picked, program: .init(path: picked.lastPathComponent, mac: false)) })
+        }
+        switch question {
+        case .needsFiles(let picked, .beside):
+            return [("Choose Folder or .zip", {
+                if picked.isExe { self.tapped = picked.lastPathComponent }
+                self.picking = true
+            }), anyway(picked)]
+        case .needsFiles(let picked, .inWindows), .installer(let picked): return [anyway(picked)]
+        case .taken(let picked, let program, let game):
+            return [("Replace Files", {
+                if self.runs(game) { self.error = "“\(self.displayName(game))” is still running in MacShack Play. Quit it there first." }
+                else { self.add(picked, program: program, clash: .replace) }
+            }), ("Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
+        case .which(let picked, let programs):
+            return zip(Self.labels(programs.map(\.path)), programs).map { label, program in (label, { self.add(picked, program: program) }) }
+        case .program(let game, let exes):
+            return zip(Self.labels(exes), exes).map { label, exe in (label, { self.choose(exe, for: game) }) }
+        }
+    }
+    // The file's name; its whole path where two have the same.
+    private static func labels(_ paths: [String]) -> [String] {
+        let names = paths.map { ($0 as NSString).lastPathComponent }, count = Dictionary(names.map { ($0, 1) }, uniquingKeysWith: +)
+        return zip(names, paths).map { count[$0]! > 1 ? $1 : $0 }
+    }
+
+    // Everything that lists or changes Windows games on disk, one after the other.
+    private static let disk = DispatchQueue(label: "macshack.local-games", qos: .userInitiated)
+    private static func onDisk<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { done in disk.async { done.resume(returning: work()) } }
+    }
+
+    // Choose Program…: every .exe the game came with.
+    func askProgram(_ game: URL) {
+        Task {
+            let exes = await Self.onDisk { LocalGames.programs(of: game) }
+            if exes.isEmpty { error = "There is no Windows program (.exe) or Mac app (.app) in “\(displayName(game))”." }
+            else { await ask(.program(game, exes)) }
+        }
+    }
+    func choose(_ exe: String, for game: URL) { change { try LocalGames.choose(exe, at: game) } }
+
+    // A Windows game, by the tile's two buttons; Mac games have delete(_:). Its tile goes at once, the files after it.
+    func delete(_ url: URL, saves: Bool) {
+        guard !busy, !runs(url) else { return }
+        windowsGames[url] = nil
+        games.removeAll { $0 == url }
+        change { try LocalGames.delete(url, saves: saves) }
+    }
+    private func change(_ work: @escaping @Sendable () throws -> Void) {
+        Task {
+            if case .failure(let why) = await Self.onDisk({ Result(catching: work) }) { error = why.localizedDescription }
+            scan()
+        }
+    }
+
+    // By name: a pin's URL is not always spelled as the list's.
+    func runs(_ game: URL) -> Bool { playing?.lastPathComponent == game.lastPathComponent }
+
+    // A Windows game's tile or pin (launch(_:) has asked for MacShack Play): it runs there without Steam, as Heroic's do.
+    func launchWindows(_ url: URL) {
+        let name = displayName(url), logs = Self.logs
+        error = nil
+        guard ShackWindowsGamesSetUp(), let group = WindowsSetup.group else {
+            error = "Windows games are not set up yet. Set them up in Settings > Windows Games, then start “\(name)” again."
+            return
+        }
+        func chosen(_ setting: String) -> String { UserDefaults.standard.string(forKey: "\(setting).\(name)") ?? "" }
+        let engine = chosen("winEngine"), screen = chosen("winScreen"), fps = chosen("winFPS")
+        preparing = true
+        preparationStatus = "Starting \(name) in MacShack Play…"
+        Task {
+            let query = await Self.onDisk { LocalGames.query(at: url, engine: engine, screen: screen, fps: fps) }
+            idle()
+            guard let query else { return askProgram(url) }
+            let before = playing
+            playing = url
+            // Answered on the bridge's queue: the next start, which takes this run's report away, waits there.
+            ShackPlayStart("run", query) { status in
+                let refused = status == EAGAIN, why = refused || status == ENOENT ? nil : Self.endedBlank(url, group: group, logs: logs)   // both have said why
+                DispatchQueue.main.async {
+                    if refused { self.playing = before } else if self.runs(url) { self.playing = nil }
+                    if let why { self.error = why }
+                }
+            }
+        }
+    }
+
+    // Play's report of the run, or MacShack's own when Play wrote none, becomes the game's log. The status is 0 for nearly
+    // every end; the report says whether there was a picture (D3DMetal counts none, and says neither). nil: there was one.
+    private nonisolated static func endedBlank(_ game: URL, group: URL, logs: URL) -> String? {
+        let play = try? String(contentsOf: group.appendingPathComponent("play-run-play.txt"), encoding: .utf8)
+        let report = play ?? (try? String(contentsOf: logs.appendingPathComponent("play-run.txt"), encoding: .utf8)) ?? ""
+        try? report.write(to: game.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
+        guard play == nil || (report.contains("NO frame") || report.contains("no JIT pool")) && !report.contains("images of plain windows") else { return nil }
+        return "“\(LocalGames.name(of: game))” ended without showing anything. View Log in its menu says more."
+            + (LocalGames.windows(at: game)?.alone == true ? " It may need its other files: add the game's whole folder." : "")
+    }
+
+    // scan()'s other half. Until the folders are read the games known so far stay, so that no tile blinks.
+    func scanWindows() {
+        show(windowsGames)
+        guard let group = WindowsSetup.group else { return }
+        Task {
+            show(await Self.onDisk { LocalGames.list(group) })
+            Self.cleaned
+        }
+    }
+    // Once per start, what an add that was cut off left behind goes; after the first list, as it can be many gigabytes.
+    private static let cleaned: Void = { if let group = WindowsSetup.group { disk.async { LocalGames.cleanUp(group) } } }()
+    private func show(_ found: [URL: WindowsGame]) {
+        windowsGames = found
+        games = (games.filter { $0.pathExtension == "app" } + found.keys)
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+}
+private extension Adding { var running: Bool { !stopped.load(ordering: .relaxed) } }
+private extension URL { var isExe: Bool { pathExtension.lowercased() == "exe" } }   // else its folder
+
+// MARK: the screens
+
+struct AddGameButton: View {
+    @Environment(AppModel.self) private var app
+    var body: some View { Button("Add Game", systemImage: "plus") { app.pickGame() }.disabled(app.busy) }
+}
+
+// Files, and the one alert for every question. On the app's first view, not on Local Games: a look goes on when that page or
+// window is closed, and what it asks must show.
+struct AddGameFlow: ViewModifier {
+    @Environment(AppModel.self) private var app
+    func body(content: Content) -> some View {
+        @Bindable var app = app
+        content
+            .fileImporter(isPresented: $app.picking, allowedContentTypes: [.exe, .zip, .applicationBundle, .folder]) { picked in
+                switch picked {
+                case .success(let url): app.add(url)
+                case .failure(let why): app.error = why.localizedDescription
+                }
+            }
+            .alert(app.question?.title ?? "", isPresented: Binding { app.question != nil } set: { if !$0 { app.question = nil } },
+                   presenting: app.question) { question in
+                ForEach(app.answers(to: question), id: \.title) { Button($0.title, action: $0.action) }
+                Button("Cancel", role: .cancel) {}
+            } message: { Text($0.message) }
+    }
+}
+
+// Tap to play; hold for its settings, its program, its log and Delete. No Archive, as a Mac game has: its folder holds its saves.
+struct WindowsTile: View {
+    @Environment(AppModel.self) private var app
+    let url: URL
+    var focused = false
+    @State private var showLog = false
+    @State private var confirmDelete = false
+
+    var body: some View {
+        let name = app.displayName(url), record = app.windowsGames[url]
+        let version = "\(url.path) \(record?.exe ?? "") \(record?.added.timeIntervalSince1970 ?? 0)"   // another icon with other files or another program
+        Button { app.launch(url) } label: {
+            VStack(spacing: 6) {
+                ArtTile(title: name, focused: focused) { await Self.icon(url, version) }
+                    .id(version)
+                    .overlay(alignment: .topTrailing) { TypeBadge(url: url) }
+                Text(name).font(.caption).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.primary)
+            }
+        }
+        .buttonStyle(.plain)
+        .disabled(app.busy)
+        .contextMenu {
+            WindowsChoices(name: name)
+            Group {
+                Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.runs(url))
+                Button("View Log", systemImage: "doc.text") { showLog = true }
+                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.runs(url))
+            }
+        }
+        .alert("Delete “\(name)”?", isPresented: $confirmDelete) {
+            Button("Delete, Keep Saves", role: .destructive) { app.delete(url, saves: false) }
+            Button("Delete With Saves", role: .destructive) { app.delete(url, saves: true) }
+            Button("Cancel", role: .cancel) {}
+        }
+        .sheet(isPresented: $showLog) { NavigationStack { LogView(file: app.logURL(for: url)) } }
+    }
+
+    // Read and decoded once, off the main thread, as Artwork does it for Mac games.
+    private static let icons = NSCache<NSString, UIImage>()
+    private static func icon(_ game: URL, _ version: String) async -> UIImage? {
+        if let hit = icons.object(forKey: version as NSString) { return hit }
+        guard let image = await offMain({ UIImage(contentsOfFile: game.appendingPathComponent("icon.png").path)?.preparingForDisplay() }) else { return nil }
+        icons.setObject(image, forKey: version as NSString)
+        return image
+    }
+}
+
+// What a Windows game can be set to, with the choices and words of its Compatibility page in Steam (steam-compat-panel.js);
+// "" is the default there too.
+struct WindowsSetting {
+    typealias Choice = (value: String, label: String)
+    let title: String, key: String, choices: [Choice]
+
+    static func all(points: CGSize, scale: CGFloat, hz: Int, d3dMetal: Bool) -> [WindowsSetting] {
+        struct Facts: Decodable { struct Size: Decodable { let data, label: String }; let sizes: [Size] }
+        let screen = try? JSONDecoder().decode(Facts.self, from: Data(ShackSteamWebFacts(points, scale, hz).utf8))
+        func sizes(_ note: String, _ all: [String]) -> [Choice] { all.map { ($0, "\($0.replacingOccurrences(of: "x", with: " x ")) (\(note))") } }
+        return [
+            .init(title: "Engine", key: "winEngine", choices: [("", "MacShack Play")] + (d3dMetal ? [("d3dm", "MacShack Play (D3DMetal)")] : [])),
+            .init(title: "Resolution", key: "winScreen", choices: [("", "Automatic (this screen's shape)")] + (screen?.sizes ?? []).map { ($0.data, $0.label) }
+                + sizes("16:9", ["960x540", "1280x720", "1600x900", "1920x1080"]) + sizes("4:3", ["640x480", "800x600", "1024x768", "1280x960"])),
+            .init(title: "Frame Cap", key: "winFPS", choices: [("30", "30")] + (hz >= 120 ? [("40", "40")] : []) + [("", "60")]
+                + (hz > 60 ? [("max", "\(hz)")] : []) + [("uncapped", "Uncapped")]),
+        ]
+    }
+    @MainActor static var here: [WindowsSetting] {
+        guard let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return [] }
+        let d3dMetal = WindowsSetup.group.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Windows/engine-d3dm/MadeiraEngine.dylib").path) }
+        return all(points: screen.bounds.size, scale: screen.scale, hz: screen.maximumFramesPerSecond, d3dMetal: d3dMetal == true)
+    }
+}
+
+// A view of its own, so that the screen and the engines are looked up when the menu opens, not for every tile.
+struct WindowsChoices: View {
+    let name: String
+    var body: some View { ForEach(WindowsSetting.here, id: \.key) { WindowsPicker($0, name) } }
+}
+struct WindowsPicker: View {
+    private let setting: WindowsSetting
+    @AppStorage private var value: String
+    init(_ setting: WindowsSetting, _ name: String) {
+        self.setting = setting
+        _value = AppStorage(wrappedValue: "", "\(setting.key).\(name)")
+    }
+    var body: some View {
+        Picker(setting.title, selection: $value) { ForEach(setting.choices, id: \.value) { Text($0.label).tag($0.value) } }.pickerStyle(.menu)
+    }
+}
+
+// The same three for a controller (Y in Local Games), as well as touch.
+struct WindowsOptions: View {
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    @State private var row = 0
+
+    var body: some View {
+        let settings = WindowsSetting.here
+        NavigationStack {
+            Form {
+                Section {
+                    ForEach(Array(settings.enumerated()), id: \.element.key) { i, setting in
+                        WindowsPicker(setting, name).listRowBackground(Color(i == row ? .systemGray4 : .secondarySystemGroupedBackground))
+                    }
+                } footer: { Text("▲ ▼ choose · ◀ ▶ change · B close") }
+            }
+            .navigationTitle(name)
+            .navigationBarTitleDisplayMode(.inline)
+        }
+        .presentationDetents([.medium])
+        .padHandler { press in
+            switch press {
+            case .up: row = max(row - 1, 0)
+            case .down: row = min(row + 1, settings.count - 1)
+            case .left: step(settings[row], -1)
+            case .right: step(settings[row], 1)
+            case .b: dismiss()
+            default: break
+            }
+            return true   // modal: nothing reaches Local Games underneath
+        }
+    }
+    private func step(_ setting: WindowsSetting, _ by: Int) {
+        let key = "\(setting.key).\(name)", now = UserDefaults.standard.string(forKey: key) ?? ""
+        let next = (setting.choices.firstIndex { $0.value == now } ?? 0) + by
+        if setting.choices.indices.contains(next) { UserDefaults.standard.set(setting.choices[next].value, forKey: key) }
+    }
+}

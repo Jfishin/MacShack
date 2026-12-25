@@ -1,0 +1,464 @@
+// + in Local Games and a Windows game's tile (host/AddGame.swift, HomeView.swift) without the rest of MacShack, which has no
+// simulator build: the real LocalGames.swift underneath, a stand-in for AppModel on top.
+// S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/AddGame.app; mkdir -p $A; T="-target arm64-apple-ios26.0-simulator"
+// for f in ShackArchive ShackSteamWeb; do clang -c -fobjc-arc $=T -isysroot $S host/$f.m -o /tmp/$f.o; done
+// swiftc -parse-as-library $=T -sdk $S -import-objc-header host/MacShack-Bridging-Header.h host/{AddGame,HomeView,LocalGames}.swift \
+//   host/{GameChoice,WindowsProgram,StagedFolder,AutoConfig,Artwork,ICNS,Theme,Launcher,PadNav,FilesModel,FilesWindow,VDFParser}.swift \
+//   host/Desktop{Model,Screen,Dock,Window,SettingsLayout,Picture,Pins,Icons}.swift host/probe/test_add_game.swift \
+//   /tmp/Shack{Archive,SteamWeb}.o -larchive -o $A/AddGame
+// The order of the questions and their words, on little games made here (any simulator, none is booted; expect `add game ok`):
+//   xcrun simctl spawn --standalone 'iPhone 17 Pro' $A/AddGame --check $PWD/host/steam-compat-panel.js
+// The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has.
+//   cp host/probe/test_add_game.plist $A/Info.plist && codesign -fs - $A && xcrun simctl install booted $A
+//   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-show empty|adding|needs|windows|installer|taken|which|program|options]
+import JavaScriptCore
+import SwiftUI
+
+@main enum AddGameCheck {
+    static let checks = CommandLine.arguments.contains("--check")
+    static let base = FileManager.default.temporaryDirectory.appendingPathComponent(checks ? "add-game-\(UUID().uuidString)" : "", isDirectory: true)
+
+    static func main() {
+        guard checks else { return AddGamePreview.main() }
+        Task { @MainActor in
+            await check()
+            try? FileManager.default.removeItem(at: base)
+            print("add game ok")
+            exit(0)
+        }
+        RunLoop.main.run()
+    }
+
+    @MainActor static let app = AppModel()
+    static func game(_ name: String) -> URL { WindowsSetup.group!.appendingPathComponent("LocalGames/\(name)", isDirectory: true) }
+
+    static func fail(_ what: String, _ line: Int) -> Never { print("FAIL, line \(line): \(what)"); try? FileManager.default.removeItem(at: base); exit(1) }
+    static func expect(_ ok: Bool, _ what: @autoclosure () -> String, line: Int = #line) { if !ok { fail(what(), line) } }
+    @MainActor static func until(_ what: String, line: Int = #line, _ ok: () -> Bool) async {
+        for _ in 0..<1000 where !ok() { try? await Task.sleep(for: .milliseconds(10)) }
+        expect(ok(), "\(what): never. question \(String(describing: app.question)), error \(app.error ?? "none"), \(app.preparationStatus)", line: line)
+    }
+    /// +, and what Files gives back.
+    @MainActor static func pick(_ path: String, line: Int = #line) {
+        app.pickGame()
+        expect(app.picking, "Files opens", line: line)
+        app.picking = false
+        app.add(base.appendingPathComponent(path))
+    }
+    /// The next question has these words and buttons; then one is tapped (none: Cancel). SwiftUI takes the alert down after its button's action.
+    @MainActor static func asked(_ title: String, _ message: String, _ buttons: [String], tap: Int? = nil, line: Int = #line) async {
+        await until(title, line: line) { app.question != nil }
+        guard let question = app.question else { return }
+        expect(!app.busy && app.adding == nil && app.held == 0, "nothing goes on behind a question", line: line)
+        expect(question.title == title && question.message == message, "\(question.title) / \(question.message)", line: line)
+        let answers = app.answers(to: question)
+        expect(answers.map(\.title) == buttons, "\(answers.map(\.title))", line: line)
+        if let tap { answers[tap].action() }
+        app.question = nil
+    }
+    @MainActor static func done(line: Int = #line) async {
+        await until("done", line: line) { !app.busy }
+        expect(app.adding == nil && app.preparationStatus == "" && app.held == 0 && !app.picking, "all is over: \(app.preparationStatus)", line: line)
+        try? await Task.sleep(for: .milliseconds(150))     // the list is read off the main thread
+    }
+    /// Nothing was added, nothing is asked, nothing is left.
+    @MainActor static func nothing(_ name: String, _ error: String? = nil, line: Int = #line) async {
+        await done(line: line)
+        expect(app.question == nil && app.error == error, "\(String(describing: app.question)), \(app.error ?? "no error")", line: line)
+        expect(!app.games.contains { app.displayName($0) == name } && !FileManager.default.fileExists(atPath: game(name).path), "no \(name)", line: line)
+        let left = (try? FileManager.default.contentsOfDirectory(atPath: game(".incoming").path)) ?? []
+        expect(left.isEmpty, "left behind: \(left)", line: line)
+    }
+
+    @MainActor static func check() async {
+        for dll in ["KERNEL32.dll", "d3d11.dll"] { write("Group/Windows/engine/arm64ec-windows/\(dll)") }
+        write("Documents/Games/Lantern.app/Contents/Info.plist"); write("Documents/Games/Zebra.app/Contents/Info.plist")
+        write("Group/LocalGames/.incoming/1/half a game.pak")      // MacShack was ended in the middle of an add
+        app.scan()
+        await adding()
+        await asking()
+        await stopping()
+        await playing()
+        await gone()
+        settings()
+    }
+
+    // MARK: +
+
+    @MainActor static func adding() async {
+        // One .exe that has all it needs: no question. A second + while it is added does nothing
+        write("in/Dash.exe", exe(["KERNEL32.dll"])); write("in/Mr. Shifty é/Mr. Shifty é.exe", exe())
+        pick("in/Dash.exe")
+        expect(app.busy && app.adding != nil && app.preparationStatus == "Looking at “Dash.exe”…", app.preparationStatus)
+        app.add(base.appendingPathComponent("in/Mr. Shifty é")); app.pickGame()
+        expect(!app.picking, "one at a time")
+        await done()
+        expect(app.windowsGames[game("Dash")]?.alone == true && app.error == nil && app.question == nil, "Dash: \(app.windowsGames), \(app.error ?? "")")
+        pick("in/Mr. Shifty é")
+        await done()
+        expect(app.games.map(app.displayName) == ["Dash", "Lantern", "Mr. Shifty é", "Zebra"], "in one list: \(app.games.map(app.displayName))")
+        // A Mac game goes straight on to Prepare; the ones that are there stay as they are
+        write("in/Racer.app/Contents/Info.plist"); write("in/Racer.app/Contents/MacOS/Racer")
+        pick("in/Racer.app")
+        await done()
+        expect(app.prepared.map(\.path) == [AppModel.documents.appendingPathComponent("Staging/Racer.app").path], "\(app.prepared)")
+        // No game in there
+        write("in/Photos/1.jpg")
+        pick("in/Photos")
+        await nothing("Photos", "There is no Windows program (.exe) or Mac app (.app) in “Photos”.")
+    }
+
+    @MainActor static func asking() async {
+        let lone = "It looks for SDL2.dll beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip."
+        let ways = ["Choose Folder or .zip", "Add Anyway"]
+        // The .exe that was tapped is the game in the folder picked next, also after a folder that does not have it all
+        write("in/Part/Old School.exe", exe(["SDL2.dll"])); write("in/Part/read me.txt")
+        for file in ["Old School.exe", "Editor.exe"] { write("in/Old School/\(file)", exe(["SDL2.dll"])) }
+        write("in/Old School/sdl2.dll")
+        pick("in/Part/Old School.exe")
+        await asked("“Old School.exe” needs its other files", lone, ways)
+        await nothing("Old School")
+        pick("in/Part/Old School.exe")
+        await asked("“Old School.exe” needs its other files", lone, ways, tap: 0)
+        expect(app.picking, "Files again")
+        app.picking = false
+        app.add(base.appendingPathComponent("in/Part"))
+        await asked("“Part” needs its other files", "It looks for SDL2.dll beside it, and that is not in this folder. Choose the game's whole folder (open it, then tap Open) or its .zip.", ways, tap: 0)
+        app.picking = false
+        app.add(base.appendingPathComponent("in/Old School"))
+        await done()
+        expect(app.windowsGames[game("Old School")]?.exe == "Game/Old School.exe", "\(app.windowsGames), \(app.error ?? "")")
+        // The next + knows nothing of it
+        write("in/Twins/Old School.exe", exe()); write("in/Twins/Young School.exe", exe())
+        pick("in/Twins")
+        await asked("Which one do you want to add?", "", ["Old School.exe", "Young School.exe"])
+        // Anyway; the name is taken
+        let taken = "Replace its files with the new ones? Its saves stay."
+        for (tap, all) in [(nil, 1), (1, 2), (0, 2)] {
+            pick("in/Part/Old School.exe")
+            await asked("“Old School.exe” needs its other files", lone, ways, tap: 1)
+            await asked("“Old School” is already in Local Games", taken, ["Replace Files", "Keep Both"], tap: tap)
+            await done()
+            expect(app.windowsGames.values.count { $0.exe?.hasSuffix("Old School.exe") == true } == all, "\(all): \(app.windowsGames.keys)")
+        }
+        expect(app.windowsGames[game("Old School")]?.alone == true && app.windowsGames[game("Old School 2")]?.alone == true, "both: \(app.windowsGames)")
+        // Not while it runs
+        app.playing = URL(fileURLWithPath: game("Old School").path)
+        app.answers(to: .taken(base, .init(path: "a.exe", mac: false), game("Old School")))[0].action()
+        expect(app.error == "“Old School” is still running in MacShack Play. Quit it there first." && !app.busy, app.error ?? "")
+        (app.playing, app.error) = (nil, nil)
+        // A file of Windows' own; an installer
+        write("in/Oldest.exe", exe(["MFC42.DLL"])); write("in/Setup.exe", exe() + Data([0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE]) + Data("NullsoftInst".utf8))
+        pick("in/Oldest.exe")
+        await asked("“Oldest.exe” needs MFC42.DLL, a Windows file MacShack doesn't have.", "It may not start.", ["Add Anyway"], tap: 0)
+        await done()
+        expect(app.windowsGames[game("Oldest")] != nil, app.error ?? "no game")
+        pick("in/Setup.exe")
+        await asked("“Setup.exe” looks like an installer", "MacShack can't run installers yet. Install it on a PC and add the installed folder.", ["Add Anyway"])
+        await nothing("Setup")
+        // Several: one button each
+        write("in/Pack/Lamp/Lamp.exe", exe()); write("in/Pack/Lamp/a.dll"); write("in/Pack/Owl/Owl.exe", exe()); write("in/Pack/Owl/a.dll")
+        pick("in/Pack")
+        await asked("Which one do you want to add?", "", ["Lamp.exe", "Owl.exe"], tap: 1)
+        await done()
+        expect(app.windowsGames[game("Owl")]?.exe == "Game/Owl.exe" && app.windowsGames[game("Lamp")] == nil, "\(app.windowsGames)")
+        let two = app.answers(to: .which(base, ["a/x.exe", "b/x.exe", "b/y.exe"].map { .init(path: $0, mac: false) })).map(\.title)
+        expect(two == ["a/x.exe", "b/x.exe", "y.exe"], "two that are called the same: \(two)")
+    }
+
+    // MARK: Cancel
+
+    @MainActor static func stopping() async {
+        // While it looks, and while a question is on its way
+        write("in/Quick.exe", exe())
+        for (file, wait) in [("Quick.exe", 0), ("Photos", 0), ("Setup.exe", 0), ("Setup.exe", 5), ("Setup.exe", 40), ("Setup.exe", 90)] {
+            pick("in/\(file)")
+            try? await Task.sleep(for: .milliseconds(wait))
+            app.cancelAdd()
+            expect(!app.busy && app.adding == nil, "a look ends at once")
+            try? await Task.sleep(for: .milliseconds(250))
+            await nothing((file as NSString).deletingPathExtension)
+        }
+        // In the middle of 2 GB
+        bigZip("in/Whale.zip", exe())
+        pick("in/Whale.zip")
+        await until("progress") { app.preparationStatus.wholeMatch(of: #/Adding Whale… [\d.,]+ [KMG]B of 2 GB/#) != nil }
+        expect(app.held == 1, "MacShack stays awake")
+        app.cancelAdd()
+        expect(app.busy && app.preparationStatus == "Stopping…", "until what was written is gone: \(app.preparationStatus)")
+        await nothing("Whale")
+    }
+
+    // MARK: MacShack Play
+
+    @MainActor static func playing() async {
+        func start(_ name: String) async {
+            app.launchWindows(URL(fileURLWithPath: game(name).path, isDirectory: false))      // as a pin on the desktop spells it
+            await done()
+        }
+        func end(_ status: Int32, _ report: String?) async {
+            let file = WindowsSetup.group!.appendingPathComponent("play-run-play.txt")
+            try? FileManager.default.removeItem(at: file)
+            if let report { write("Group/play-run-play.txt", Data(report.utf8)) }
+            app.error = nil
+            app.out!.ended?(status)
+            app.out = nil
+            try? await Task.sleep(for: .milliseconds(30))
+        }
+        app.setUp = false
+        await start("Dash")
+        expect(app.error == "Windows games are not set up yet. Set them up in Settings > Windows Games, then start “Dash” again." && app.out == nil, app.error ?? "")
+        app.setUp = true
+        for (key, value) in ["winEngine": "d3dm", "winScreen": "1280x720", "winFPS": "30"] { UserDefaults.standard.set(value, forKey: "\(key).Owl") }
+        await start("Owl")
+        let query = app.out?.query ?? [:]
+        expect(app.error == nil && query["exe"] == game("Owl").path + "/Game/Owl.exe" && query["engine"] == "d3dm", "\(query), \(app.error ?? "")")
+        expect(query["options"]?.contains("MACSHACK_SCREEN=1280x720 MACSHACK_FPS=30") == true, "\(query)")
+        // Out: its files stay as they are. Another game is refused, and this one is still the one that runs
+        expect(app.runs(URL(fileURLWithPath: game("Owl").path)) && !app.runs(game("Dash")), "Owl runs")
+        app.delete(game("Owl"), saves: true)
+        expect(app.windowsGames[game("Owl")] != nil && !app.busy, "not deleted while it runs")
+        await start("Dash")
+        expect(app.runs(game("Owl")) && app.error == nil, "Play said no: \(String(describing: app.playing))")
+        // Its end: the report is its log, and says whether there was a picture
+        let none = "ended without showing anything. View Log in its menu says more."
+        await end(0, "engine: first frame 2.0 s after start; 900 presents")
+        expect(app.playing == nil && app.error == nil && log("Owl") == "engine: first frame 2.0 s after start; 900 presents", "\(app.error ?? "") \(log("Owl"))")
+        for (name, status, report, words) in [("Owl", 0, "engine: NO frame in 120 s; 0 presents", "“Owl” \(none)"), ("Owl", 126, "no JIT pool (debugger not attached)", "“Owl” \(none)"),
+                                              ("Dash", 0, "engine: NO frame in 120 s; 0 presents", "“Dash” \(none) It may need its other files: add the game's whole folder."),
+                                              ("Owl", 0, "engine: NO frame in 120 s; 0 presents\nengine: 40 images of plain windows", nil), ("Owl", ENOENT, nil, nil)] as [(String, Int32, String?, String?)] {
+            await start(name)
+            await end(status, report)
+            expect(app.error == words && app.playing == nil && (report == nil || log(name) == report), "\(name), \(report ?? "no report"): \(app.error ?? "nothing said"), \(log(name))")
+        }
+        // Play did not open: MacShack's own lines
+        write("Documents/Logs/play-run.txt", Data("MacShack play run".utf8))
+        await start("Owl")
+        await end(ETIMEDOUT, nil)
+        expect(app.error == "“Owl” \(none)" && log("Owl") == "MacShack play run", app.error ?? "")
+        app.error = nil
+    }
+    static func log(_ name: String) -> String { (try? String(contentsOf: game(name).appendingPathComponent("log.txt"), encoding: .utf8)) ?? "no log" }
+
+    // MARK: another program, Delete
+
+    @MainActor static func gone() async {
+        try? FileManager.default.removeItem(at: game("Old School").appendingPathComponent("Game"))
+        write("Group/LocalGames/Old School/Game/a.exe", exe()); write("Group/LocalGames/Old School/Game/b.exe", exe())
+        app.launchWindows(game("Old School"))
+        await asked("Which program is the game?", "", ["a.exe", "b.exe"], tap: 1)
+        await until("the other program") { app.windowsGames[game("Old School")]?.exe == "Game/b.exe" }
+        expect(app.out == nil, "not started by itself")
+        for (saves, name) in [(false, "Dash"), (true, "Owl")] {
+            write("Group/LocalGames/\(name)/pfx/drive_c/save")
+            app.delete(game(name), saves: saves)
+            expect(!app.games.contains(game(name)) && app.windowsGames[game(name)] == nil, "its tile goes at once")
+            try? await Task.sleep(for: .milliseconds(200))
+            expect(!app.games.contains(game(name)) && FileManager.default.fileExists(atPath: game(name).path + "/pfx/drive_c/save") == !saves, "\(name): \(saves ? "saves too" : "saves stay")")
+        }
+        expect(app.games.filter { $0.pathExtension == "app" }.map(app.displayName) == ["Lantern", "Zebra"] && app.error == nil, "the Mac games: \(app.games)")
+    }
+
+    // MARK: the hold menu
+
+    /// The same choices as the game's page in Steam, whose script is run here.
+    @MainActor static func settings() {
+        guard let file = CommandLine.arguments.last(where: { $0.hasSuffix(".js") }), let script = try? String(contentsOfFile: file, encoding: .utf8) else { fail("host/steam-compat-panel.js, whole path, as the last argument", #line) }
+        for (size, scale, hz) in [(CGSize(width: 874, height: 402), 3.0, 120), (CGSize(width: 834, height: 1210), 2, 120), (CGSize(width: 667, height: 375), 2, 60)] {
+            let js = JSContext()!
+            js.evaluateScript("var fields = {}, jsx = {jsx: (type, props) => { if (props.rgOptions) fields[props.label] = props.rgOptions.map(o => [o.data, o.label]) }, jsxs: () => 0}")
+            js.evaluateScript("(\(script))({details: {unAppID: 7, vecPlatforms: ['windows'], strLaunchOptions: ''}}, jsx, {}, \(ShackSteamWebFacts(size, scale, hz)))")
+            let steam = js.objectForKeyedSubscript("fields").toDictionary() as? [String: [[String]]] ?? [:]
+            let ours = WindowsSetting.all(points: size, scale: scale, hz: hz, d3dMetal: true)
+            for (i, label) in [(1, "Resolution"), (2, "FPS limit")] {
+                expect(steam[label]?.isEmpty == false && ours[i].choices.map { [$0.value, $0.label] } == steam[label], "\(ours[i]) is not \(steam)")
+            }
+            expect(ours[0].choices.map(\.label) == ["MacShack Play", "MacShack Play (D3DMetal)"], "\(ours[0])")
+        }
+        expect(WindowsSetting.all(points: .init(width: 1, height: 1), scale: 1, hz: 60, d3dMetal: false)[0].choices.map(\.value) == [""], "D3DMetal only when it is there")
+    }
+
+    // MARK: files
+
+    static func write(_ path: String, _ data: Data = Data("x".utf8)) {
+        let file = base.appendingPathComponent(path)
+        try! FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try! data.write(to: file)
+    }
+    static func le(_ n: Int, _ size: Int = 4) -> Data { Data((0..<size).map { UInt8(truncatingIfNeeded: n >> ($0 * 8)) }) }
+    /// A 64-bit Windows program that asks for these files: headers, then one section with their names.
+    static func exe(_ needs: [String] = []) -> Data {
+        let at = 1 << 20
+        var table = Data(), names = Data()
+        for file in needs { table += Data(count: 12) + le(at + (needs.count + 1) * 20 + names.count) + Data(count: 4); names += Data(file.utf8) + [0] }
+        let body = table + Data(count: 20) + names + Data(count: 512)
+        var head = Data("MZ".utf8) + Data(count: 58) + le(64) + Data("PE\0\0".utf8) + le(0x8664, 2) + le(1, 2) + Data(count: 12) + le(240, 2) + le(0x22, 2)
+        head += le(0x20B, 2) + Data(count: 58) + le(1024) + Data(count: 4) + le(2, 2) + Data(count: 38) + le(16)
+        head += Data(count: 8) + (needs.isEmpty ? Data(count: 8) : le(at) + le(64)) + Data(count: 14 * 8)
+        head += Data(".data\0\0\0".utf8) + le(body.count) + le(at) + le(body.count) + le(1024) + Data(count: 12) + le(0x4000_0040)
+        return head + Data(count: 1024 - head.count) + body
+    }
+    /// A .zip, not packed: a program, and 2 GB of zeros, which take no room on the disk.
+    static func bigZip(_ path: String, _ program: Data) {
+        let zeros = 2_000_000_000, crc = ~program.reduce(UInt32.max) { crc, byte in
+            (0..<8).reduce(crc ^ UInt32(byte)) { now, _ in now >> 1 ^ (now & 1 == 1 ? 0xEDB8_8320 : 0) }
+        }
+        let files = [("Whale.exe", program.count, Int(crc)), ("whale.pak", zeros, 0xBB36_3D9C)].map { name, size, crc in
+            (Data(count: 8) + le(crc) + le(size) + le(size) + le(9, 2) + le(0, 2), Data(name.utf8))
+        }
+        let heads = files.map { le(0x0403_4B50) + le(20, 2) + $0 + $1 }, front = heads[0] + program + heads[1]
+        let list = zip(files, [0, heads[0].count + program.count]).reduce(Data()) { $0 + le(0x0201_4B50) + le(20, 2) + le(20, 2) + $1.0.0 + Data(count: 10) + le($1.1) + $1.0.1 }
+        write(path, front)
+        let file = try! FileHandle(forWritingTo: base.appendingPathComponent(path))
+        try! file.seek(toOffset: UInt64(front.count + zeros))
+        try! file.write(contentsOf: list + le(0x0605_4B50) + le(0) + le(2, 2) + le(2, 2) + le(list.count) + le(front.count + zeros) + le(0, 2))
+        try! file.close()
+    }
+}
+
+// MARK: MacShack's stand-ins
+
+@Observable @MainActor final class AppModel {
+    var games: [URL] = []
+    var staged: [URL] = []
+    var jitGames: Set<URL> = []
+    var intelGames: Set<URL> = []
+    var preparing = false
+    var preparationStatus = ""
+    var jitStatus = ""
+    var error: String?
+    var ended = false
+    var configOffer: (game: URL, rules: [AutoConfig.Rule])?
+    var windowsGames: [URL: WindowsGame] = [:]
+    var picking = false
+    var question: AddQuestion?
+    var playing: URL?
+    var adding: Adding?
+    @ObservationIgnored var tapped: String?
+    @ObservationIgnored var steamRunning = false
+    @ObservationIgnored var steamOnScreen = false
+    @ObservationIgnored var held = 0
+    @ObservationIgnored var prepared: [URL] = []
+    // MacShack Play
+    @ObservationIgnored var setUp = true
+    @ObservationIgnored var out: (query: [String: String], ended: ((Int32) -> Void)?)?
+    var busy: Bool { preparing }
+
+    static let documents = AddGameCheck.base.appendingPathComponent("Documents", isDirectory: true)
+    static let logs = documents.appendingPathComponent("Logs")
+    static func apps(_ folder: String) -> [URL] {
+        ((try? FileManager.default.contentsOfDirectory(at: documents.appendingPathComponent(folder), includingPropertiesForKeys: nil)) ?? [])
+            .filter { $0.pathExtension == "app" }.sorted { $0.lastPathComponent < $1.lastPathComponent }
+    }
+    func scan() {
+        guard !preparing else { return }
+        (games, staged) = (Self.apps("Games"), Self.apps("Staging"))
+        scanWindows()
+    }
+    func hold() { held += 1 }
+    func release(after seconds: Double = 0) { held -= 1 }
+    func prepare(_ url: URL) { prepared.append(url) }
+    func launch(_ url: URL) {}
+    func displayName(_ url: URL) -> String { LocalGames.name(of: url) }
+    func logURL(for url: URL) -> URL { url.appendingPathComponent("log.txt") }
+    func delete(_ url: URL) {}
+    func archive(_ url: URL) {}
+    func applyConfig() {}
+}
+enum WindowsSetup { static let group: URL? = AddGameCheck.base.appendingPathComponent("Group", isDirectory: true) }
+enum LauncherView { static let steamEnded = "Steam closed." }
+struct LogView: View {
+    let file: URL
+    var body: some View { Text((try? String(contentsOf: file, encoding: .utf8)) ?? "(empty or missing)").navigationTitle(file.lastPathComponent) }
+}
+@MainActor func ShackWindowsGamesSetUp() -> Bool { AddGameCheck.app.setUp }
+@MainActor func ShackPlayStart(_ mode: String, _ query: [String: String], _ ended: ((Int32) -> Void)?) {
+    if AddGameCheck.app.out == nil { AddGameCheck.app.out = (query, ended) } else { ended?(EAGAIN) }
+}
+@_cdecl("ShackHooksSetOpenAnswer") func hooks(_ answer: OpaquePointer?) {}
+func offMain<T>(_ work: @escaping () -> T) async -> T { await Task.detached { work() }.value }       // as in SteamSetup.swift
+
+// MARK: the screens
+
+struct AddGamePreview: App {
+    @State private var app = AppModel()
+    @State private var pad = PadNav()
+    @State private var look = Appearance()
+    @State private var shell = ShellSettings(phone: UIDevice.current.userInterfaceIdiom == .phone)
+    @State private var desk = DesktopState()
+    private let desktop = UserDefaults.standard.bool(forKey: "desktop"), show = UserDefaults.standard.string(forKey: "show") ?? ""
+
+    var body: some Scene {
+        WindowGroup {
+            Group {   // as LauncherView
+                if desktop {
+                    DesktopScreen(state: desk, status: MenuStatus(controller: false, battery: 0.82), notice: Binding { app.error } set: { app.error = $0 },
+                                  launch: { _ in }, play: { _ in }) { _ in LocalGamesWindow() }
+                        .environment(\.unthemed, true)
+                } else {
+                    HomeView(close: {})
+                }
+            }
+            .preferredColorScheme(desktop ? nil : .dark)
+            .modifier(AddGameFlow())
+            .environment(app).environment(pad).environment(look).environment(shell)
+            .onAppear {
+                try! demo()
+                desk.open(.games)
+                app.scan()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { showOne() }
+            }
+        }
+    }
+
+    // A Mac game with its .icns, a Windows game with the picture LocalGames takes from its .exe.
+    private func demo() throws {
+        let fm = FileManager.default, games = [AppModel.documents.appendingPathComponent("Games"), WindowsSetup.group!.appendingPathComponent("LocalGames")]
+        if show == "empty" { for folder in games { try? fm.removeItem(at: folder) } }
+        AddGameCheck.write("Group/Windows/engine/arm64ec-windows/KERNEL32.dll")
+        guard show != "empty", !fm.fileExists(atPath: games[1].path) else { return }
+        func icon(_ side: CGFloat, margin: CGFloat, _ color: UIColor, _ symbol: String) -> Data {
+            let format = UIGraphicsImageRendererFormat()
+            format.scale = 1
+            return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).pngData { _ in
+                let box = CGRect(x: 0, y: 0, width: side, height: side).insetBy(dx: side * margin, dy: side * margin)
+                color.setFill()
+                UIBezierPath(roundedRect: box, cornerRadius: box.width * 0.22).fill()
+                UIImage(systemName: symbol)!.withTintColor(.white).draw(in: box.insetBy(dx: box.width / 4, dy: box.width / 4))
+            }
+        }
+        let mac = games[0].appendingPathComponent("Lantern.app/Contents"), png = icon(512, margin: 0.1, .systemIndigo, "flame.fill")
+        try fm.createDirectory(at: mac.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        (["CFBundleExecutable": "Lantern", "CFBundleIconFile": "icon"] as NSDictionary).write(to: mac.appendingPathComponent("Info.plist"), atomically: true)
+        func size(_ n: Int) -> Data { withUnsafeBytes(of: UInt32(n).bigEndian) { Data($0) } }
+        try (Data("icns".utf8) + size(png.count + 16) + Data("ic09".utf8) + size(png.count + 8) + png).write(to: mac.appendingPathComponent("Resources/icon.icns"))
+        let windows = [("Dash", icon(256, margin: 0, .systemOrange, "hare.fill")), ("Old School", icon(32, margin: 0, .systemTeal, "book.fill")), ("Mr. Shifty", nil)]
+        for (name, picture) in windows {
+            let game = games[1].appendingPathComponent(name)
+            try fm.createDirectory(at: game.appendingPathComponent("Game"), withIntermediateDirectories: true)
+            try Data("MZ".utf8).write(to: game.appendingPathComponent("Game/\(name).exe"))
+            try picture?.write(to: game.appendingPathComponent("icon.png"))
+            try JSONEncoder().encode(WindowsGame(exe: "Game/\(name).exe")).write(to: game.appendingPathComponent("game.json"))
+        }
+    }
+
+    private func showOne() {
+        let exe = URL(fileURLWithPath: "/Dash.exe"), dash = WindowsSetup.group!.appendingPathComponent("LocalGames/Dash")
+        func program(_ path: String) -> GameChoice.Program { .init(path: path, mac: path.hasSuffix(".app")) }
+        switch show {
+        case "adding":
+            (app.adding, app.preparing, app.preparationStatus) = (Adding(), true, "Adding Dash… 120.4 MB of 1.2 GB")
+        case "needs": app.question = .needsFiles(exe, .beside("UnityPlayer.dll"))
+        case "windows": app.question = .needsFiles(exe, .inWindows("mfc42.dll"))
+        case "installer": app.question = .installer(URL(fileURLWithPath: "/Dash Setup.exe"))
+        case "taken": app.question = .taken(exe, program("Dash.exe"), dash)
+        case "which": app.question = .which(exe, [program("Dash.app"), program("Dash.exe"), program("Editor/Dash Editor.exe")])
+        case "program": app.question = .program(dash, ["Game/Dash.exe", "Game/Editor/Dash Editor.exe"])
+        case "options":   // Y on a controller, one down, one right
+            pad.active = true
+            pad.dispatch(.y)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { pad.dispatch(.down); pad.dispatch(.right) }
+        default: break
+        }
+    }
+}

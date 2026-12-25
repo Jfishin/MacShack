@@ -29,6 +29,14 @@ final class AppModel {
     @ObservationIgnored private var autoLaunched = false
     var ended = false   // Steam quit: MacShack is back, and Big Picture needs a fresh process
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?   // Local Games asks to set up auto-config (AutoConfig.swift)
+
+    // + and Windows games (AddGame.swift). In `games` they stand among the Mac ones; a URL that doesn't end in .app is one.
+    var windowsGames: [URL: WindowsGame] = [:]
+    var picking = false             // Files is open
+    var question: AddQuestion?
+    var adding: Adding?
+    var playing: URL?               // a Windows game that is out in MacShack Play
+    @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for
     @ObservationIgnored private var hostRoot: UIViewController?
 
     // Silent Steam (ShackSteamSilent.h): this process's Steam runs without its UI, for games pinned to the desktop. A
@@ -105,10 +113,11 @@ final class AppModel {
         staged = apps(in: "Staging")
         jitGames = Set(games.filter { ShackInstaller.requiresJIT(atAppPath: $0.path) })
         intelGames = Set(games.filter { ShackInstaller.translates(atAppPath: $0.path) })
+        scanWindows()
     }
 
     // What a tile shows: the folder name, which is also the key for saves, logs and settings.
-    func displayName(_ url: URL) -> String { url.deletingPathExtension().lastPathComponent }
+    func displayName(_ url: URL) -> String { LocalGames.name(of: url) }
 
     private func apps(in folder: String) -> [URL] {
         let dir = Self.documents.appendingPathComponent(folder, isDirectory: true)
@@ -148,6 +157,7 @@ final class AppModel {
     func launch(_ url: URL) {
         guard !busy else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
+        guard url.pathExtension == "app" else { launchWindows(url); return }
         AutoConfig.prepare(game: url)   // remembered/known launch arguments, before Play reads the .args
         let name = displayName(url)
         error = nil
@@ -236,6 +246,7 @@ final class AppModel {
     }
 
     func logURL(for url: URL) -> URL {
+        guard url.pathExtension == "app" else { return url.appendingPathComponent("log.txt") }
         let info = NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist"))
         let exe = info?["CFBundleExecutable"] as? String ?? url.deletingPathExtension().lastPathComponent
         return Self.logs.appendingPathComponent("\(exe).log")
@@ -372,8 +383,8 @@ final class AppModel {
 
     @ObservationIgnored private var silentApp: UInt32?
     @ObservationIgnored private var holds = 0   // the latest hold: an older one's release does not count
-    private func hold() { holds += 1; ShackPlayHold(true) }
-    private func release(after seconds: Double = 0) {
+    func hold() { holds += 1; ShackPlayHold(true) }
+    func release(after seconds: Double = 0) {
         let mine = holds
         Task {
             try? await Task.sleep(for: .seconds(seconds))
@@ -417,7 +428,10 @@ final class AppModel {
     }
 
     // The dock's Steam over an idle silent one: that one quits properly and Big Picture opens in a fresh MacShack.
-    func openSteamAfresh() { openForAnswer(nil, "Steam", why: nil) }
+    func openSteamAfresh() {
+        guard adding == nil else { error = "A game is being added. Open Steam when it is done."; return }   // MacShack starts afresh: the copy would be cut off
+        openForAnswer(nil, "Steam", why: nil)
+    }
 
     // Steam's own UI must take over, and it cannot come up in a Steam that started without it: silent Steam quits, MacShack
     // Play opens MacShack afresh (only another app can), and that one starts Big Picture with the game (resumeForAnswer),
@@ -582,8 +596,12 @@ final class AppModel {
         }
         if let i = args.firstIndex(of: "--launch"), i + 1 < args.count,
            let url = games.first(where: { $0.deletingPathExtension().lastPathComponent == args[i + 1] }) {
-            autoLaunched = true; launch(url)
+            autoLaunched = true; launch(url); return
         }
+        // + without Files: `--add <path in Documents>`; its questions are asked on the screen. `--play-local <Name>`: a Windows
+        // game of Local Games, as its tile starts it.
+        if let path = value("--add") { autoLaunched = true; add(Self.documents.appendingPathComponent(path)); return }
+        if let name = value("--play-local"), let group = WindowsSetup.group { autoLaunched = true; launch(group.appendingPathComponent("LocalGames/\(name)")) }
     }
 }
 
