@@ -199,7 +199,7 @@ extension AppModel {
 
     // A Windows game's tile or pin (launch(_:) has asked for MacShack Play): it runs there without Steam, as Heroic's do.
     func launchWindows(_ url: URL) {
-        let name = displayName(url), logs = Self.logs
+        let name = displayName(url), logs = Self.logs, paired = pairingReady
         error = nil
         guard ShackWindowsGamesSetUp(), let group = WindowsSetup.group else {
             error = "Windows games are not set up yet. Set them up in Settings > Windows Games, then start “\(name)” again."
@@ -217,7 +217,7 @@ extension AppModel {
             playing = url
             // Answered on the bridge's queue: the next start, which takes this run's report away, waits there.
             ShackPlayStart("run", query) { status in
-                let why = Self.ending(status, of: url, group: group, logs: logs)
+                let why = Self.ending(status, of: url, group: group, logs: logs, paired: paired)
                 DispatchQueue.main.async {
                     if status == EAGAIN { self.playing = before } else if self.runs(url) { self.playing = nil }
                     if let why { self.error = why }
@@ -227,14 +227,16 @@ extension AppModel {
     }
 
     // Play's report of the run, or MacShack's own when Play wrote none, becomes the game's log. What is said then, nil: nothing.
-    private nonisolated static func ending(_ status: Int32, of game: URL, group: URL, logs: URL) -> String? {
+    private nonisolated static func ending(_ status: Int32, of game: URL, group: URL, logs: URL, paired: Bool) -> String? {
         if status == EAGAIN { return nil }      // another game is out: the report is that one's, and MacShack has said so
         let play = try? String(contentsOf: group.appendingPathComponent("play-run-play.txt"), encoding: .utf8)
         let report = play ?? (try? String(contentsOf: logs.appendingPathComponent("play-run.txt"), encoding: .utf8)) ?? ""
         try? report.write(to: game.appendingPathComponent("log.txt"), atomically: true, encoding: .utf8)
         let name = "“\(LocalGames.name(of: game))”"
         switch status {
-        case 126: return "\(name) did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
+        case 126:   // with a pairing file MacShack starts JIT, else the player does
+            return "\(name) did not start, because JIT didn't. " + (paired ? "Keep the device unlocked and LocalDevVPN connected, then start it again."
+                                                                          : "Start it again, then enable JIT for MacShack Play in StikDebug.")
         case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
         case ETIMEDOUT: return "\(name) did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."
         case 0:

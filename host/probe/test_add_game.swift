@@ -242,6 +242,7 @@ import SwiftUI
         let blank = "engine: NO frame in 120 s; 0 presents", tail = "\n--- madeira-log.txt (tail)\n"
         let none = "ended without showing anything. View Log in its menu says more.", files = " It may need its other files: add the game's whole folder."
         let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
+        let byHand = "did not start, because JIT didn't. Start it again, then enable JIT for MacShack Play in StikDebug."     // no pairing file
         for (name, status, report, words) in [
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
@@ -249,10 +250,12 @@ import SwiftUI
             ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "Steam asked the program to stop", nil),      // Stop
             ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool, the game does not start", noJIT),
             ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool, the game does not start", noJIT),
+            ("Dash", 126, "JIT: no debugger attached in time: no JIT pool, the game does not start", byHand),
             ("Dash", -1, "MacShack Play: Dash.exe", nil), ("Dash", ENOENT, nil, nil),       // closed in the app switcher; not installed
             ("Dash", EBUSY, nil, "did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."),
             ("Dash", ETIMEDOUT, nil, "did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."),
         ] as [(String, Int32, String?, String?)] {
+            app.pairingReady = words != byHand
             await start(name)
             await end(status, report)
             expect(app.error == words.map { "“\(name)” \($0)" } && app.playing == nil && log(name) == report ?? "MacShack's own lines",
@@ -382,6 +385,7 @@ import SwiftUI
     @ObservationIgnored var prepared: [URL] = []
     // MacShack Play
     @ObservationIgnored var setUp = true
+    @ObservationIgnored var pairingReady = true
     @ObservationIgnored var out: (query: [String: String], ended: ((Int32) -> Void)?)?
     var busy: Bool { preparing }
 
