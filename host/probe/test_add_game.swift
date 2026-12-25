@@ -256,8 +256,12 @@ import SwiftUI
         await until("what was said about Owl goes with it") { app.error == nil }
         expect(!app.mustStop(before: game("Dash")) && app.error == nil && app.shown == 1, "nothing is out: \(app.error ?? "")")
         write("Documents/Logs/play-run.txt", Data("MacShack's own lines".utf8))        // the log when Play wrote none
+        write("in/Tale.exe", exe(subsystem: 3))
+        pick("in/Tale.exe")
+        await done()
         let blank = "engine: NO frame in 120 s; 0 presents", tail = "\n--- madeira-log.txt (tail)\n"
         let none = "ended without showing anything. View Log in its menu says more.", files = " It may need its other files: add the game's whole folder."
+        let text = " It looks like a text game: MacShack has no window for those."
         let black = "stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
         let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
         let byHand = "did not start, because JIT didn't. Start it again, then enable JIT for MacShack Play in StikDebug."     // no pairing file
@@ -265,6 +269,7 @@ import SwiftUI
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
             ("Owl", 0, blank, none), ("Dash", 0, blank + tail + "engine: first frame; images of plain windows", none + files),     // one .exe
+            ("Tale", 0, blank, none + text), ("Tale", 0, blank + "\nengine: 40 images of plain windows", nil),      // some with a window are built so, too
             ("Dash", 0, "engine: NO frame in 120 s: its window fills the whole screen without 3D; 0 presents" + tail, black),
             ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "MacShack asked the program to stop", nil),      // Stop
             ("Dash", 0, "MacShack asked the program to stop\nengine: registry saved", nil),
@@ -280,6 +285,8 @@ import SwiftUI
             expect(app.error == words.map { "“\(name)” \($0)" } && app.playing == nil && log(name) == report ?? "MacShack's own lines",
                    "\(name), \(status), \(report ?? "no report"): \(app.error ?? "nothing said"), \(log(name))")
         }
+        app.delete(game("Tale"), saves: true)
+        await done()
         // No answer: also when MacShack was ended while a game ran, which still does
         await start("Dash")
         await end(ETIMEDOUT, nil)
@@ -354,14 +361,14 @@ import SwiftUI
         try! data.write(to: file)
     }
     static func le(_ n: Int, _ size: Int = 4) -> Data { Data((0..<size).map { UInt8(truncatingIfNeeded: n >> ($0 * 8)) }) }
-    /// A 64-bit Windows program that asks for these files: headers, then one section with their names.
-    static func exe(_ needs: [String] = []) -> Data {
+    /// A 64-bit Windows program (subsystem 3: a text one) that asks for these files: headers, then one section with their names.
+    static func exe(_ needs: [String] = [], subsystem: Int = 2) -> Data {
         let at = 1 << 20
         var table = Data(), names = Data()
         for file in needs { table += Data(count: 12) + le(at + (needs.count + 1) * 20 + names.count) + Data(count: 4); names += Data(file.utf8) + [0] }
         let body = table + Data(count: 20) + names + Data(count: 512)
         var head = Data("MZ".utf8) + Data(count: 58) + le(64) + Data("PE\0\0".utf8) + le(0x8664, 2) + le(1, 2) + Data(count: 12) + le(240, 2) + le(0x22, 2)
-        head += le(0x20B, 2) + Data(count: 58) + le(1024) + Data(count: 4) + le(2, 2) + Data(count: 38) + le(16)
+        head += le(0x20B, 2) + Data(count: 58) + le(1024) + Data(count: 4) + le(subsystem, 2) + Data(count: 38) + le(16)
         head += Data(count: 8) + (needs.isEmpty ? Data(count: 8) : le(at) + le(64)) + Data(count: 14 * 8)
         head += Data(".data\0\0\0".utf8) + le(body.count) + le(at) + le(body.count) + le(1024) + Data(count: 12) + le(0x4000_0040)
         return head + Data(count: 1024 - head.count) + body

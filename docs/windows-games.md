@@ -51,6 +51,7 @@ These don't run:
 - Programs made with .NET Framework, which the engine doesn't have.
 - `.7z` and `.rar` files: unpack them first and add the folder.
 - DOS games that need DOSBox or ScummVM.
+- Text games that run in a console window: MacShack has none.
 - Games without 3D that fill the whole screen: they stay black. Have them run in a window, or try a larger resolution.
 
 ## Removing them
