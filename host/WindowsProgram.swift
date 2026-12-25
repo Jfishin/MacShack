@@ -61,9 +61,12 @@ struct WindowsProgram {
 
     /// What this program needs and `has` doesn't know: a DLL Windows loads before it starts, or its engine's own files.
     /// nil only says that nothing is known to be missing. `has` is asked with lowercase names: the files and folders beside
-    /// the program, and the Windows engine's files for its processor.
-    func missing(file: String, has: (String) -> Bool) -> Missing? {
-        let absent = imports().filter { let n = $0.lowercased(); return !n.hasPrefix("api-ms-") && !n.hasPrefix("ext-ms-") && !has(n) }
+    /// the program, and the Windows engine's files for its processor; nil: not beside it, and the engine isn't there to look in.
+    func missing(file: String, has: (String) -> Bool?) -> Missing? {
+        let absent = imports().filter {
+            let n = $0.lowercased()
+            return !n.hasPrefix("api-ms-") && !n.hasPrefix("ext-ms-") && !(has(n) ?? !Self.isGames(n))
+        }
         if let dll = absent.first(where: { !Self.isWindows($0) }) { return .beside(dll) }
         return starter(file, has) ?? absent.first.map { .inWindows($0) }
     }
@@ -75,11 +78,16 @@ struct WindowsProgram {
                   options: [.regularExpression, .caseInsensitive]) != nil
     }
 
+    /// Never Windows' own or the engine's: Unity's, NW.js' (RPG Maker), Electron's, LÖVE's and Steam's.
+    private static func isGames(_ dll: String) -> Bool {
+        ["unityplayer.dll", "nw_elf.dll", "ffmpeg.dll", "love.dll", "steam_api.dll", "steam_api64.dll"].contains(dll)
+    }
+
     /// What an engine's starter looks for on its own. A program that has it all inside must come out as nil.
-    private func starter(_ file: String, _ has: (String) -> Bool) -> Missing? {
+    private func starter(_ file: String, _ has: (String) -> Bool?) -> Missing? {
         let name = (file as NSString).deletingPathExtension
         func need(_ names: String..., show: String? = nil) -> Missing? {
-            names.contains { has($0.lowercased()) } ? nil : .beside(show ?? names[0])
+            names.contains { has($0.lowercased()) == true } ? nil : .beside(show ?? names[0])
         }
         if innoData == 0 { return need(name + "-1.bin") }
         if sections.contains(where: { $0.name == "pck" }) { return pack == nil ? need(name + ".pck", file + ".pck") : nil }   // Godot
@@ -109,11 +117,11 @@ struct WindowsProgram {
         if data.count - end > 64 << 10 || sections.contains(where: { $0.name.hasPrefix(".enigma") }) { return nil }
         for (words, names) in Self.words where find(words) != nil {
             let names = names.map { $0.replacingOccurrences(of: "*", with: name) }
-            return names.contains { has($0.lowercased()) } ? nil : .beside(names[0])
+            return names.contains { has($0.lowercased()) == true } ? nil : .beside(names[0])
         }
         // .NET 5 and later. The number before this mark says where its files are when they are all in the program.
         if let at = find(Self.dotNet), data.u32(at - 8) == 0, data.u32(at - 4) == 0 {
-            return need(name + ".dll") ?? (has("hostfxr.dll") ? nil : .inWindows("hostfxr.dll"))    // the last: .NET itself
+            return need(name + ".dll") ?? (has("hostfxr.dll") == true ? nil : .inWindows("hostfxr.dll"))    // the last: .NET itself
         }
         return nil
     }

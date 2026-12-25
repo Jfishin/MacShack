@@ -52,8 +52,8 @@ enum LocalGames {
 
     // MARK: what was picked
 
-    // Before any copy. engine: the Windows engine's folder; nil: not set up, no check for missing files. tapped: the .exe
-    // picked before MacShack asked for its folder. chosen: one of the several that an earlier look found.
+    // Before any copy. engine: the Windows engine's folder; nil: not set up, so only what must be the game's own can be missing.
+    // tapped: the .exe picked before MacShack asked for its folder. chosen: one of the several that an earlier look found.
     static func look(at picked: URL, engine: URL?, tapped: String?, chosen: GameChoice.Program? = nil) -> Found {
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
@@ -235,9 +235,9 @@ enum LocalGames {
             "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "ico", "icns", "svg"].contains(kind)
     }
 
-    // What a program's file says against it; nil: nothing. beside: the names next to it, lowercase.
+    // What a program's file says against it; nil: nothing. beside: the names next to it, lowercase; nil: don't ask what is missing.
     private enum Verdict { case no(String), installer, needs(WindowsProgram.Missing) }
-    private static func verdict(_ path: String, beside: [String] = [], engine: URL? = nil) -> Verdict? {
+    private static func verdict(_ path: String, beside: [String]? = nil, engine: URL? = nil) -> Verdict? {
         let file = path.parts.last!, program: WindowsProgram
         do {
             guard let read = try read(path) else { return nil }
@@ -254,9 +254,10 @@ enum LocalGames {
         }
         if program.isDotNet { return .no("“\(file)” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here.") }
         if program.installer != nil { return .installer }
+        guard let beside else { return nil }
         let dlls = engine.map { names(in: $0.appendingPathComponent(program.machine == 0x14C ? "i386-windows" : "arm64ec-windows")) } ?? []
         let there = Set(beside + dlls.map { $0.lowercased() } + ["openal32.dll"])
-        return dlls.isEmpty ? nil : program.missing(file: file) { there.contains($0) }.map { .needs($0) }
+        return program.missing(file: file) { there.contains($0) ? true : dlls.isEmpty ? nil : false }.map { .needs($0) }
     }
     // nil: large and on a stick or a share. Foundation would read all of that into memory; its copy is read instead.
     private static func read(_ path: String) throws -> WindowsProgram? {

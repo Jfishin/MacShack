@@ -56,9 +56,23 @@ import UniformTypeIdentifiers
         }
         check(missing(["MFC42.DLL", "SDL2.dll"]) == .beside("SDL2.dll"), "the game's file first: that can be helped")
         check(missing(["MFC42.DLL"], beside: ["mfc42.dll"]) == nil, "a game that brings it")
+        // Before Windows games are set up nobody knows the engine's files: only a DLL that is a game's for certain is asked for
+        func early(_ program: Data, _ beside: String...) -> WindowsProgram.Missing? { read(program).missing(file: "Game.exe") { beside.contains($0) ? true : nil } }
+        for dll in ["UnityPlayer.dll", "nw_elf.dll", "ffmpeg.dll", "love.dll", "steam_api64.dll"] {
+            check(early(exe(imports: ["KERNEL32.dll", "SDL2.dll", dll])) == .beside(dll) && early(exe(imports: [dll]), dll.lowercased()) == nil, "\(dll), early")
+        }
+        check(early(exe(imports: ["KERNEL32.dll", "SDL2.dll", "MFC42.DLL"])) == nil, "the engine may have them")
+        check(early(exe(sections: [("pck", Data(count: 8))])) == .beside("Game.pck") && early(exe(sections: [(".rdata", wide("data.win"))])) == .beside("data.win"), "Godot, GameMaker, early")
+        check(early(exe(resources: [(10, 201, wide("Arena\\Arena.exe\0"))])) == .beside("Arena.exe") && early(exe(delayed: ["librenpython.dll"])) == .beside("lib"), "folders, early")
+        check(early(exe(sections: [(".data", Data(count: 16) + dotNet)])) == .beside("Game.dll"), ".NET 5 and later, early")
+        check(early(exe(sections: [(".data", Data(count: 16) + dotNet)]), "game.dll") == .inWindows("hostfxr.dll"), "and .NET itself")
         check(missing(["a\nb.dll"]) == nil && missing([String(repeating: "a", count: 300) + ".dll"]) == .beside(String(repeating: "a", count: 260)),
               "names are shown to the player: no line breaks, no novels")
     }
+
+    /// The mark of .NET 5's starter.
+    static let dotNet = Data([0x8B, 0x12, 0x02, 0xB9, 0x6A, 0x61, 0x20, 0x38, 0x72, 0x7B, 0x93, 0x02, 0x14, 0xD7, 0xA0, 0x32,
+                              0x13, 0xF5, 0xB9, 0xE6, 0xEF, 0xAE, 0x33, 0x18, 0xEE, 0x3B, 0x2D, 0xCE, 0x24, 0xB3, 0x6A, 0xAE])
 
     /// Starters that look for their engine's files on their own: alone, with those files, and with everything inside.
     static func engines() {
@@ -100,12 +114,10 @@ import UniformTypeIdentifiers
         let renpy = exe(delayed: ["librenpython.dll"])
         check(missing(renpy) == .beside("lib") && missing(renpy, "lib") == nil, "Ren'Py")
         // .NET 5 and later: a starter for <name>.dll, which needs .NET's own files too; or all of it in one file
-        let mark = Data([0x8B, 0x12, 0x02, 0xB9, 0x6A, 0x61, 0x20, 0x38, 0x72, 0x7B, 0x93, 0x02, 0x14, 0xD7, 0xA0, 0x32,
-                         0x13, 0xF5, 0xB9, 0xE6, 0xEF, 0xAE, 0x33, 0x18, 0xEE, 0x3B, 0x2D, 0xCE, 0x24, 0xB3, 0x6A, 0xAE])
-        let net = exe(sections: [(".data", Data(count: 16) + mark)])
+        let net = exe(sections: [(".data", Data(count: 16) + dotNet)])
         check(missing(net) == .beside("Dash.v2.dll") && missing(net, "dash.v2.dll") == .inWindows("hostfxr.dll"), ".NET 5 and later")
         check(missing(net, "dash.v2.dll", "hostfxr.dll") == nil, "and with its own .NET")
-        check(missing(exe(sections: [(".data", Data(count: 8) + le(90_000) + le(0) + mark)])) == nil, ".NET in one file")
+        check(missing(exe(sections: [(".data", Data(count: 8) + le(90_000) + le(0) + dotNet)])) == nil, ".NET in one file")
         // PyInstaller: its Python is in the archive behind the program, or in _internal (older: beside it)
         let one = exe(tail: pyInstaller(["base_library.zip", "python311.dll"])), folder = exe(tail: pyInstaller(["game"]))
         check(missing(one) == nil && missing(one + Data(count: 9000)) == nil, "PyInstaller in one file, also signed")
