@@ -651,9 +651,10 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         request[@"prefix"] = g_gamePrefix = [compat stringByAppendingPathComponent:@"pfx"];
         request[@"saveRegistry"] = @(isLocal);   // ponytail: Heroic's games need it too, once it has been seen working on a device
         note(@"%@", useSteamProfile(request[@"prefix"]));
-        note(@"%@", ShackWineVCRuntime(request[@"prefix"]));   // before the engine starts: Wine reads system.reg then
         // The five Amazon names out of the registry first, for every start: an earlier game's values must not stay.
         clearAmazon(request[@"prefix"]);
+        NSDictionary<NSString *, NSString *> *amazon = nil;
+        NSUInteger leftOut = 0;
         if (query[@"amazon"].length) {
             // nile's variables for an Amazon game, from the file the host wrote (not the URL: the account's name and
             // entitlement id stay out of logs). The engine filters the Unix environment, so they go in the prefix's
@@ -670,21 +671,21 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                     parent = nil;
                 }
             }
-            NSUInteger leftOut = 0;
-            NSDictionary<NSString *, NSString *> *amazon = PlayAmazonEnvironment(query[@"amazon"],
-                parent ? @[@[parent, @"C:\\macshack\\amazon"]] : @[], &leftOut);
+            amazon = PlayAmazonEnvironment(query[@"amazon"], parent ? @[@[parent, @"C:\\macshack\\amazon"]] : @[], &leftOut);
             [NSFileManager.defaultManager removeItemAtPath:query[@"amazon"] error:NULL];
-            // Written once the engine has seeded the prefix and before its Wine server starts (MadeiraEngine.m): a new
-            // prefix's first start extracts Madeira's template, whose user.reg would replace one written now.
-            NSString *prefix = request[@"prefix"];
-            void (^write)(void) = ^{   // a strong block variable: copied off the stack, as it outlives this scope
-                NSString *registry = PlayRegistryEnvironment(prefix, PlayAmazonKeys(), amazon);
-                note(@"Amazon: %lu settings set (values not shown)%@%@", (unsigned long)(registry ? 0 : amazon.count),
-                     leftOut ? [NSString stringWithFormat:@", %lu folder(s) left out", (unsigned long)leftOut] : @"",
-                     registry ? [@"; registry: " stringByAppendingString:registry] : @"");
-            };
-            request[@"beforeServer"] = write;
         }
+        // Written once the engine has seeded the prefix and before its Wine server starts (MadeiraEngine.m): a new
+        // prefix's first start extracts Madeira's template, whose registry files would replace what is written now.
+        NSString *prefix = request[@"prefix"];
+        void (^write)(void) = ^{   // a strong block variable: copied off the stack, as it outlives this scope
+            note(@"%@", ShackWineVCRuntime(prefix));
+            if (!amazon) return;
+            NSString *registry = PlayRegistryEnvironment(prefix, PlayAmazonKeys(), amazon);
+            note(@"Amazon: %lu settings set (values not shown)%@%@", (unsigned long)(registry ? 0 : amazon.count),
+                 leftOut ? [NSString stringWithFormat:@", %lu folder(s) left out", (unsigned long)leftOut] : @"",
+                 registry ? [@"; registry: " stringByAppendingString:registry] : @"");
+        };
+        request[@"beforeServer"] = write;
         // Madeira's video decoder hands frames over in one format, and Media Foundation here has no converter (no
         // msvproc): it must be the one the game's sink asks for. GameMaker's (data.win beside the game) takes YUY2; with
         // ARGB32 its intro never ended (Victory Heat Rally). ARGB32 for the rest (Unity 6: Kami Quest). madeira.cfg's
