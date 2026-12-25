@@ -72,7 +72,7 @@ struct OnboardingView: View {
         } else {
             VStack(spacing: 14) {
                 Text("Steam").font(.largeTitle.weight(.bold))
-                Text("Set up Valve's macOS Steam client: about 420 MB from Valve, needs 3 GB free. Then Big Picture starts and you sign in with Steam's QR code.")
+                Text("Set up Valve's macOS Steam client: about 410 MB from Valve, needs 3 GB free. Then Big Picture starts and you sign in with Steam's QR code.")
                     .multilineTextAlignment(.center).foregroundStyle(.secondary)
                 HStack(spacing: 12) {
                     Button("Set up Steam") { settingUp = true }.buttonStyle(.borderedProminent)

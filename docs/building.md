@@ -26,7 +26,7 @@ MacShack is source only for now: you build it on a Mac and install it with your 
 - [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN), turned on. Games that need JIT (Unity Mono, Intel and Windows
   games) start only while it is on. It is no longer in the App Store: if you had it before, download it again from your
   purchases; if not, build it from its source, which takes a paid developer account.
-- Free space: Steam is a 420 MB download and its setup needs 3 GB free. Windows games are another 620 MB download; they
+- Free space: Steam is a 410 MB download and its setup needs 3 GB free. Windows games are another 620 MB download; they
   need 3 GB free while they are set up and take about 2 GB after that. Plus your games.
 
 **For MacShack's first run** (it asks for these, sent over with AirDrop):

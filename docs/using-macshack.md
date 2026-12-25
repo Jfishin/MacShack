@@ -8,7 +8,7 @@ MacShack walks you through three steps:
 
 1. **Signing certificate.** AirDrop your `.p12` and enter its password. MacShack signs each game on your device with it.
 2. **Pairing file.** AirDrop `pairingFile.plist`, for JIT.
-3. **Set up Steam.** MacShack downloads Valve's macOS Steam client from Valve (about 420 MB), prepares it on your
+3. **Set up Steam.** MacShack downloads Valve's macOS Steam client from Valve (about 410 MB), prepares it on your
    device and opens Big Picture. Sign in with your Steam account.
 
 After that, MacShack opens to its desktop. The dock has Steam Big Picture, Heroic Games Launcher, Local Games, Files and
