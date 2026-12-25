@@ -48,7 +48,8 @@ import Foundation
         check(!fm.fileExists(atPath: engine.appendingPathComponent("Madeira").path), "Madeira's executable is gone, made a library")
         let header = try! FileHandle(forReadingFrom: engine.appendingPathComponent(WindowsKit.engineLibrary)).read(upToCount: 16)!
         check(header.withUnsafeBytes { $0.load(fromByteOffset: 12, as: UInt32.self) } == 6, "the engine is an MH_DYLIB")
-        for notice in ["LICENSE", "NOTICE", "SOURCE", "notproton/NOTICE", "ntdll.patch.json"] {
+        for notice in ["LICENSE", "NOTICE", "SOURCE", "notproton/NOTICE", "ntdll.patch.json", "licenses/madeira/THIRD-PARTY-NOTICES.md",
+                       "licenses/madeira/LICENSE-BCD.md", "licenses/madeira/LICENSES/AGPL-3.0.txt"] {
             check(fm.fileExists(atPath: root.appendingPathComponent("kit/\(notice)").path), "kit/\(notice) is kept")
         }
         let base = root.resolvingSymlinksInPath().path + "/"
@@ -104,6 +105,8 @@ import Foundation
         try! Data("not ntdll".utf8).write(to: other.appendingPathComponent("arm64ec-windows/ntdll.dll"))
         check((try? WindowsKit.applyPatch(patch, under: other)) == nil, "the detour refuses another ntdll.dll")
 
+        check(WindowsKit.credits[0].license.components(separatedBy: "\n").contains("Includes work from BCD by thebcd69 (https://github.com/thebcd69/bcd-games)"),
+              "BCD's line as its license words it (LICENSE-BCD.md, 4b)")
         check(WindowsKit.credits.count == 6 && WindowsKit.credits.allSatisfy { $0.link.scheme == "https" }, "six credits, each with a link")
         check(WindowsKit.stamp.sha256.count == WindowsKit.downloads.count, "the stamp names every download")
         try? fm.removeItem(at: root.deletingLastPathComponent())

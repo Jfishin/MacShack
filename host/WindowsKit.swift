@@ -22,7 +22,7 @@ enum WindowsKit {
     static let kitVersion = 4
     static let kit = Download(name: "MacShack Windows kit \(kitVersion)",
                               url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-4/macshack-windows-kit-4.zip")!,
-                              sha256: "d220e81a31dbe0079ed632013a4e3b3aeed452e58dfabd543c1e65c128ee4799")
+                              sha256: "105a9319bec72219333e05a026cbb30cc92656808d704470e991788797c4186d")
     // Valve's Steam client packages NotProton v1.0.3 takes Steam's Windows files from (its valve-packages.manifest), from
     // the CDN Steam setup uses (SteamSetup.cdn). Downloaded on this device, never redistributed.
     static let valveCDN = URL(string: "https://client-update.fastly.steamstatic.com/")!
@@ -55,7 +55,11 @@ enum WindowsKit {
     }
     static let credits = [
         Credit(piece: "Windows engine (Wine, FEX and DXMT inside)", maker: "Madeira, by Will Faust",
-               license: "GPL-3.0-or-later with the Madeira Converter Exception; Wine LGPL-2.1-or-later",
+               license: """
+                   GPL-3.0-or-later with the Madeira Converter Exception; Wine LGPL-2.1-or-later.
+                   Includes work from BCD by thebcd69 (https://github.com/thebcd69/bcd-games)
+                   (GPL-3.0) and from MetalSharp by BOR1NG (AGPL-3.0).
+                   """,
                link: URL(string: "https://github.com/willfaust/Madeira")!),
         Credit(piece: "Steam bridge for Windows games", maker: "NotProton", license: "GPL-3.0",
                link: URL(string: "https://github.com/NotProtonNot/NotProton")!),
