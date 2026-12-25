@@ -134,6 +134,11 @@ import SwiftUI
         write("in/Twins/Old School.exe", exe()); write("in/Twins/Young School.exe", exe())
         pick("in/Twins")
         await asked("Which one do you want to add?", "", ["Old School.exe", "Young School.exe"])
+        // Steam came over MacShack while it looked: nothing can be asked there, so that is said
+        pick("in/Twins")
+        app.steamOnScreen = true
+        await nothing("Twins", "The game was not added: MacShack had a question about it while Steam was open. Add it again.")
+        app.steamOnScreen = false
         // Anyway; the name is taken
         let taken = "Replace its files with the new ones? Its saves stay."
         for (tap, all) in [(nil, 1), (1, 2), (0, 2)] {

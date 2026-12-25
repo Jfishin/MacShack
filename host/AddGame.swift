@@ -119,7 +119,9 @@ extension AppModel {
         repeat { try? await Task.sleep(for: .milliseconds(100)) } while UIApplication.shared.connectedScenes.contains { scene in
             (scene as? UIWindowScene)?.windows.contains { $0.rootViewController?.presentedViewController != nil } ?? false
         }
-        if mine?.running != false, !steamOnScreen { question = next }
+        guard mine?.running != false else { return }
+        if !steamOnScreen { question = next }       // Steam came over MacShack meanwhile
+        else if mine != nil { error = "The game was not added: MacShack had a question about it while Steam was open. Add it again." }
     }
 
     // A look writes nothing, so its answer is dropped at once; a copy first removes what it wrote.
