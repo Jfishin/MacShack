@@ -136,23 +136,39 @@ enum GameChoice {
     /// is ("WindowsNoEditor", "Build", "x64") gives way to the program's, then to that of a folder around it. Good as a
     /// folder's name too.
     static func name(_ file: String, program: String? = nil) -> String {
-        let folders = parts(program ?? "").map(tidy), own = folders.suffix(1) + folders.dropLast(), given = tidy(file)
-        let says = vague.contains(letters(tidy(once(file)))) ? [] : [given]        // nor does "windows 2.zip"
-        let title = [given].filter { $0.contains(where: \.isLetter) }                // "Setup 2" is left as "2"
-        return (says + own + title).first { !vague.contains(letters($0)) } ?? (own + [given]).first { !$0.isEmpty } ?? "Game"
+        let folders = parts(program ?? "").map(Name.init), own = folders.suffix(1) + folders.dropLast()
+        let picked = Name(file), isFirst = once(file) == file, first = isFirst ? picked : Name(once(file))
+        // "Hero Quest 2 2.zip" with a "Hero Quest 2" in it is the second download of a sequel, "1945-2" of "1945"
+        let sequel = first.text.last?.isNumber == true && own.contains { letters($0.text) == letters(first.text) }
+        let given = sequel || !picked.says && first.says ? first : picked
+        let isTitle = !isFirst && !first.text.isEmpty && titles.contains(letters(first.text))       // "Run 3", not "windows 2"
+        let names = (first.says ? [given] : []) + own.filter(\.says) + (isTitle ? [given] : []) + own + [given]
+        return names.first { !$0.text.isEmpty }?.text ?? "Game"
+    }
+    /// A name tidied up, and whether it says what the game is called, not only what kind of copy it is: "PC Build", "x86_64", "v1.0".
+    private struct Name {
+        let text: String, says: Bool
+        init(_ file: String) {
+            text = tidy(file)
+            let words = text.split(separator: " ").map { letters(String($0)) }
+            says = !vague.contains(letters(text)) && (words.contains { !vague.contains($0) } || words.allSatisfy(titles.contains))
+                && (tidy("Game-" + file) != "Game" || text.count > 2 && text.allSatisfy(\.isNumber))        // 1945
+        }
     }
     /// The name before a second download got a number: Racer.zip is "Racer 2.zip" on iOS, "Racer-2.zip" on a Mac, else "Racer (1).zip".
+    /// "Racer-1-2.zip" is a version.
     static func once(_ file: String) -> String {
-        file.replacingOccurrences(of: #"([ -]\d{1,2}| ?\(\d{1,2}\))(?=(\.[A-Za-z]\w*)?$)"#, with: "", options: .regularExpression)
+        file.replacingOccurrences(of: #"( \d{1,2}|(?<!-\d{1,2})-\d{1,2}| ?\(\d{1,2}\))(?=(\.[A-Za-z]\w*)?$)"#, with: "", options: .regularExpression)
     }
-    /// Names that say nothing about the game.
-    private static let vague: Set = [
-        "", "game", "launcher", "main", "start", "play", "run", "app", "player", "client", "nw", "setup", "install", "installer",
+    /// Names that say nothing about the game: not even with a number, or a title then, if nothing says more.
+    private static let vague = titles.union([
+        "launcher", "nw", "rpgrt", "setup", "install", "installer",
         "windows", "windowsnoeditor", "win", "win32", "win64", "winunpacked", "standalonewindows", "standalonewindows64", "x64", "x86", "pc",
-        "mac", "macos", "osx", "build", "builds", "release", "final", "export", "output", "dist", "bin", "binaries",
+        "mac", "macos", "osx", "build", "builds", "release", "export", "output", "dist", "bin", "binaries",
         "archive", "files", "download", "downloads", "documents", "desktop", "games", "mygames", "goggames", "programfiles", "steamapps", "common",
         "newfolder", "untitledfolder",
-    ]
+    ])
+    private static let titles: Set = ["", "game", "main", "start", "play", "run", "app", "player", "client", "final"]
 
     private static func tidy(_ file: String) -> String {
         var s = parts(file).last ?? ""
@@ -165,17 +181,17 @@ enum GameChoice {
         // What no name may have, in Windows either, and what is invisible; but emoji and Persian letters need their joiners.
         cut(#"[\p{Cc}[\p{Cf}&&[^\u200C\u200D]]<>:"/\\|?*_]+"#)
         if joined { cut(#"(?<!\d|\b\p{L})\.|\.(?!\d|\p{L}\b)"#) }               // not 1.2 or F.E.A.R
-        let build = #"win(dows)?[ -]?(32|64)?([ -]?bit)?|x(64|86)([ -]64)?|(32|64)[ -]?bit|amd64|ia32"#
+        let build = #"win(dows)?[ -]?(32|64)?([ -]?bit)?([ -]shipping)?|x(64|86)([ -]64)?|(32|64)[ -]?bit|amd64|ia32"#
             + (joined ? "|pc|gog|mac(os)?|osx|universal|arm64|portable|release|final" : "")
         let version = #"(((v|ver|version|build)[ .-]?)?\d+\.[\d.]*\d[a-z]{0,2}\d*|((?-i:v)|(ver|version|build)[ .-]?)\d+[a-z]?"#
-            + (joined ? #"|\d+([ -]\d+)+"# : "") + #")([ -]?(alpha|beta|rc|hotfix)\d*)?"#
-        let note = #"[(\[](?>(\#(build)|\#(version)|\d{1,2}(?!\d)|\d{5,})[ ,-]*)+[)\]]\s*$"#       // "(1)", "[Windows v1.2]"
-        for _ in 0..<8 {
+            + (joined ? #"|(?>\d+([ -]\d+)+)"# : "") + #")([ -]?(alpha|beta|rc|hotfix)\d*)?"#
+        let note = #"[(\[](?>(\#(build)|\#(version)|\d{1,2}(?!\d)|\d{5,})[ ,-]*)+[)\]]"#             // "(1)", "[Windows v1.2]"
+        for _ in 0..<8 {                                                        // with a second download's number: "1.0-2"
             let was = s
-            cut(note + #"|(?<![\s.-])[\s.-]+(\#(build)|\#(version)|setup|install(er)?)\s*$"#, "")
+            cut(#"(\#(note)|(?<![\s.-])[\s.-]+(\#(build)|\#(version)|setup|install(er)?))([ -]\d{1,2})?\s*$"#, "")
             if s == was { break }
         }
-        cut(#"^\s*(setup|install(er)?)[\s-]+"#)
+        cut(#"^\s*(setup|install(er)?)[\s-]+(?!\d{1,2}$)"#)                     // not "Setup 2"
         if joined, s == s.lowercased() || s.filter({ $0 == "-" }).count > 1 { cut(#"(?<=\w)-(?=\w)"#) }     // not Half-Life
         // MyGame, NieRAutomata, Racer2; not BALLxPIT
         if joined { cut(#"(?-i)(?<=\p{Ll})(?=\p{Lu}\p{Ll})|(?<=\p{Lu})(?=\p{Lu}\p{Ll}{2})|(?<=\p{Ll}{3})(?=\d+$)"#) }

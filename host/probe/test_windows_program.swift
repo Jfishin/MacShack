@@ -374,7 +374,19 @@ import UniformTypeIdentifiers
             ("Archive.zip", "Binaries/Win64/Game.exe", "Game"), ("Cave Run", "Game.exe", "Cave Run"), ("Build", "Game.exe", "Game"),
             ("windows-2.zip", "Dusk.exe", "Dusk"), ("Game 2.zip", "Hero Quest/Game.exe", "Hero Quest"), ("Racer-2.exe", nil, "Racer-2"),     // a second download's number
             ("Run 3", "game.exe", "Run 3"), ("Run 3", "Hero Quest/game.exe", "Hero Quest"),        // or a title, if nothing says more
-            ("Setup 2.zip", "Game.exe", "Game"), ("Installer 3", "Game.exe", "Game"),              // a number alone is none
+            ("Setup 2.zip", "Game.exe", "Game"), ("Installer 3", "Game.exe", "Game"),              // but these are never one
+            ("windows 2.zip", "Game.exe", "Game"), ("Archive 2.zip", "Game.exe", "Game"), ("New Folder 2", "Game.exe", "Game"), ("Setup_x64 2.zip", "Setup.exe", "Setup"),
+            ("Setup 2.exe", "Setup 2.exe", "Setup 2"), ("\u{265E} 64.zip", "Game.exe", "\u{265E} 64"), ("Final Run.zip", "Dusk.exe", "Final Run"),
+            // Several such words, or a version
+            ("WindowsBuild.zip", "Dusk.exe", "Dusk"), ("PC Build", "Game.exe", "Game"), ("Final Build 2.zip", "Dusk.exe", "Dusk"), ("v1.0.zip", "Dusk.exe", "Dusk"),
+            ("1.0.0.zip", "Game.exe", "Game"), ("x86_64.zip", "Dusk.exe", "Dusk"), ("Archive.zip", "v1.0/Game.exe", "Game"),
+            // The number of a second download stands behind the version, or behind a title's own number that the .zip's folder has, too
+            ("racer-1.0 2.zip", "Game.exe", "racer"), ("racer-1.0-2.zip", "Game.exe", "racer"), ("racer_v1.2_win64 2.zip", nil, "racer"),
+            ("Cave Run (Windows 64-bit) 2.zip", nil, "Cave Run"), ("Hero Quest 2 2.zip", "Hero Quest 2/Game.exe", "Hero Quest 2"),
+            ("Hero_Quest_2-2.zip", "Hero Quest 2/Game.exe", "Hero Quest 2"), ("racer-1-2.zip", "Game.exe", "racer"), ("1945-2.zip", "Game.exe", "1945"), ("1945-1-2.zip", "Game.exe", "1945"),
+            ("Run-1-2.zip", "Moth.exe", "Moth"), ("404_1_0_2.zip", "start.exe", "404"),
+            // Programs that are called the same in every game of an engine
+            ("Windows.zip", "Racer/Binaries/Win64/Racer-Win64-Shipping.exe", "Racer"), ("Archive.zip", "Hero Quest/RPG_RT.exe", "Hero Quest"),
             // Joined emoji and letters stay so. Nothing else that is invisible does, nor a joiner that joins nothing
             ("\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family.zip", nil, "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467} Family"), ("می\u{200C}خواهم.exe", nil, "می\u{200C}خواهم"),
             ("a\u{200B}b\u{FEFF}c\u{200F}.exe", nil, "a b c"), ("\u{200D}Dash\u{200C}.exe", nil, "Dash"), ("\u{200C}\u{200D}", "Dusk.exe", "Dusk"), ("\u{200D}", nil, "Game"),

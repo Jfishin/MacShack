@@ -558,11 +558,13 @@ import zlib
             let game = try add("again/\(file).zip")
             check(LocalGames.name(of: game) == name, "\(file): \(game)")
             for number in [" 2", "-2"] { asks("again/\(file)\(number).zip", name) }
-            // Another game whose .zip had that name too
+            // Another program in one: a game of its own, unless the .zip says it is the same game
             zip("other/\(file) 2.zip", ["Moth.exe": exe(), "a": Data()])
-            let other = try add("other/\(file) 2.zip")
-            check(LocalGames.name(of: other) == (file == "windows" ? "Moth" : "hopper-windows 2"), "\(file) 2: \(other)")
-            try LocalGames.delete(other, saves: true)
+            if file == "windows" {
+                let other = try add("other/\(file) 2.zip")
+                check(LocalGames.name(of: other) == "Moth", "\(file) 2: \(other)")
+                try LocalGames.delete(other, saves: true)
+            } else { asks("other/\(file) 2.zip", name) }
             try LocalGames.delete(game, saves: true)
         }
         for (folder, program) in ["Rat": "Rat.exe", "Rat 2": "Rat 2.exe", "Rat 3": "Rat.exe"] { write("again/\(folder)/\(program)", exe()); write("again/\(folder)/a") }
