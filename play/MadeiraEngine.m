@@ -1,4 +1,5 @@
 #import "MadeiraEngine.h"
+#import "PlayD3DMetal.h"
 #import "PlayOptions.h"
 #import "PlaySetup.h"
 #import <Metal/Metal.h>
@@ -93,6 +94,13 @@ static kern_return_t imageMap(vm_map_t task, mach_vm_address_t *address, mach_vm
         vm_deallocate(mach_task_self(), held, gImageSize);
     if (gLowHeld && !(flags & VM_FLAGS_ANYWHERE)) giveLow(*address, size);
     return gMachVmMap(task, address, size, mask, flags, object, offset, copy, cur, max, inheritance);
+}
+
+uint64_t PlayAddressesLeft(void) {
+    task_vm_info_data_t vi = {0};
+    mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
+    task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vi, &n);
+    return vi.max_address - vi.min_address - vi.virtual_size;
 }
 
 // One of the engine's imports pointed at Play's function instead (fishhook wants the image's slide).
@@ -558,6 +566,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("DXMT_WSI_MODE_TABLE", "1", 0);
     NSString *il2cpp = [[request[@"gameExe"] stringByDeletingLastPathComponent] stringByAppendingPathComponent:@"GameAssembly.dll"];
     if (il2cpp && [NSFileManager.defaultManager fileExistsAtPath:il2cpp]) setenv("MADEIRA_REAL_SUSPEND", "1", 0);
+    BOOL d3dm = getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm");
+    if (d3dm) PlayD3DMetalWatch();   // it is loaded with the game's Direct3D
     if (quiet) *quiet = 1;
     trapHandler();   // a later brk (no debugger now) is skipped instead of killing us, as in Madeira's app
 
@@ -578,7 +588,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         int intent = mode == 1 || mode == 3 ? 60 : panel;
         // The D3DMetal engine presents through Apple's D3DMetal, not DXMT, so DXMT's pacing never caps it (a 60 cap ran at
         // 120, iPad 12-11): D3DMetal's own cap instead, read when it makes its device.
-        if (getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm")) {
+        if (d3dm) {
             int cap = mode == 1 ? 60 : mode == 3 ? 30 : mode == 4 ? 40 : mode == 0 ? panel : 0;
             if (cap) setenv("D3DM_MAX_FPS", [NSString stringWithFormat:@"%d", cap].UTF8String, 1); else unsetenv("D3DM_MAX_FPS");
             [o appendFormat:@"engine: D3DMetal frame cap %@\n", cap ? @(cap) : @"off"];
@@ -614,9 +624,9 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         task_vm_info_data_t vi = {0}; mach_msg_type_number_t n = TASK_VM_INFO_COUNT;
         task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&vi, &n);
         // Addresses can run out long before memory: what is left of all that iOS gives an app.
-        NSString *line = [NSString stringWithFormat:@"%@ presents %llu footprint %llu MB limit %llu MB, addresses left %llu MB\n", NSDate.date, presents(),
-                          vi.phys_footprint >> 20, (vi.phys_footprint + os_proc_available_memory()) >> 20,
-                          (vi.max_address - vi.min_address - vi.virtual_size) >> 20];
+        NSString *lists = PlayListCount() ? [NSString stringWithFormat:@", %u command lists", PlayListCount()] : @"";
+        NSString *line = [NSString stringWithFormat:@"%@ presents %llu footprint %llu MB limit %llu MB, addresses left %llu MB%@\n", NSDate.date, presents(),
+                          vi.phys_footprint >> 20, (vi.phys_footprint + os_proc_available_memory()) >> 20, PlayAddressesLeft() >> 20, lists];
         [line writeToFile:[docs stringByAppendingPathComponent:@"engine-status.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
     });
     dispatch_resume(status);
@@ -650,7 +660,6 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // frame, counted once a Heroic game's setup steps are over (setupStarted, play/PlaySetup.h): installers draw nothing.
     // D3DMetal presents on its own, which the engine's frame count never sees: no first-frame limit on that engine (it
     // ended every game at 2 min, Go Mecha Ball on the iPad 12-11), the program's exit ends the run.
-    BOOL d3dm = getenv("MACSHACK_ENGINE") && !strcmp(getenv("MACSHACK_ENGINE"), "d3dm");
     double seconds = [request[@"seconds"] doubleValue] ?: (game ? 86400 : 20);
     NSString *setupStarted = request[@"setupStarted"];
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
@@ -681,6 +690,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         : setupStarted && clock > start ? [NSString stringWithFormat:@"NO frame in 120 s after the setup steps (over at %.1f s)", clock - start]
         : g_black ? @"NO frame in 120 s: its window fills the whole screen without 3D" : @"NO frame in 120 s",   // MacShack looks for these words
         n, first && !d3dm ? [NSString stringWithFormat:@", %.1f fps", n / (CFAbsoluteTimeGetCurrent() - first)] : @""];
+    if (d3dm) [o appendFormat:@"engine: D3DMetal: %@\n", PlayListReport()];
     if (plainFrames && plainFrames()) [o appendFormat:@"engine: %llu images of plain windows\n", plainFrames()];
     [o appendFormat:@"--- madeira-log.txt (tail)\n%@\n", logTail([docs stringByAppendingPathComponent:@"madeira-log.txt"], 6000)];
     return o;
