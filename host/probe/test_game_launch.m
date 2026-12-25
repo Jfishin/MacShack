@@ -55,6 +55,8 @@ int main(void) {
         check([fixed isEqual:(@[@"--verbose", @"-x", @"--rendering-driver", @"metal", @"--rendering-method", @"forward_plus"])] && jit == 64,
               "a known fix replaces Steam's option and its value");
         check([ShackLaunchArgs(@{@"args": @[@"-x"], @"fixArgs": @[]}, &watch, &jit, &trace) isEqual:@[@"-x"]], "no fix: Steam's arguments as given");
+        check([ShackLaunchArgs(@{@"args": @[@"--shack-env=SHACK_TEST_FIX=0", @"-x"], @"fixArgs": @[@"--shack-env=SHACK_TEST_FIX=1"]}, &watch, &jit, &trace) isEqual:@[@"-x"]] &&
+              !strcmp(getenv("SHACK_TEST_FIX") ?: "", "1"), "a fix of variables only: set, over Steam's own, and Steam's arguments as given (Dome Keeper)");
         // The pad: an SDL2 whose mappings know the 360 pad by the old id and no Xbox Wireless one gets the 360 pad.
         NSString *old = [dir stringByAppendingPathComponent:@"Titan.app"], *sdl = @"Contents/Frameworks/SDL2.framework/Versions/A";
         [fm createDirectoryAtPath:[old stringByAppendingPathComponent:sdl] withIntermediateDirectories:YES attributes:nil error:NULL];

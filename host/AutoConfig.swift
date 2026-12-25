@@ -7,7 +7,10 @@ enum AutoConfig {
     // Hand-found fixes, by CFBundleIdentifier.
     static let known: [String: [String]] = [
         "com.johnpywell.fountains": ["--rendering-driver", "opengl3_angle", "--accessibility", "disabled"],   // Godot 4.5 Compatibility
-        "com.bippinbits": ["--rendering-driver", "opengl3_angle"],   // Dome Keeper: Godot 4.3 Compatibility, from Steam (the rule below is Local Games')
+        // Dome Keeper: Godot 4.3 Compatibility in a build without ANGLE, so desktop OpenGL. On ShackGL, whose new shaders
+        // take a tenth of metalgldrv's time (which draws it too: add SHACK_GL=metalgldrv). A variable only: the id names
+        // the studio, not the game.
+        "com.bippinbits": ["--shack-env=SHACK_OPENGL=1"],
         // Godot 4 Mobile deadlock on 6 cores; Metal named, since Steam's own launch entry asks for native OpenGL
         "com.walaber.garagerally": ["--rendering-driver", "metal", "--rendering-method", "forward_plus"],
         // arm64 Solar2D/CoronaCards: OpenGL only, through ShackGL's CGL; and everything on UIKit's main thread, as on a Mac

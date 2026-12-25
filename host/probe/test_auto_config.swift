@@ -48,6 +48,11 @@ import Foundation
 
         // A game Steam starts gets the known fix through the launch note (ShackSteamClient.m), an unknown one nothing.
         check(ShackAutoConfigKnownArgs(garage.path as NSString) as? [String] == ["--rendering-driver", "metal", "--rendering-method", "forward_plus"], "known fix for a Steam launch")
+        // Dome Keeper's build has no ANGLE to ask for. Variables only: the id names the studio, and an option would pick the
+        // renderer of its other games too.
+        let dome = app(root, "Dome Keeper", id: "com.bippinbits")
+        let domeFix = ShackAutoConfigKnownArgs(dome.path as NSString) as? [String] ?? []
+        check(domeFix.contains("--shack-env=SHACK_OPENGL=1") && domeFix.allSatisfy { $0.hasPrefix("--shack-env=") }, "Dome Keeper: OpenGL on, variables only")
 
         // Unknown game with defaults: untouched, nothing remembered.
         let plain = app(root, "Plain", id: "com.example.plain")
