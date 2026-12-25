@@ -20,10 +20,10 @@ import Foundation
 //   replace  as add, but with the old Game's saves; before it moves in, the old one is deleted, its Game moved to .incoming
 //   cleanUp  Game goes where there is no record, Kept where there is one
 struct WindowsGame: Codable, Equatable {
-    var exe: String?          // "Game/x.exe", or "pfx/drive_c/…" once installed
+    var exe: String?          // "Game/x.exe"; "pfx/drive_c/…" once MacShack can run installers
     var added = Date()        // no file that came with the game is newer
     var alone = false         // one .exe, nothing beside it
-    var installer: Bool?      // its next start installs
+    var installer: Bool?      // for then, never set yet: its next start installs
 }
 
 enum LocalGames {
