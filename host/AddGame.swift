@@ -270,8 +270,8 @@ extension AppModel {
         case 126:   // with a pairing file MacShack starts JIT, else the player does
             return "\(name) did not start, because JIT didn't. " + (paired ? "Keep the device unlocked and LocalDevVPN connected, then start it again."
                                                                           : "Start it again, then enable JIT for MacShack Play in StikDebug.")
-        case ENOMEM: return "\(name) can't run on this device. It is made with Unreal Engine 5.8 or later, which wants more address space in one "
-            + "piece than iOS gives an app here."
+        case ENOMEM: return "\(name) can't run on this device. It wants more address space in one piece than iOS gives an app here, as games made "
+            + "with Unreal Engine 5.8 or later do."
         case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
         // Or the game runs: MacShack was ended meanwhile and doesn't know of it, and Play doesn't listen to a second start.
         case ETIMEDOUT: return "MacShack Play did not answer. If a game is still running there, quit it first. If not, close MacShack Play in the app "

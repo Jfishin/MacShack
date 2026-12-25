@@ -742,19 +742,22 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     }
     NSArray<NSDictionary *> *setup = request[@"game"] && query[@"setup"].length ? stageSetup(query[@"setup"], request, install) : nil;
     if (query[@"steam"].length) setenv("WINEDLLOVERRIDES", "steamclient=n;steamclient64=n;lsteamclient=b", 1);   // NotProton's
+    // An app's free address space lies between 448 GB and the end of its map, 512 GB. On some devices that is 454: no room for the
+    // 48 GB in one piece that some games begin with. The engine refused them there, too, which then says nothing.
+    task_vm_info_data_t map; mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
+    BOOL room = task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&map, &count) != KERN_SUCCESS || map.max_address >= 512ull << 30;
     // A Steam game's settings (its launch options' KEY=VALUE tokens, Properties > Compatibility): the engine's own
     // variables are set before Play's defaults in MadeiraEngineRun, which never replace one that is set.
     // A test run's (--play-options) are the same tokens, without a per-game file.
-    NSString *options = request[@"game"] ? ShackPlayOptionsFor(exe, query[@"options"]) : query[@"options"];
+    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *options = query[@"options"];
+    if (request[@"game"])
+        options = ShackPlayOptionsFor(exe, options, compat, room ? [docs stringByAppendingPathComponent:@"madeira-log.txt"] : nil, ^(NSString *line) { note(@"%@", line); });
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
-    // An app's free address space lies between 448 GB and the end of its map, 512 GB. On some devices that is 454.
-    task_vm_info_data_t map; mach_msg_type_number_t count = TASK_VM_INFO_COUNT;
-    if ([options containsString:@"MACSHACK_BIGBLOCK=1"] &&
-        task_info(mach_task_self(), TASK_VM_INFO, (task_info_t)&map, &count) == KERN_SUCCESS && map.max_address < 512ull << 30) {
+    if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
         note(@"no 48 GB of address space in one piece: the game does not start");
-        doesNotStart(@"This game can't run on this device. It is made with Unreal Engine 5.8 or later, "
-                     "which wants more address space in one piece than iOS gives an app here.", ENOMEM);
+        doesNotStart(@"This game can't run on this device. It wants more address space in one piece "
+                     "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
         return;
     }
     __block CAMetalLayer *layer;

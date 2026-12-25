@@ -15,20 +15,36 @@ static NSMutableDictionary *apply(NSString *tokens, NSString *config) {
     return request;
 }
 
-// What MacShack adds for the program at `path`, in a game's folder that holds `files`: a path and the words in it, as Unreal
-// has them (UTF-16) between other bytes.
-static NSString *added(NSDictionary<NSString *, NSString *> *files, NSString *path, NSString *options) {
-    NSString *game = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+// A game's folder with `files` (a path and what is in it) in the data folder "Garden", and the engine's log beside it.
+static NSData *bit8(NSString *words) { return [words dataUsingEncoding:NSUTF8StringEncoding]; }
+static NSData *bit16(NSString *words) { return [words dataUsingEncoding:NSUTF16LittleEndianStringEncoding]; }
+// The fixed part of an Unreal program's version resource: its mark, its own version, the engine's.
+static NSData *made(uint16_t major, uint16_t minor) { return [NSData dataWithBytes:(uint16_t[]){0x04bd, 0xfeef, 0, 1, minor, major, 0, 4} length:16]; }
+static NSString *gFolder, *gSaid;
+static void game(NSDictionary<NSString *, NSData *> *files, NSString *log) {
+    if (gFolder) [NSFileManager.defaultManager removeItemAtPath:gFolder error:nil];
+    gFolder = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    [NSFileManager.defaultManager createDirectoryAtPath:[gFolder stringByAppendingPathComponent:@"Garden/Game"] withIntermediateDirectories:YES attributes:nil error:nil];
     for (NSString *file in files) {
         NSMutableData *program = [NSMutableData dataWithLength:4097];   // an odd offset, too
-        [program appendData:[files[file] dataUsingEncoding:NSUTF16LittleEndianStringEncoding]];
-        NSString *at = [game stringByAppendingPathComponent:file];
+        [program appendData:files[file]];
+        NSString *at = [[gFolder stringByAppendingPathComponent:@"Garden/Game"] stringByAppendingPathComponent:file];
         [NSFileManager.defaultManager createDirectoryAtPath:at.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:nil];
         [program writeToFile:at atomically:NO];
     }
-    NSString *tokens = ShackPlayOptionsFor([game stringByAppendingPathComponent:path], options);
-    [NSFileManager.defaultManager removeItemAtPath:game error:nil];
-    return tokens;
+    [bit8(log) writeToFile:[gFolder stringByAppendingPathComponent:@"madeira-log.txt"] atomically:NO];
+}
+// What MacShack adds for the program at `path` of that game, and what it says about it.
+static NSString *tokensBy(NSString *log, NSString *path, NSString *options) {
+    NSString *data = [gFolder stringByAppendingPathComponent:@"Garden"];
+    gSaid = @"";
+    return ShackPlayOptionsFor([[data stringByAppendingPathComponent:@"Game"] stringByAppendingPathComponent:path], options, data, log,
+                               ^(NSString *line) { gSaid = [gSaid stringByAppendingFormat:@"%@\n", line]; });
+}
+static NSString *tokens(NSString *path, NSString *options) { return tokensBy([gFolder stringByAppendingPathComponent:@"madeira-log.txt"], path, options); }
+static NSString *added(NSDictionary<NSString *, NSData *> *files, NSString *path, NSString *options) {
+    game(files, @"");
+    return tokens(path, options);
 }
 
 int main(void) {
@@ -67,21 +83,56 @@ int main(void) {
     apply(@"MACSHACK_SYNC=wine", config);   // the settings went back: last run's file goes
     CHECK([gEnv isEqual:@{@"MADEIRA_FASTSYNC": @"0"}] && ![NSFileManager.defaultManager fileExistsAtPath:config]);
 
-    // Unreal Engine 5.8's allocator, by its name in the game: one piece of 48 GB is kept free for it.
+    // Unreal Engine 5.8's allocator, by its name in the game: one piece of 48 GB is kept free for it. 5.8 has the name in 8-bit
+    // text (its own Shipping player, 5.8.4), the versions before it in UTF-16 (a Development build, 5.6.1).
     NSString *binned3 = @"FMallocBinned3 Attempt to free an unrecognized small block %p", *binned2 = @"FMallocBinned2 Attempt to free an unrecognized block %p";
     NSString *shipping = @"Garden/Binaries/Win64/Garden-Win64-Shipping.exe", *block = @"MACSHACK_BIGBLOCK=1 ";
-    NSDictionary *garden = @{@"Garden.exe": @"Garden", shipping: binned3, @"Garden/Content/Paks/Garden.pak": @"pak"};
-    CHECK([added(garden, shipping, nil) isEqual:block]);
-    CHECK([added(garden, @"Garden.exe", @"MACSHACK_FPS=30") isEqual:@"MACSHACK_BIGBLOCK=1 MACSHACK_FPS=30"]);   // Unreal's start program
-    for (NSString *own in @[@"MACSHACK_FPS=30 MACSHACK_BIGBLOCK=0", @"MACSHACK_BIGBLOCK=1"]) CHECK([added(garden, shipping, own) isEqual:own]);   // the player's word
-    CHECK(added(@{@"Garden.exe": @"Garden", shipping: binned2}, @"Garden.exe", nil) == nil);   // 4.22 to 5.7
-    // Its Development builds, which many small games come as, have both by the engine's version: 5.8 is the first to use it.
+    for (NSData *name in @[bit8(binned3), bit16(binned3)]) {
+        NSDictionary *garden = @{@"Garden.exe": bit8(@"Garden"), shipping: name, @"Garden/Content/Paks/Garden.pak": bit8(@"pak")};
+        CHECK([added(garden, shipping, nil) isEqual:block] && [gSaid containsString:@"Garden-Win64-Shipping.exe"]);
+        CHECK([added(garden, @"Garden.exe", @"MACSHACK_FPS=30") isEqual:@"MACSHACK_BIGBLOCK=1 MACSHACK_FPS=30"]);   // Unreal's start program
+        for (NSString *own in @[@"MACSHACK_FPS=30 MACSHACK_BIGBLOCK=0", @"MACSHACK_BIGBLOCK=1"]) CHECK([added(garden, shipping, own) isEqual:own]);   // the player's word
+    }
+    CHECK(added(@{@"Garden.exe": bit8(@"Garden"), shipping: bit16(binned2)}, @"Garden.exe", nil) == nil);   // 4.22 to 5.7
+    CHECK([gSaid containsString:@"Garden-Win64-Shipping.exe"]);   // what was looked at, for the report
+    // Its Development builds, which many small games come as, have both by the engine's version: 5.8 is the first to use it. So
+    // has a Shipping build that its maker gave a plain name.
     NSString *development = @"Garden/Binaries/Win64/Garden.exe", *both = [binned2 stringByAppendingString:binned3];
-    for (NSArray *c in @[@[@"++UE4+Release-4.27", @NO], @[@"++UE5+Release-5.7-CL-1", @NO], @[@"++UE5+Release-5.8", @YES], @[@"++UE5+Release-5.10-CL-1", @YES], @[@"", @NO]])
-        CHECK([added(@{development: [both stringByAppendingString:c[0]]}, development, nil) isEqual:block] == [c[1] boolValue]);
+    for (NSArray *c in @[@[made(4, 27), @NO], @[made(5, 7), @NO], @[made(5, 8), @YES], @[made(5, 10), @YES], @[made(1, 9), @NO], @[bit8(@""), @NO], @[[made(5, 8) subdataWithRange:NSMakeRange(0, 10)], @NO]])
+        for (NSData *names in @[bit8(both), bit16(both)]) {
+            NSMutableData *program = [names mutableCopy];
+            [program appendData:c[0]];
+            CHECK([added(@{development: program}, development, nil) isEqual:block] == [c[1] boolValue]);
+        }
+    // A game without C++ code runs in Unreal's own player, which lies in Engine.
+    CHECK([added(@{@"Garden.exe": bit8(@"Garden"), @"Garden/Content/Paks/Garden.pak": bit8(@"pak"), @"Engine/Binaries/Win64/UnrealGame-Win64-Shipping.exe": bit8(binned3)},
+                 @"Garden.exe", nil) isEqual:block]);
     // Only the game's own program counts, and only in Unreal's folders: not the engine's tools, nor a game of another kind.
-    CHECK(added(@{@"Garden.exe": @"Garden", shipping: binned2, @"Engine/Binaries/Win64/CrashReportClient-Win64-Shipping.exe": binned3}, @"Garden.exe", nil) == nil);
-    CHECK(added(@{@"Game-Shipping.exe": binned3}, @"Game-Shipping.exe", nil) == nil && added(@{}, @"Gone.exe", @"MACSHACK_FPS=30").length == 15);
+    CHECK(added(@{@"Garden.exe": bit8(@"Garden"), shipping: bit16(binned2), @"Engine/Binaries/Win64/CrashReportClient-Win64-Shipping.exe": bit8(binned3)}, @"Garden.exe", nil) == nil);
+    CHECK(added(@{@"Game-Shipping.exe": bit8(binned3)}, @"Game-Shipping.exe", nil) == nil && !gSaid.length && added(@{}, @"Gone.exe", @"MACSHACK_FPS=30").length == 15);
+
+    // Whatever its program holds: the engine's log says that it refused this game such a block. From then on the game has it.
+    NSString *(^started)(NSString *) = ^(NSString *name) { return [NSString stringWithFormat:@"[main-exe] open_dll_file('/private/var/AppGroup/1/LocalGames/%@/pfx/dosdevices/c:/Games/Game/Garden.exe') = 0x0\n[jit-pool] ...\n", name]; };
+    NSString *refused = @"[jumbo#1] +0ms tid=1 wtid=002c peb=0x1 nrip=0x7 grip=0x0 size=0xc00000000 (49152 MB) hint=0x0 -> 0x0 st=0xc0000017 | granted=0 MB ok=0 fail=1\n";
+    NSString *given = @"[jumbo#1] +0ms tid=1 wtid=002c peb=0x1 nrip=0x7 grip=0x0 size=0xc00000000 (49152 MB) hint=0x0 -> 0x7400000000 st=0x0 | granted=49152 MB ok=1 fail=0\n";
+    NSString *smaller = @"[jumbo#1] +0ms tid=1 wtid=002c peb=0x1 nrip=0x7 grip=0x0 size=0x4000000000 (262144 MB) hint=0x0 -> 0x0 st=0xc0000017 | granted=0 MB ok=0 fail=1\n";
+    NSDictionary *plain = @{@"Garden.exe": bit8(@"Garden")};
+    NSArray *logs = @[@[@[started(@"Garden"), refused], @YES],
+                      @[@[started(@"Garden"), started(@"Garden"), refused, started(@"Garden"), started(@"Other"), refused, started(@"Other")], @YES],
+                      @[@[started(@"Other"), refused, started(@"Garden"), given, smaller, started(@"Garden 2"), refused, started(@"My Garden"), refused], @NO],
+                      @[@[refused, started(@"Garden")], @NO], @[@[@""], @NO]];
+    for (NSArray *c in logs) {
+        game(plain, [c[0] componentsJoinedByString:@""]);
+        CHECK(tokensBy(nil, @"Garden.exe", nil) == nil);   // a device without room for the block refuses it to every game
+        CHECK([tokens(@"Garden.exe", nil) isEqual:block] == [c[1] boolValue] && (gSaid.length != 0) == [c[1] boolValue]);
+        [bit8(started(@"Garden")) writeToFile:[gFolder stringByAppendingPathComponent:@"madeira-log.txt"] atomically:NO];   // the log began anew
+        CHECK([tokens(@"Garden.exe", @"MACSHACK_FPS=30") hasPrefix:block] == [c[1] boolValue]);
+        CHECK([tokens(@"Garden.exe", @"MACSHACK_BIGBLOCK=0") isEqual:@"MACSHACK_BIGBLOCK=0"] && tokensBy(nil, @"Garden.exe", nil) == nil);
+    }
+    game(plain, @"");
+    [NSFileManager.defaultManager removeItemAtPath:[gFolder stringByAppendingPathComponent:@"madeira-log.txt"] error:nil];   // Play's first start
+    CHECK(tokens(@"Garden.exe", nil) == nil);
+    [NSFileManager.defaultManager removeItemAtPath:gFolder error:nil];
 
     apply(@"MACSHACK_BIGBLOCK=1", config);   // before the emulator's own area, which then is 4 GB instead of 16
     CHECK([[NSString stringWithContentsOfFile:config encoding:NSUTF8StringEncoding error:nil] isEqual:@"jumbo-mb = 49152\njumbo-first = 1\narena-mb = 4096\n"]);

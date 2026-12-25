@@ -21,7 +21,9 @@ void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *requ
                            void (*set)(const char *name, const char *value));
 
 // `options`, a game's settings as above, and before them what the program `exe` needs and they don't say:
-// MACSHACK_BIGBLOCK=1 for a game made with Unreal Engine 5.8 or later. Reads that game's program through once.
-NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options);
+// MACSHACK_BIGBLOCK=1 for a game made with Unreal Engine 5.8 or later, by the memory allocator's name in its program (read
+// through once), and for any game that the engine has refused such a block, by its log `log` (nil: only by the program). `folder`
+// is the game's data folder (pfx in it), which remembers that. `say` gets a line for Play's report when there is something to say.
+NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options, NSString *folder, NSString *_Nullable log, void (^say)(NSString *line));
 
 NS_ASSUME_NONNULL_END

@@ -55,7 +55,7 @@ Every 10 s the host logs `mem available … N drawables in 10 s`, and once a min
 | Killed for memory | `mem available` line; texture quality settings; the per-game **Memory swap** toggle (off by default, costs frame rate) |
 | Low fps | `--shack-watch` stacks, `--shack-gputrace`, and for Intel games `OCERZ_PERFSTAT=1` (prints a table of interpreted x86 ops every 15 s) |
 | `[ShackTrapJIT] unhandled instruction` | A store the trap decoder does not replay (`host/ShackTrapJIT.c`) |
-| A Windows game stays black without a frame, on both engines; `[jumbo-limits] … size=0x… st=0xc0000017` in MacShack Play's `Documents/madeira-log.txt` | The engine could not give it that much address space in one piece. Unreal Engine 5.8 and later wants 48 GB (`0xc00000000`): MacShack Play keeps them free for a game with `FMallocBinned3` in its program, and its report then has `MACSHACK_BIGBLOCK=1` under `settings:`. In a Steam game's launch options, `MACSHACK_BIGBLOCK=1` or `=0` overrules that |
+| A Windows game stays black without a frame, on both engines; `[jumbo-limits] … size=0x… st=0xc0000017` in MacShack Play's `Documents/madeira-log.txt` | The engine could not give it that much address space in one piece. Unreal Engine 5.8 and later wants 48 GB (`0xc00000000`): MacShack Play keeps them free for a game with `FMallocBinned3` in its program and, from its next start on, for any game the engine refused them to (`macshack-bigblock` beside its `pfx`). Its report says so (`48 GB block: …`) and has `MACSHACK_BIGBLOCK=1` under `settings:`. In a Steam game's launch options, `MACSHACK_BIGBLOCK=1` or `=0` overrules that |
 | Missing symbol or selector at load | `prep/shackprep.py gaps2` (below); for Intel games `prep/aarchx/gaps.py` |
 
 ## Launch arguments

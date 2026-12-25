@@ -32,8 +32,8 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
         } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {
             // Madeira's three lines for such a game: the block first, then its x86 emulator's own area, 4 GB of it and not 16,
-            // which else lies in the middle of the only place with room. About 3 GB are left beside them for all the rest, so
-            // the 8 GB Madeira keeps for a web browser go to the game, too, once it needs them.
+            // which else takes a quarter of the only place with room. About 3 GB are left beside them for all the rest, so the
+            // 8 GB Madeira keeps for a web browser go to the game, too, once it needs them.
             if (![value isEqualToString:@"1"]) continue;
             [config addObjectsFromArray:@[@"jumbo-mb = 49152", @"jumbo-first = 1", @"arena-mb = 4096"]];
             set("MADEIRA_CAGE_RELEASE", "1");
@@ -61,36 +61,67 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
 
 // Whether this Unreal program sets aside 48 GB of address space in one piece before anything else, as FMallocBinned3 does, the
 // memory allocator of Unreal Engine 5.8 and later: refused, the game waits forever, without a picture (a game from itch.io,
-// iPad 12-25). A Shipping build has the name only when it uses that allocator. A Development build has all of them and uses
-// its version's; one that doesn't tell its version is left alone.
+// iPad 12-25). 5.8 has the name in 8-bit text, the versions before it in UTF-16. A Shipping build has it only when it uses that
+// allocator; a Development build has all of them and uses its version's.
 static BOOL ReservesBigBlock(NSString *program) {
     NSData *data = [NSData dataWithContentsOfFile:program options:NSDataReadingMappedAlways error:nil];
     if (!data) return NO;
-    NSRange (^find)(NSString *) = ^(NSString *words) {
-        return [data rangeOfData:[words dataUsingEncoding:NSUTF16LittleEndianStringEncoding] options:0 range:NSMakeRange(0, data.length)];
+    BOOL (^has)(NSStringEncoding) = ^BOOL(NSStringEncoding encoding) {
+        return [data rangeOfData:[@"FMallocBinned3" dataUsingEncoding:encoding] options:0 range:NSMakeRange(0, data.length)].length != 0;
     };
-    if (find(@"FMallocBinned3").location == NSNotFound) return NO;
-    if ([program.lastPathComponent containsString:@"-Shipping"]) return YES;
-    NSRange version = find(@"++UE5+Release-5.");
-    if (version.location == NSNotFound) return NO;
-    NSUInteger at = NSMaxRange(version);
-    NSData *minor = [data subdataWithRange:NSMakeRange(at, MIN(4, data.length - at))];   // two digits
-    return [[NSString alloc] initWithData:minor encoding:NSUTF16LittleEndianStringEncoding].intValue >= 8;
+    if (!has(NSUTF8StringEncoding) && !has(NSUTF16LittleEndianStringEncoding)) return NO;
+    if ([program.lastPathComponent.lowercaseString containsString:@"-shipping"]) return YES;
+    // The engine's version is the program's own, in its version resource: after the mark of its fixed part and that part's version.
+    NSRange mark = [data rangeOfData:[NSData dataWithBytes:"\xbd\x04\xef\xfe" length:4] options:NSDataSearchBackwards range:NSMakeRange(0, data.length)];
+    uint16_t version[2] = {0, 0};   // minor, major
+    if (mark.length && data.length - mark.location >= 12) [data getBytes:version range:NSMakeRange(mark.location + 8, 4)];
+    return version[1] == 5 && version[0] >= 8;
 }
 
-NSString *ShackPlayOptionsFor(NSString *exe, NSString *options) {
+// Whether the engine refused such a block to the game with the data folder `folder`, by its log: the refusal, and before it the
+// line that names the program it was for, in that folder's prefix.
+static BOOL WasRefusedBigBlock(NSString *folder, NSString *log) {
+    NSData *data = [NSData dataWithContentsOfFile:log options:NSDataReadingMappedAlways error:nil];
+    NSData *(^bytes)(const char *) = ^(const char *words) { return [NSData dataWithBytes:words length:strlen(words)]; };
+    NSRange (^last)(NSData *, NSUInteger) = ^(NSData *words, NSUInteger end) {
+        return [data rangeOfData:words options:NSDataSearchBackwards range:NSMakeRange(0, end)];
+    };
+    NSData *refused = bytes("(49152 MB) hint=0x0 -> 0x0 st=0xc0000017"), *program = bytes("[main-exe] open_dll_file('"), *close = bytes("')");
+    NSData *own = bytes([NSString stringWithFormat:@"/%@/pfx/dosdevices/", folder.lastPathComponent].fileSystemRepresentation);
+    for (NSRange r = data ? last(refused, data.length) : NSMakeRange(0, 0); r.length; ) {
+        NSRange from = last(program, r.location);
+        if (!from.length) return NO;
+        NSRange to = [data rangeOfData:close options:0 range:NSMakeRange(from.location, r.location - from.location)];
+        if (to.length && [data rangeOfData:own options:0 range:NSMakeRange(from.location, to.location - from.location)].length) return YES;
+        r = last(refused, from.location);
+    }
+    return NO;
+}
+
+NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder, NSString *log, void (^say)(NSString *)) {
     if ([options containsString:@"MACSHACK_BIGBLOCK="]) return options;
     // <Project>/Binaries/Win64/<Project>-Win64-Shipping.exe, or Unreal's small start program beside <Project>.
     NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *folder = exe.stringByDeletingLastPathComponent, *win64 = @"Binaries/Win64";
+    NSString *beside = exe.stringByDeletingLastPathComponent, *win64 = @"Binaries/Win64";
     NSMutableArray<NSString *> *programs = [NSMutableArray array];
-    if ([folder hasSuffix:[@"/" stringByAppendingString:win64]]) [programs addObject:exe];
-    else for (NSString *project in [fm contentsOfDirectoryAtPath:folder error:nil]) {
-        if ([project isEqualToString:@"Engine"]) continue;   // the engine's own tools
-        NSString *inside = [[folder stringByAppendingPathComponent:project] stringByAppendingPathComponent:win64];
-        for (NSString *name in [fm contentsOfDirectoryAtPath:inside error:nil])
-            if ([name.pathExtension.lowercaseString isEqualToString:@"exe"]) [programs addObject:[inside stringByAppendingPathComponent:name]];
+    if ([beside hasSuffix:[@"/" stringByAppendingString:win64]]) [programs addObject:exe];
+    else for (NSString *project in [fm contentsOfDirectoryAtPath:beside error:nil]) {
+        NSString *inside = [[beside stringByAppendingPathComponent:project] stringByAppendingPathComponent:win64];
+        for (NSString *name in [fm contentsOfDirectoryAtPath:inside error:nil])   // Engine has the engine's own tools, and the player of a game without C++ code
+            if ([name.pathExtension.lowercaseString isEqualToString:@"exe"] && (![project isEqualToString:@"Engine"] || [name hasPrefix:@"UnrealGame"]))
+                [programs addObject:[inside stringByAppendingPathComponent:name]];
     }
-    for (NSString *program in programs) if (ReservesBigBlock(program)) return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
-    return options;
+    NSString *why = nil, *known = [folder stringByAppendingPathComponent:@"macshack-bigblock"];
+    for (NSString *program in programs)
+        if (ReservesBigBlock(program)) { why = [@"FMallocBinned3 in " stringByAppendingString:program.lastPathComponent]; break; }
+    if (!why && log && ([fm fileExistsAtPath:known] || WasRefusedBigBlock(folder, log))) {
+        [fm createFileAtPath:known contents:nil attributes:nil];   // the log doesn't keep it
+        why = @"the engine refused this game one before";
+    }
+    if (!why) {
+        if (programs.count) say([@"no 48 GB block for " stringByAppendingString:[[programs valueForKey:@"lastPathComponent"] componentsJoinedByString:@", "]]);
+        return options;
+    }
+    say([@"48 GB block: " stringByAppendingString:why]);
+    return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
 }

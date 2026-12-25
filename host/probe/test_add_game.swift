@@ -279,7 +279,7 @@ import SwiftUI
         let black = "stayed black: a game without 3D can't fill the whole screen. Try a larger Resolution in its menu, or set the game to run in a window."
         let noJIT = "did not start, because JIT didn't. Keep the device unlocked and LocalDevVPN connected, then start it again."
         let byHand = "did not start, because JIT didn't. Start it again, then enable JIT for MacShack Play in StikDebug."     // no pairing file
-        let tooBig = "can't run on this device. It is made with Unreal Engine 5.8 or later, which wants more address space in one piece than iOS gives an app here."
+        let tooBig = "can't run on this device. It wants more address space in one piece than iOS gives an app here, as games made with Unreal Engine 5.8 or later do."
         for (name, status, report, words) in [
             ("Owl", 0, "engine: first frame 2.0 s after start; 900 presents" + tail + "no JIT pool copy of the image; NO frame", nil),
             ("Owl", 0, "engine: frames not counted on D3DMetal; 0 presents", nil), ("Owl", 0, blank + "\nengine: 40 images of plain windows", nil),
