@@ -72,7 +72,7 @@ struct WindowsGamesSections: View {
                         }
                         Button("Cancel", role: .cancel) {}
                     } message: {
-                        Text("The engine, the kit and Valve's files are deleted. Installed Windows games and their local saves stay unless you delete them too; Steam finds kept games again if you set up Windows games later. Steam Cloud saves are not touched.")
+                        Text("The engine, the kit and Valve's files are deleted. Windows games installed with Steam and their local saves stay unless you delete them too; Steam finds kept games again if you set up Windows games later. Windows games in Heroic and Local Games stay and can't start until then. Steam Cloud saves are not touched.")
                     }
                 }
                 // Not set up, or set up with an older Madeira or kit than this MacShack pins: setting up again swaps the
