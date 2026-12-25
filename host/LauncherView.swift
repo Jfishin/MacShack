@@ -71,7 +71,7 @@ struct LauncherView: View {
                                                                     set: { if !$0 { app.error = nil } })) {
                     Button("OK", role: .cancel) {}
                 } message: { Text(app.error ?? "") }
-            case .games: HomeView(close: { page = nil })
+            case .games: HomeView(close: { app.error = nil; page = nil })   // the page has shown it: no alert as well
             case .settings: SettingsView(close: { page = nil }, setUpSteam: { page = nil; setupMode = $0 }, windowsGames: { page = .windowsGames })
             case .windowsGames: WindowsGamesView(close: { page = nil })
             // Heroic Games Launcher: its own screens until it quits; a reason it ended badly shows on the first screen.

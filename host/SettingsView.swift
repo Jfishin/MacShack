@@ -92,7 +92,7 @@ struct WindowsGamesLinkSection: View {
     }
 }
 
-// Advanced: the Metal HUD, JIT status and the last error. Classic Settings puts its links (JIT & signing, Logs,
+// Advanced: the Metal HUD and JIT status. Classic Settings puts its links (JIT & signing, Logs,
 // Self-test) in the middle; the desktop's Settings gives them their own panes.
 struct AdvancedSection<Links: View>: View {
     @Environment(AppModel.self) private var app
@@ -104,7 +104,6 @@ struct AdvancedSection<Links: View>: View {
             Toggle("Metal performance HUD", isOn: $metalHUD)
             links
             if !app.jitStatus.isEmpty { Text(app.jitStatus).font(.footnote) }
-            if let e = app.error { Text(e).font(.system(.footnote, design: .monospaced)).textSelection(.enabled) }
         }
     }
 }

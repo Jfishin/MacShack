@@ -26,14 +26,16 @@ struct HomeView: View {
 struct LocalGamesContent: View {
     @Environment(AppModel.self) private var app
     @Environment(PadNav.self) private var pad
+    @Environment(\.unthemed) private var onDesktop
     @State private var focus = 0
     @State private var gridWidth: CGFloat = 0
     @State private var options: URL?
+    private var error: String? { onDesktop ? nil : app.error }   // the desktop shows it in its card
 
     var body: some View {
         ScrollViewReader { scroll in
         ScrollView {
-            StatusBanner()
+            StatusBanner(error: error).id("status")
             if !app.staged.isEmpty {
                 Text("Ready to prepare").font(.headline).frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal)
                 LazyVGrid(columns: HomeView.columns, spacing: 20) { ForEach(app.staged, id: \.self) { StagedTile(url: $0) } }
@@ -60,6 +62,7 @@ struct LocalGamesContent: View {
         .onChange(of: focus) { _, i in
             if app.games.indices.contains(i) { withAnimation { scroll.scrollTo(app.games[i], anchor: .center) } }
         }
+        .onChange(of: error) { _, new in if new != nil { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
         }
         .refreshable { app.scan() }
         .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) {
@@ -275,6 +278,7 @@ extension View {
 // Prepare and launch progress, JIT instructions and the last error, above the grid.
 struct StatusBanner: View {
     @Environment(AppModel.self) private var app
+    let error: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -299,7 +303,7 @@ struct StatusBanner: View {
             }
             else if !app.preparationStatus.isEmpty { Text(app.preparationStatus).font(.footnote).foregroundStyle(.secondary) }
             if !app.jitStatus.isEmpty { Label(app.jitStatus, systemImage: "bolt.fill").font(.footnote) }
-            if let e = app.error { Label(e, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red) }
+            if let error { Label(error, systemImage: "exclamationmark.triangle.fill").font(.footnote).foregroundStyle(.red) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal)
