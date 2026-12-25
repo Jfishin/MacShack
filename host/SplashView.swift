@@ -19,7 +19,7 @@ struct SplashView: View {
     static let tips = [
         "Hold \(MenuSpot.text) any time for the MacShack menu. Quit there so the game can save.",
         "Need to type a name? Hold \(MenuSpot.text), then Keyboard.",
-        "Unity and Intel games need JIT once per launch: keep the device unlocked and LocalDevVPN on.",
+        "Windows, Intel and Unity games need JIT once per launch: keep the device unlocked and LocalDevVPN on.",
         "Controllers work in most games: connect one in Settings > Bluetooth before you start.",
         "Hold a game in Local Games to set its own frame cap or prepare it again.",
     ]

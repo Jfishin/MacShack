@@ -149,7 +149,7 @@ struct JITSigningView: View {
                 DisclosureGroup("How to set these up") {
                     VStack(alignment: .leading, spacing: 10) {
                         Text("Signing: on your Mac open Keychain Access > My Certificates, export the Apple Development identity used to sign MacShack as .p12 with a password, and AirDrop it to this device. The identity stays in this device's When Unlocked keychain.")
-                        Text("JIT: Unity and Intel games need it. With an RPPairing file (idevice_pair's RPPairing format, or the one StikDebug uses) MacShack enables it itself: keep LocalDevVPN connected and Developer Mode on. After a reboot the first launch also downloads and mounts the Developer Disk Image.")
+                        Text("JIT: Windows, Intel and Unity games need it. With an RPPairing file (idevice_pair's RPPairing format, or the one StikDebug uses) MacShack enables it itself: keep LocalDevVPN connected and Developer Mode on. After a reboot the first launch also downloads and mounts the Developer Disk Image.")
                     }
                     .font(.footnote).foregroundStyle(.secondary).padding(.top, 8)
                 }
