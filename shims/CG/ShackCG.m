@@ -257,6 +257,7 @@ CFArrayRef CGWindowListCreate(uint32_t option, uint32_t relativeToWindow) { retu
 CFArrayRef CGWindowListCopyWindowInfo(uint32_t option, uint32_t relativeToWindow) { return CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks); }
 CFArrayRef CGWindowListCreateDescriptionFromArray(CFArrayRef windows) { return CFArrayCreate(NULL, NULL, 0, &kCFTypeArrayCallBacks); }
 CGImageRef CGWindowListCreateImageFromArray(CGRect bounds, CFArrayRef windows, uint32_t options) { return NULL; }
+CGImageRef CGDisplayCreateImageForRect(CGDirectDisplayID display, CGRect rect) { return NULL; }   // Godot 4.3 (Dome Keeper)
 
 // macOS's standard window levels by key, CGWindowLevel.h order (SDL asks for the main-menu level for fullscreen).
 int32_t CGWindowLevelForKey(int32_t key) {
