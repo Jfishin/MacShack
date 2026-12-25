@@ -381,6 +381,25 @@ static NSString *releaseEnginePoolHold(void *engine) {
     return what;
 }
 
+// The engine writes the registry every 30 s but not at the end, so what a game stored there last (Unity's PlayerPrefs)
+// was lost. Once its Wine server's thread has ended, the registry is still in memory and its folders open, for nobody else
+// to use: then Play can save it. Not before, while that thread may be writing.
+static _Atomic(void *) g_unsaved;   // the engine, while a run that asks for this (saveRegistry) has its server
+static NSString *saveRegistry(BOOL stop) {
+    void *engine = atomic_exchange(&g_unsaved, NULL);   // once: a game can end by itself just as the player stops it
+    if (!engine) return @"";
+    int (*running)(void) = dlsym(engine, "wineserver_is_running"), (*ready)(void) = dlsym(engine, "wineserver_is_ready");
+    void (*end)(void) = dlsym(engine, "wineserver_stop"), (*save)(void) = dlsym(engine, "flush_registry");
+    if (!running || !ready || !ready() || !end || !save) return @"";
+    // After the last program the engine ends the server itself. It waits for the thread, without a limit: not here.
+    if (stop) dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{ end(); });
+    for (int i = 0; i < 300 && running(); i++) usleep(10000);   // 3 s at most: iOS gives an app that is closed about 5
+    if (running()) return @"engine: registry NOT saved: its Wine server has not ended\n";
+    save();
+    return @"engine: registry saved\n";
+}
+NSString *MadeiraEngineStop(void) { return saveRegistry(YES); }
+
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     NSMutableString *o = [NSMutableString string];
     NSString *dir = MadeiraEngineDirectory(), *dylib = [dir stringByAppendingPathComponent:@"MadeiraEngine.dylib"];   // WindowsKit.engineLibrary
@@ -567,6 +586,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // then shuts down as NotProton's Wine does: the event, a registry flush, and its thread ends (Madeira: pthread_exit).
     int64_t *persist = request[@"wineDefaultShutdown"] ? dlsym(engine, "master_socket_timeout") : NULL;
     if (persist) *persist = 3 * -10000000LL;   // timeout_t: relative, in 100 ns ticks
+    if (!persist && [request[@"saveRegistry"] boolValue]) atomic_store(&g_unsaved, engine);   // a server that shuts down by itself saves, and frees the registry
     [o appendFormat:@"engine: wine_process_start %d\n", wineProcessStart(prefix.fileSystemRepresentation)];
 
     // Until the program exits (a game), or `seconds` of frames (default 20, Madeira's test programs); 2 min for a first
@@ -596,16 +616,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { exited = YES; [o appendString:@"engine: the Windows program exited\n"]; break; }
         usleep(250000);
     }
-    // The engine writes the registry every 30 s but not at the end, so what a game stores there as it quits (Unity's
-    // PlayerPrefs) was lost. After the last program the engine ends its Wine server's thread, which leaves the registry in
-    // memory and its folders open, for nobody else to use: then Play can save it. Not before, while that thread may be
-    // writing, and not after a server that shut down by itself (persist): that one has saved, and freed the registry.
-    void (*flushRegistry)(void) = [request[@"saveRegistry"] boolValue] ? dlsym(engine, "flush_registry") : NULL;
-    if (exited && !persist && flushRegistry && serverRunning && serverReady && serverReady()) {
-        for (int i = 0; i < 500 && serverRunning(); i++) usleep(10000);   // 5 s at most
-        if (!serverRunning()) { flushRegistry(); [o appendString:@"engine: registry saved\n"]; }
-        else [o appendString:@"engine: registry NOT saved: its Wine server has not ended\n"];
-    }
+    if (exited) [o appendString:saveRegistry(NO)];
     uint64_t n = presents();
     if (gLowSize) [o appendFormat:@"engine: %u pieces of the libraries' space were given to the engine\n", (unsigned)gLowPieces];
     [o appendFormat:@"engine: input: %llu touch events, %llu pad updates, %llu key changes, %llu pointer events\n", (unsigned long long)g_touches,

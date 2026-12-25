@@ -12,10 +12,13 @@ NS_ASSUME_NONNULL_BEGIN
 // pid first; default 384, games 896), seconds (of frames; default 20, games until they exit), poolReady (a block,
 // `BOOL (^)(void)`, run once the JIT pool is there; NO: the program is not started), beforeServer (a block,
 // `void (^)(void)`, run once the prefix is seeded and before its Wine server starts), saveRegistry (once more when the
-// program has ended: the engine saves it only every 30 s). Returns a report when
+// program has ended, and in MadeiraEngineStop: the engine saves it only every 30 s). Returns a report when
 // the program exits, after `seconds` of frames, or after 2 min without a frame (with MADEIRA_GAME_WINDOWS=1 in the
 // environment a plain Windows window is one). Blocks; call off the main thread.
 NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer);
+// Call when Play is about to end with the program still running: with saveRegistry the registry is saved first, and the
+// program stands still from then on. Returns a line for the report, empty when there was nothing to do.
+NSString *MadeiraEngineStop(void);
 
 // One controller as Windows' XInput sees it (the layout of Madeira's struct winios_gamepad, v0.1.1): XINPUT_GAMEPAD_*
 // button bits, sticks -32767...32767 with +y up, triggers 0...255.

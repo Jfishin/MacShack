@@ -116,6 +116,11 @@ static void clearAmazon(NSString *_Nullable prefix) {
     if (status) note(@"registry: %@", status);
 }
 
+static void stopEngine(void) {   // before Play ends with a Windows program still running
+    NSString *said = MadeiraEngineStop();
+    if (said.length) note(@"%@", [said stringByTrimmingCharactersInSet:NSCharacterSet.newlineCharacterSet]);
+}
+
 static void endPlay(void) {
     clearAmazon(g_gamePrefix);   // however the run ends: an Amazon game's settings must not stay in its prefix
     if ([g_mode isEqualToString:@"mac"]) ShackQuickExit(0);   // the game's teardown must not run while its threads do
@@ -590,7 +595,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                               options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
     if (meetMacShack()) { askJIT(); watchForQuit(^{
-        note(@"Steam asked the program to stop");
+        note(@"MacShack asked the program to stop");
+        stopEngine();
         clearAmazon(g_gamePrefix);   // Stop ends Play without the run's own clear after the engine
         reportExit(0);
         if (atomic_load(&g_background)) ShackExitProcess(0);   // MacShack is in front already (its Stop): just end
@@ -1227,6 +1233,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 @interface ShackPlayAppDelegate : UIResponder <UIApplicationDelegate>
 @end
 @implementation ShackPlayAppDelegate
+- (void)applicationWillTerminate:(UIApplication *)application { stopEngine(); }   // swiped away in the app switcher
 @end
 
 int main(int argc, char *argv[]) {
