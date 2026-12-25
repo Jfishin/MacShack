@@ -288,9 +288,9 @@ import SwiftUI
             ("Dash", 0, "engine: NO frame in 120 s: its window fills the whole screen without 3D; 0 presents" + tail, black),
             ("Dash", 0, "engine: not loaded (code signature invalid)", none), ("Dash", 0, "MacShack asked the program to stop", nil),      // Stop
             ("Dash", 0, "MacShack asked the program to stop\nengine: registry saved", nil),
-            ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool, the game does not start", noJIT),
-            ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool, the game does not start", noJIT),
-            ("Dash", 126, "JIT: no debugger attached in time: no JIT pool, the game does not start", byHand),
+            ("Dash", 126, "engine: no JIT pool (debugger not attached)\nJIT: no debugger attached in time: no JIT pool: the game does not start", noJIT),
+            ("Dash", 126, "JIT: MacShack's JIT extension failed: no JIT pool: the game does not start", noJIT),
+            ("Dash", 126, "JIT: no debugger attached in time: no JIT pool: the game does not start", byHand),
             ("Dash", ENOMEM, "no 48 GB of address space in one piece: the game does not start", tooBig),
             ("Dash", -1, "MacShack Play: Dash.exe", nil), ("Dash", ENOENT, nil, nil),       // closed in the app switcher; not installed
             ("Dash", EBUSY, nil, "did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."),

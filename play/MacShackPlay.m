@@ -50,7 +50,7 @@ static _Atomic bool g_finished;   // over: leave when iOS moves Play to the back
 static _Atomic bool g_quitAsked;  // a Mac game was asked to quit (once)
 static _Atomic bool g_gameStarted;  // the game's main was called (ShackStartGuest)
 static _Atomic bool g_jitReady;     // its JIT pool is ready: a late word from MacShack's JIT extension changes nothing
-static _Atomic bool g_noJIT;        // JIT set-up failed: the game is not started
+static _Atomic bool g_noStart;      // it can't: JIT set-up failed, or this device has too little address space for it
 static _Atomic bool g_jitByHand;    // MacShack has no pairing file: the player starts JIT in StikDebug
 static BOOL g_steamForGame;      // a Mac game Steam started: its own Steam API (runMacGame)
 static mach_port_t g_steamIPC;   // MacShack's Steam ipcserver, for it
@@ -306,18 +306,19 @@ static void reportExit(int status) {
     note(@"exit %d reported to MacShack: %s", status, ShackPlayError(ShackPlayCall(g_session, ShackPlayExited, (uint64_t)status, 5000, &reply)));
 }
 
-// The game does not start: why, for a moment, then back to MacShack. `status` is its end for MacShack and Steam.
-static void doesNotStart(NSString *words, int status) {
+// The game does not start: `why` for the report, `words` for the player, up long enough to read, then back to MacShack. `status`
+// is its end for MacShack and Steam. Any queue, once.
+static void doesNotStart(NSString *why, NSString *words, int status) {
+    if (atomic_exchange(&g_noStart, true) || atomic_load(&g_finished)) return;
+    note(@"%@: the game does not start", why);
     say(words);
     reportExit(status);
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 4 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, words.length * NSEC_PER_SEC / 20), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ backToMacShack(); });
 }
 
-// No JIT pool, no game. Any queue, once.
 static void jitFailed(NSString *why) {
-    if (atomic_exchange(&g_noJIT, true) || atomic_load(&g_finished)) return;
-    note(@"JIT: %@: no JIT pool, the game does not start", why);
-    doesNotStart(atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
+    doesNotStart([NSString stringWithFormat:@"JIT: %@: no JIT pool", why],
+                 atomic_load(&g_jitByHand) ? @"JIT didn't start. Start the game again, then enable JIT for MacShack Play in StikDebug."
                                            : @"JIT didn't start. Keep the device unlocked and LocalDevVPN connected, then start the game again.", 126);
 }
 
@@ -755,8 +756,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
     if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
-        note(@"no 48 GB of address space in one piece: the game does not start");
-        doesNotStart(@"This game can't run on this device. It wants more address space in one piece "
+        doesNotStart(@"no 48 GB of address space in one piece", @"This game can't run on this device. It wants more address space in one piece "
                      "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
         return;
     }
@@ -781,7 +781,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
     request[@"poolReady"] = ^BOOL {
         atomic_store(&g_jitReady, true);
-        if (atomic_load(&g_finished) || atomic_load(&g_noJIT)) return NO;   // stopped, or JIT failed, while waiting
+        if (atomic_load(&g_finished) || atomic_load(&g_noStart)) return NO;   // stopped, or JIT failed, while waiting
         say(nil);
         return YES;
     };
@@ -791,7 +791,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (recordSetup) recordSetup();
     if (result) note(@"C:\\%@:\n%@", query[@"result"], [NSString stringWithContentsOfFile:result encoding:NSUTF8StringEncoding error:NULL] ?: @"(not written)");
     if (!atomic_load(&g_jitReady) && [report containsString:@"no JIT pool"]) jitFailed(@"no debugger attached in time");
-    if (atomic_load(&g_noJIT)) return;   // jitFailed goes back, once its message has been read
+    if (atomic_load(&g_noStart)) return;   // jitFailed goes back, once its message has been read
     reportExit(0);
     backToMacShack();
 }
@@ -1083,7 +1083,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         note(@"JIT pool ready");
         say(nil);
     }
-    if (atomic_load(&g_finished) || atomic_load(&g_noJIT)) return;   // quit, or JIT failed, while waiting
+    if (atomic_load(&g_finished) || atomic_load(&g_noStart)) return;   // quit, or JIT failed, while waiting
     ShackWatchStart([ready[@"watch"] boolValue]);
     atomic_store(&g_gameStarted, true);
     dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay gameStarted]; });
@@ -1251,7 +1251,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
 }
 - (void)sceneDidEnterBackground:(UIScene *)scene {
     atomic_store(&g_background, true);
-    if (!g_finished && !g_noJIT) return;   // noJIT: the player leaves the message; suspended, Play would miss the next start
+    if (!g_finished && !g_noStart) return;   // noStart: the player leaves the message; suspended, Play would miss the next start
     endPlay();
 }
 - (void)sceneWillEnterForeground:(UIScene *)scene {
