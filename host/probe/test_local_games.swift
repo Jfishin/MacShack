@@ -143,6 +143,31 @@ import zlib
         check(look("old/Mix", chosen: exe("Lamp/Lamp.exe")) == .games([exe("Lamp/Lamp.exe")]) && look("old/Mac") == .games([mac("Racer.app")]), "what has nothing to do with it")
         guard case .games(let mix) = look("old/Mix"), mix.count == 2, case .nothing = look("old/Mix", chosen: exe("Owl\\Owl.exe")) else { return check(false, "one of two: \(look("old/Mix"))") }
 
+        // A DOS game: all that Windows could start is its DOSBox, which is empty without what the game's shortcut tells it
+        func dos(_ folder: String, _ dosBox: String, _ files: String...) {
+            write("dos/\(folder)/\(dosBox)", exe())
+            for file in files { write("dos/\(folder)/\(file)", file.hasSuffix(".EXE") ? windows3 : Data()) }
+        }
+        dos("Hopper 3D", "DOSBOX/DOSBox.exe", "DOSBOX/SDL.dll", "DOSBOX/dosbox.conf", "HOPPER.EXE", "SETUP.EXE", "dosbox_hopper.conf")
+        dos("Sky", "ScummVM/scummvm.exe", "ScummVM/SDL2.dll", "sky.dsk", "sky.ini")
+        dos("Captain Kite", "dosbox.exe", "SDL.dll", "base/KITE.EXE", "base/kite.conf")
+        dos("Shelf/Hopper", "DOSBOX/DOSBox.exe", "HOPPER.EXE"); dos("Shelf/Owl", "Owl.exe", "a.dll")
+        for (path, needs) in ["Hopper 3D": "DOSBox", "Sky": "ScummVM", "Captain Kite": "DOSBox"] {
+            says("dos/" + path, "“\(path)” needs \(needs), which MacShack can't set up yet.")
+        }
+        let hopper = exe("Hopper/DOSBOX/DOSBox.exe")
+        check(look("dos/Shelf") == .games([hopper, exe("Owl/Owl.exe")])
+            && look("dos/Shelf", chosen: hopper) == .nothing("“Hopper” needs DOSBox, which MacShack can't set up yet."), "one of several: \(look("dos/Shelf"))")
+        zip("dos/Sky.zip", ["Sky/ScummVM/scummvm.exe": Data(), "Sky/sky.dsk": Data()])
+        says("dos/Sky.zip", "“Sky” needs ScummVM, which MacShack can't set up yet.")
+        // Not a game with its own program, nor DOSBox itself, nor one that has its settings with it
+        dos("Bonus", "Bonus.exe", "a.dll", "classic/HOPPER.EXE"); dos("Bonus/classic", "DOSBOX/DOSBox.exe", "HOPPER.EXE")
+        dos("DOSBox-0.74-3", "DOSBox.exe", "SDL.dll", "Video Codec/a.dll"); dos("In/DOSBox-0.74-3", "DOSBox.exe", "SDL.dll")
+        dos("Set Up", "DOSBox.exe", "SDL.dll", "dosbox.conf", "GAME/KITE.EXE")
+        for (path, program) in ["Bonus": "Bonus.exe", "DOSBox-0.74-3": "DOSBox.exe", "In": "DOSBox-0.74-3/DOSBox.exe", "Set Up": "DOSBox.exe"] {
+            check(look("dos/" + path) == .games([exe(program)]), "\(path): \(look("dos/" + path))")
+        }
+
         // A .zip: only the names are known
         zip("list/Dash 1.2.zip", ["Dash/Dash.exe": exe(dotNet: true), "Dash/a.dll": Data()])
         check(look("list/Dash 1.2.zip") == .games([exe("Dash/Dash.exe")]), "a .zip")

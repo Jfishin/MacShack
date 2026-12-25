@@ -81,6 +81,7 @@ enum LocalGames {
             if programs.allSatisfy({ one in !one.mac && broken.contains { $0.starts(with: one.path.parts.dropLast()) } }) {
                 return .nothing("“\(source.name)” was unpacked with broken names. Add the .zip itself instead.")
             }
+            if programs.count == 1, let why = source.needsDOSBox(first.path.parts) { return .nothing(why) }
             if first.mac || source.archive != nil || programs.count > 1 && !source.others.contains(first.path) { return .games(programs) }
             let folder = first.path.parts.dropLast()
             let beside = source.items.map(\.path.parts).filter { $0.dropLast() == folder }.map { $0.last!.lowercased() }
@@ -173,6 +174,18 @@ enum LocalGames {
                 depth += 1
             }
             return depth
+        }
+
+        // A DOS game's DOSBox is empty without the settings that the game's shortcut hands it. nil: another program, DOSBox by
+        // itself, or one with its settings beside it.
+        func needsDOSBox(_ program: [String]) -> String? {
+            guard let (it, settings) = ["dosbox.exe": ("DOSBox", "dosbox.conf"), "scummvm.exe": ("ScummVM", "scummvm.ini")][program.last!.lowercased()]
+            else { return nil }
+            let depth = depth(of: program, among: programs.map(\.path.parts)), game = depth > 0 ? program[depth - 1] : name
+            let beside = (program.dropLast() + [settings]).joined(separator: "/")
+            if depth == program.count - 1, game.lowercased().contains(it.lowercased())
+                || files.contains(where: { $0.path.caseInsensitiveCompare(beside) == .orderedSame }) { return nil }
+            return "“\(game)” needs \(it), which MacShack can't set up yet."
         }
 
         // What is wanted comes whole into `here`; the folder in it that becomes the game. composed: names as Windows writes
