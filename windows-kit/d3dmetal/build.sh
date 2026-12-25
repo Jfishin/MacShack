@@ -28,6 +28,8 @@ have=$(git -C "$MADEIRA_SRC" show HEAD | git patch-id --stable | cut -d' ' -f1)
 [ "$want" = "$have" ] || { echo "==> $MADEIRA_SRC: HEAD is not madeira-d3dmetal.patch" >&2; exit 1; }
 [ -z "$(git -C "$MADEIRA_SRC" status --porcelain -- build/ntdll-unix/virtual_ios.c app/Madeira/IOSDisplayShim.m)" ] ||
   { echo "==> $MADEIRA_SRC: uncommitted changes to the patched files" >&2; exit 1; }
+have=$(unzip -p "$MADEIRA_D3DM_IPA" Payload/Madeira.app/Info.plist | plutil -extract CFBundleShortVersionString raw -)
+[ "$have" = "$MADEIRA_VERSION" ] || { echo "==> $MADEIRA_D3DM_IPA is Madeira $have, not $MADEIRA_VERSION: build it again" >&2; exit 1; }
 unzip -p "$MADEIRA_D3DM_IPA" Payload/Madeira.app/Madeira > "$out/Madeira"
 grep -q -a 'GPTK (D3DMetal)' "$out/Madeira" || { echo "==> $MADEIRA_D3DM_IPA was not built with the patch" >&2; exit 1; }
 # Its asserts carry the builder's source paths (Will Faust's release carries his): the same length of neutral text,
