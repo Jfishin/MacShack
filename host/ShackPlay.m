@@ -34,6 +34,7 @@ static int g_pings;
 static _Atomic long g_state = UIApplicationStateActive;   // from UIApplication's notifications
 static BOOL g_alive;               // a Play process said hello and has not ended (its session right lives)
 static BOOL g_met;                 // this program's Play process said hello
+static BOOL g_opened;              // iOS took the link that starts this program
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {
@@ -221,6 +222,7 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
             dispatch_async(g_queue, ^{
                 note(@"open %@: %@", ShackMaskedURL(play), ok ? @"ok" : @"FAILED (MacShack Play not installed?)");
                 if (!ok) { ShackGameNotStarted(ShackPlayMissing); finish(ENOENT); return; }
+                g_opened = YES;
                 // A Play that never says hello (it did not start, or its signature expired): the program ends, so later
                 // ones are not refused until MacShack restarts.
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), g_queue, ^{
@@ -268,6 +270,15 @@ void ShackPlayHold(BOOL on) {
     });
 }
 
+void ShackPlayShow(void) {
+    setUp();
+    dispatch_async(g_queue, ^{
+        if (!g_opened) return;
+        NSURL *play = [NSURL URLWithString:[g_bundleID stringByAppendingString:@".play://"]];
+        dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication openURL:play options:@{} completionHandler:nil]; });
+    });
+}
+
 void ShackKeepScreenOn(BOOL on, NSString *who) {
     static NSMutableSet<NSString *> *all;
     if (!all) all = [NSMutableSet set];
@@ -308,7 +319,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         g_start = CFAbsoluteTimeGetCurrent();
         g_awayAt = 0;
         g_returned = NO;
-        g_met = NO;
+        g_met = g_opened = NO;
         note(@"MacShack play %@ %@: pid %d, %@", mode, query, getpid(), ShackPlayUsage());
         BOOL hello = NO;
         if (g_group) {

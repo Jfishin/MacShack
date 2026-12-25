@@ -203,7 +203,7 @@ extension AppModel {
     // to end that one.
     func mustStop(before game: URL? = nil) -> Bool {
         guard let playing else { return false }
-        if let game, runs(game) { showPlay() } else {
+        if let game, runs(game) { ShackPlayShow() } else {
             say("“\(displayName(playing))” is still running in MacShack Play. To end it, hold its tile in Local Games and tap Stop.") { self.playing != nil }
         }
         return true

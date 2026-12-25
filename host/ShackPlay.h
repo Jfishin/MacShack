@@ -87,6 +87,9 @@ void ShackPlayHold(BOOL on);
 void ShackKeepScreenOn(BOOL on, NSString *who);
 // Steam's Stop: the program's next ping tells MacShack Play to quit.
 void ShackPlayRequestQuit(void);
+// The program that is out, in front again. Not while the link that starts it is still on its way: once another one has taken
+// MacShack out of the front, iOS refuses that one.
+void ShackPlayShow(void);
 // MacShack only: a game did not start, in plain words. Logged, and posted on the main queue as ShackGameNotStarted
 // (object: the words) for Local Games and for the MacShack menu over Big Picture.
 void ShackGameNotStarted(NSString *why);

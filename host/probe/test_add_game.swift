@@ -436,7 +436,6 @@ import SwiftUI
     func hold() { held += 1 }
     func release(after seconds: Double = 0) { held -= 1 }
     func prepare(_ url: URL) { prepared.append(url) }
-    func showPlay() { shown += 1 }
     func launch(_ url: URL) { if !mustStop(before: url), url.pathExtension != "app" { launchWindows(url) } }
     func displayName(_ url: URL) -> String { LocalGames.name(of: url) }
     func logURL(for url: URL) -> URL { url.appendingPathComponent("log.txt") }
@@ -454,6 +453,7 @@ struct LogView: View {
 @MainActor func ShackPlayStart(_ mode: String, _ query: [String: String], _ ended: ((Int32) -> Void)?) {
     if AddGameCheck.app.out == nil { AddGameCheck.app.out = (query, ended) } else { ended?(EAGAIN) }
 }
+@MainActor func ShackPlayShow() { AddGameCheck.app.shown += 1 }
 @MainActor func ShackPlayRequestQuit() {     // Play hears it at its next ping
     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
         AddGameCheck.write("Group/play-run-play.txt", Data("MacShack asked the program to stop".utf8))
