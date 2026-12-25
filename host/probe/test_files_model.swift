@@ -106,7 +106,9 @@ import Foundation
         check(FilesModel.places(roots).first { $0.title == "Windows Games" }?.url.path == windows.path, "Windows games: MacShack Play's library")
 
         check(!titles.contains("Local Games"), "no Windows game added yet")
-        dir(group.appendingPathComponent("LocalGames"))
+        dir(group.appendingPathComponent("LocalGames/.incoming"))
+        check(!FilesModel.places(roots).contains { $0.title == "Local Games" }, "nor with a Mac game, which only passed through")
+        dir(group.appendingPathComponent("LocalGames/Tiny Town"))
         let now = FilesModel.places(roots).map(\.title)
         check(now.firstIndex(of: "Local Games") == now.firstIndex(of: "Games")! + 1, "Windows games of Local Games, after the Mac ones: \(now)")
 

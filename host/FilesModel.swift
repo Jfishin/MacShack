@@ -186,6 +186,8 @@ enum FilesModel {
         ]
         return all.compactMap { title, symbol, url, section in
             guard let url, fm.fileExists(atPath: url.path) else { return nil }
+            // + makes this folder for a Mac game too, which only passes through its .incoming
+            if title == "Local Games", (try? fm.contentsOfDirectory(atPath: url.path))?.contains(where: { !$0.hasPrefix(".") }) != true { return nil }
             return FilePlace(title: title, symbol: symbol, url: url, section: section)
         }
     }
