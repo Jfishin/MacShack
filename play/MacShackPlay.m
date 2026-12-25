@@ -595,6 +595,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         request[@"gameExe"] = exe;   // its header: a .exe fixed at its link base gets a smaller pool (MadeiraEngine.m)
         request[@"run"] = [[exe substringFromIndex:install.length + 1] stringByReplacingOccurrencesOfString:@"/" withString:@"\\"];
         request[@"prefix"] = g_gamePrefix = [compat stringByAppendingPathComponent:@"pfx"];
+        // <App Group>/LocalGames/<Name>. ponytail: Heroic's games need it too, once it has been seen working on a device.
+        request[@"saveRegistry"] = @([compat.stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"]);
         note(@"%@", useSteamProfile(request[@"prefix"]));
         note(@"%@", ShackWineVCRuntime(request[@"prefix"]));   // before the engine starts: Wine reads system.reg then
         // The five Amazon names out of the registry first, for every start: an earlier game's values must not stay.

@@ -575,6 +575,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     double seconds = [request[@"seconds"] doubleValue] ?: (game ? 86400 : 20);
     NSString *setupStarted = request[@"setupStarted"];
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
+    BOOL exited = NO;
     while (first || !PlayFirstFrameOverdue(CFAbsoluteTimeGetCurrent(), &clock, setupStarted)) {
         uint64_t all = presents();   // first: a Direct3D frame between the two counts must not pass for an OpenGL one
         if (!first && (all || (plainWindows && plainFrames()))) first = CFAbsoluteTimeGetCurrent();   // a launcher waits for the player
@@ -590,8 +591,18 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
             });
         }
         if (first && CFAbsoluteTimeGetCurrent() - first > seconds) break;
-        if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { [o appendString:@"engine: the Windows program exited\n"]; break; }
+        if (running && !running() && CFAbsoluteTimeGetCurrent() - start > 5) { exited = YES; [o appendString:@"engine: the Windows program exited\n"]; break; }
         usleep(250000);
+    }
+    // The engine writes the registry every 30 s but not at the end, so what a game stores there as it quits (Unity's
+    // PlayerPrefs) was lost. After the last program the engine ends its Wine server's thread, which leaves the registry in
+    // memory and its folders open, for nobody else to use: then Play can save it. Not before, while that thread may be
+    // writing, and not after a server that shut down by itself (persist): that one has saved, and freed the registry.
+    void (*flushRegistry)(void) = [request[@"saveRegistry"] boolValue] ? dlsym(engine, "flush_registry") : NULL;
+    if (exited && !persist && flushRegistry && serverRunning && serverReady && serverReady()) {
+        for (int i = 0; i < 500 && serverRunning(); i++) usleep(10000);   // 5 s at most
+        if (!serverRunning()) { flushRegistry(); [o appendString:@"engine: registry saved\n"]; }
+        else [o appendString:@"engine: registry NOT saved: its Wine server has not ended\n"];
     }
     uint64_t n = presents();
     if (gLowSize) [o appendFormat:@"engine: %u pieces of the libraries' space were given to the engine\n", (unsigned)gLowPieces];
