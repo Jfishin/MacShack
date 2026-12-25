@@ -14,7 +14,8 @@ final class AppModel {
     var preparing = false
     var preparationStatus = ""
     var jitStatus = ""
-    var error: String?
+    var error: String? { didSet { said += 1 } }
+    private(set) var said = 0      // the same reason again is said again
     var launched = false   // the Steam client runs in this process
     var signingBusy = false
     var signingStatus = ""
@@ -160,7 +161,7 @@ final class AppModel {
     // When it ends, its log may name a fix (auto-config).
     func launch(_ url: URL) {
         let name = displayName(url)
-        guard !mustWait(name) else { return }
+        guard !mustWait(name), !mustStop(before: url) else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
         starting = name
         guard url.pathExtension == "app" else { launchWindows(url); return }
@@ -178,14 +179,10 @@ final class AppModel {
     // long as that is so.
     private func mustWait(_ title: String) -> Bool {
         guard busy, !steamOnScreen else { return busy }
-        let why = pinWait(title, adding != nil ? .adding : signingBusy ? .signing : starting.map { .starting($0) } ?? .preparing)
-        error = why
-        Task {
-            while busy { try? await Task.sleep(for: .milliseconds(250)) }
-            if error == why { error = nil }
-        }
+        say(pinWait(title, adding != nil ? .adding : signingBusy ? .signing : starting.map { .starting($0) } ?? .preparing)) { self.busy }
         return true
     }
+    func showPlay() { if let url = URL(string: ShackPlayHostBundleID() + ".play://") { UIApplication.shared.open(url) } }
 
     // Built-in JIT for this process (`--jit-spike`; games get it in MacShack Play): the MacShackJIT extension attaches
     // while ShackJITPoolSetup waits (loopback VPN on, pairing file imported).
@@ -369,7 +366,7 @@ final class AppModel {
     // A Steam game pinned to the desktop: Steam starts without its UI, or the silent one that runs starts another game.
     // A Steam build that ShackSteamSilent doesn't know opens Big Picture instead, as Steam always did.
     func playSilently(_ steamApp: UInt32, title: String) {
-        guard !mustWait(title), !launched || (silentSteam && !ended) else { return }
+        guard !mustWait(title), !mustStop(), !launched || (silentSteam && !ended) else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
         error = nil
         if launched { silentGame = SilentGame(title: title, text: "Preparing the game…"); followSilently(steamApp); return }
@@ -449,7 +446,8 @@ final class AppModel {
 
     // The dock's Steam over an idle silent one: that one quits properly and Big Picture opens in a fresh MacShack.
     func openSteamAfresh() {
-        guard adding == nil else { error = "A game is being added. Open Steam when it is done."; return }   // MacShack starts afresh: the copy would be cut off
+        // MacShack starts afresh: the copy would be cut off
+        guard adding == nil else { return say("A game is being added. Open Steam when it is done.") { self.adding != nil } }
         openForAnswer(nil, "Steam", why: nil)
     }
 

@@ -62,7 +62,7 @@ struct LocalGamesContent: View {
         .onChange(of: focus) { _, i in
             if app.games.indices.contains(i) { withAnimation { scroll.scrollTo(app.games[i], anchor: .center) } }
         }
-        .onChange(of: error) { _, new in if new != nil { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
+        .onChange(of: app.said) { if error != nil { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
         .onChange(of: app.adding != nil) { _, adding in if adding { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
         }
         .refreshable { app.scan() }

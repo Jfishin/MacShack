@@ -54,9 +54,7 @@ struct WindowsGamesSections: View {
                 if let stamp, !removing {
                     LabeledContent("Set up", value: "Madeira \(stamp.madeira), kit \(stamp.kit)")
                     if WindowsSetup.playInstalled {
-                        Button("Open MacShack Play") {
-                            if let url = URL(string: ShackPlayHostBundleID() + ".play://") { UIApplication.shared.open(url) }
-                        }
+                        Button("Open MacShack Play") { app.showPlay() }
                     }
                     Button("Remove Windows games", role: .destructive) {
                         Task { games = await offMain { WindowsSetup.installedGames() }; askRemove = true }   // walks the library: off the main thread

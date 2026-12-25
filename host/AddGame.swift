@@ -141,7 +141,7 @@ extension AppModel {
         case .needsFiles(let picked, let program, .inWindows), .installer(let picked, let program): return [anyway(picked, program)]
         case .taken(let picked, let program, let there):
             return [(there.savesOnly ? "Use Them" : "Replace Files", {
-                if self.runs(there.game) { self.error = "“\(self.displayName(there.game))” is still running in MacShack Play. Stop it first." }
+                if self.runs(there.game) { self.say("“\(self.displayName(there.game))” is still running in MacShack Play. Stop it first.") { self.runs(there.game) } }
                 else { self.add(picked, program: program, clash: .replace) }
             }), (there.savesOnly ? "Start Fresh" : "Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
         case .which(let picked, let programs):
@@ -196,6 +196,24 @@ extension AppModel {
 
     // By name: a pin's URL is not always spelled as the list's.
     func runs(_ game: URL) -> Bool { playing?.lastPathComponent == game.lastPathComponent }
+
+    // One game at a time in MacShack Play: the tile of the one that is out leads back to it, for any other MacShack says how
+    // to end that one.
+    func mustStop(before game: URL? = nil) -> Bool {
+        guard let playing else { return false }
+        if let game, runs(game) { showPlay() } else {
+            say("“\(displayName(playing))” is still running in MacShack Play. To end it, hold its tile in Local Games and tap Stop.") { self.playing != nil }
+        }
+        return true
+    }
+    // A reason that goes by itself, once it is none any more.
+    func say(_ why: String, while still: @escaping @MainActor () -> Bool) {
+        error = why
+        Task {
+            while still() { try? await Task.sleep(for: .milliseconds(250)) }
+            if error == why { error = nil }
+        }
+    }
 
     // A Windows game's tile or pin (launch(_:) has asked for MacShack Play): it runs there without Steam, as Heroic's do.
     func launchWindows(_ url: URL) {

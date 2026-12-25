@@ -148,7 +148,8 @@ import SwiftUI
         app.playing = URL(fileURLWithPath: game("Old School").path)
         app.answers(to: .taken(base, .init(path: "a.exe", mac: false), .init(game: game("Old School"))))[0].action()
         expect(app.error == "“Old School” is still running in MacShack Play. Stop it first." && !app.busy, app.error ?? "")
-        (app.playing, app.error) = (nil, nil)
+        app.playing = nil
+        await until("that goes with the game") { app.error == nil }
         // A file of Windows' own; an installer
         write("in/Oldest.exe", exe(["MFC42.DLL"])); write("in/Setup.exe", exe() + Data([0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE]) + Data("NullsoftInst".utf8))
         pick("in/Oldest.exe")
@@ -236,8 +237,19 @@ import SwiftUI
         write("Group/play-run-play.txt", Data("Owl's, so far".utf8))
         await start("Dash")
         expect(app.runs(game("Owl")) && app.error == nil && log("Dash") == "no log", "Play said no: \(String(describing: app.playing)), \(log("Dash"))")
+        // Its own tile leads back to it, any other one says how to end it, for as long as it runs. A second tap says it again
+        expect(app.mustStop(before: URL(fileURLWithPath: game("Owl").path)) && app.shown == 1 && app.error == nil, "back to Owl: \(app.shown), \(app.error ?? "")")
+        let out = "“Owl” is still running in MacShack Play. To end it, hold its tile in Local Games and tap Stop."
+        for other in [game("Dash"), AppModel.documents.appendingPathComponent("Games/Zebra.app"), nil] {
+            let said = app.said
+            expect(app.mustStop(before: other) && app.shown == 1 && app.error == out && app.said == said + 1, "\(String(describing: other)): \(app.error ?? "nothing said")")
+        }
         // Its end: the report is its log. The status says why it did not start, Play's own lines whether there was a picture
-        await end(0, "engine: first frame 2.0 s after start; 900 presents")
+        let ended = app.out!.ended
+        write("Group/play-run-play.txt", Data("engine: first frame 2.0 s after start; 900 presents".utf8))
+        ended?(0)
+        await until("what was said about Owl goes with it") { app.error == nil }
+        expect(!app.mustStop(before: game("Dash")) && app.error == nil && app.shown == 1, "nothing is out: \(app.error ?? "")")
         write("Documents/Logs/play-run.txt", Data("MacShack's own lines".utf8))        // the log when Play wrote none
         let blank = "engine: NO frame in 120 s; 0 presents", tail = "\n--- madeira-log.txt (tail)\n"
         let none = "ended without showing anything. View Log in its menu says more.", files = " It may need its other files: add the game's whole folder."
@@ -375,7 +387,8 @@ import SwiftUI
     var preparing = false
     var preparationStatus = ""
     var jitStatus = ""
-    var error: String?
+    var error: String? { didSet { said += 1 } }
+    private(set) var said = 0
     var ended = false
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?
     var windowsGames: [URL: WindowsGame] = [:]
@@ -390,6 +403,7 @@ import SwiftUI
     @ObservationIgnored var prepared: [URL] = []
     // MacShack Play
     @ObservationIgnored var setUp = true
+    @ObservationIgnored var shown = 0
     @ObservationIgnored var pairingReady = true
     @ObservationIgnored var out: (query: [String: String], ended: ((Int32) -> Void)?)?
     var busy: Bool { preparing }
@@ -408,7 +422,8 @@ import SwiftUI
     func hold() { held += 1 }
     func release(after seconds: Double = 0) { held -= 1 }
     func prepare(_ url: URL) { prepared.append(url) }
-    func launch(_ url: URL) { if url.pathExtension != "app" { launchWindows(url) } }
+    func showPlay() { shown += 1 }
+    func launch(_ url: URL) { if !mustStop(before: url), url.pathExtension != "app" { launchWindows(url) } }
     func displayName(_ url: URL) -> String { LocalGames.name(of: url) }
     func logURL(for url: URL) -> URL { url.appendingPathComponent("log.txt") }
     func delete(_ url: URL) {}
