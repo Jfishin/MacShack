@@ -777,9 +777,10 @@ import zlib
         for i in 0..<1000 { write("Many/Files/0/\(i)") }
         for i in 1...200 { check(clonefile(many + "/0", many + "/\(i)", 0) == 0, "a clone") }
         write("Many/Files/Racer.exe", exe())
-        let start = Date()
+        let start = clock()     // of the processor: another program may keep the Mac busy
         check(LocalGames.look(at: url("Many/Files"), engine: nil, tapped: nil) == .nothing("Open the game's own folder, then tap Open."), "a huge folder")
-        check(Date().timeIntervalSince(start) < 5, "in \(Date().timeIntervalSince(start)) s")
+        let seconds = Double(clock() - start) / Double(CLOCKS_PER_SEC)
+        check(seconds < 5, "in \(seconds) s")
         (group, staging) = kept
     }
 
