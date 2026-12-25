@@ -132,9 +132,19 @@ typedef struct { ShackCurl **pending; int count, capacity; ShackCurlMsg msg; } S
 struct curl_slist { char *data; struct curl_slist *next; };
 
 int curl_global_init_mem(long flags, void *m, void *f, void *r, void *s, void *c) { return CURLE_OK; }
+int curl_global_init(long flags) { return CURLE_OK; }
 void curl_global_cleanup(void) {}
 ShackCurl *curl_easy_init(void) { return calloc(1, sizeof(ShackCurl)); }
 void curl_easy_cleanup(ShackCurl *h) { free(h); }
+void curl_easy_reset(ShackCurl *h) { if (h) memset(h, 0, sizeof *h); }
+// Sentry's crash reporter (Dome Keeper) asks for the version at load. age 0: the struct ends at `protocols`.
+struct ShackCurlVersion { int age; const char *version; unsigned num; const char *host; int features; const char *ssl; long sslNum;
+                          const char *libz; const char *const *protocols; };
+const struct ShackCurlVersion *curl_version_info(int age) {
+    static const char *const protocols[] = { "http", "https", NULL };
+    static const struct ShackCurlVersion v = { 0, "8.7.1", 0x080701, "arm64-apple-ios", 1 << 7 /* CURL_VERSION_ASYNCHDNS */, .protocols = protocols };
+    return &v;
+}
 int curl_easy_setopt(ShackCurl *h, int option, ...) {
     va_list ap; va_start(ap, option);
     if (h && option == CURLOPT_PRIVATE) h->priv = va_arg(ap, void *);

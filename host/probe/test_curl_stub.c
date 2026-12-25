@@ -15,7 +15,12 @@ int curl_multi_perform(void *, int *); Msg *curl_multi_info_read(void *, int *);
 struct curl_slist { char *data; struct curl_slist *next; };
 struct curl_slist *curl_slist_append(struct curl_slist *, const char *); void curl_slist_free_all(struct curl_slist *);
 
+int curl_global_init(long); void curl_easy_reset(void *); const void *curl_version_info(int);
+
 int main(void) {
+    assert(curl_global_init(3) == 0);
+    const struct { int age; const char *version; unsigned num; } *v = curl_version_info(9);
+    assert(v && v->age == 0 && v->num == 0x080701 && !strcmp(v->version, "8.7.1"));
     int tag; char errors[256] = "x"; long code = 99; void *priv = NULL;
     void *a = curl_easy_init(), *b = curl_easy_init();
     assert(a && b);
@@ -25,6 +30,12 @@ int main(void) {
     curl_easy_getinfo(a, 0x100015, &priv);   // CURLINFO_PRIVATE
     curl_easy_getinfo(a, 0x200002, &code);   // CURLINFO_RESPONSE_CODE
     assert(priv == &tag && code == 0);
+    void *r = curl_easy_init();
+    curl_easy_setopt(r, 10103, &tag);
+    curl_easy_reset(r);
+    curl_easy_getinfo(r, 0x100015, &priv);
+    assert(!priv);
+    curl_easy_cleanup(r);
 
     void *m = curl_multi_init(); int running = 1, left = -1;
     curl_multi_add_handle(m, a); curl_multi_add_handle(m, b);
