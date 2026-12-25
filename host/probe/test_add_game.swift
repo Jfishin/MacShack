@@ -271,12 +271,16 @@ import SwiftUI
         await asked("Which program is the game?", "", ["a.exe", "b.exe"], tap: 1)
         await until("the other program") { app.windowsGames[game("Old School")]?.exe == "Game/b.exe" }
         expect(app.out == nil, "not started by itself")
+        // Its settings are kept under its name (Owl has had all three since it ran): they stay and go with its saves
+        func hasSettings(_ name: String) -> Bool { ["winEngine", "winScreen", "winFPS"].contains { UserDefaults.standard.string(forKey: "\($0).\(name)") != nil } }
+        for name in ["Dash", "Dash 2"] { UserDefaults.standard.set("30", forKey: "winFPS.\(name)") }
         for (saves, name) in [(false, "Dash"), (true, "Owl")] {
             write("Group/LocalGames/\(name)/pfx/drive_c/save")
             app.delete(game(name), saves: saves)
             expect(!app.games.contains(game(name)) && app.windowsGames[game(name)] == nil, "its tile goes at once")
             try? await Task.sleep(for: .milliseconds(200))
             expect(!app.games.contains(game(name)) && FileManager.default.fileExists(atPath: game(name).path + "/pfx/drive_c/save") == !saves, "\(name): \(saves ? "saves too" : "saves stay")")
+            expect(hasSettings(name) != saves, "\(name): \(saves ? "its settings too" : "its settings stay")")
         }
         expect(app.games.filter { $0.pathExtension == "app" }.map(app.displayName) == ["Lantern", "Zebra"] && app.error == nil, "the Mac games: \(app.games)")
         // Its pin on the desktop finds a folder with nothing but saves
@@ -291,7 +295,9 @@ import SwiftUI
             await done()
             expect((app.windowsGames[game(name)] != nil) == (tap != nil) && (app.windowsGames[game("Dash")] != nil) == uses, "\(name): \(app.windowsGames.keys)")
             expect(FileManager.default.fileExists(atPath: save) && !FileManager.default.fileExists(atPath: game("Dash 2").path + "/pfx"), "\(name): they stay where they are")
+            expect(hasSettings("Dash") && hasSettings("Dash 2") == (tap == nil), "\(name): a new name starts without the settings an earlier game had under it")
         }
+        UserDefaults.standard.removeObject(forKey: "winFPS.Dash")
     }
 
     // MARK: the hold menu

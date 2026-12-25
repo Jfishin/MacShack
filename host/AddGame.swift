@@ -98,7 +98,9 @@ extension AppModel {
         idle()
         scan()
         switch result {
-        case .success(let game): if game.pathExtension == "app", mine.running { prepare(game) }
+        case .success(let game):
+            if clash == .keepBoth { Self.forgetSettings(of: game) }     // an earlier "Racer 2" may have left some
+            if game.pathExtension == "app", mine.running { prepare(game) }
         case .failure(is LocalGames.Taken): break
         case .failure(let why): if mine.running { error = why.localizedDescription }
         }
@@ -176,7 +178,14 @@ extension AppModel {
         guard !busy, !runs(url) else { return }
         windowsGames[url] = nil
         games.removeAll { $0 == url }
-        change { try LocalGames.delete(url, saves: saves) }
+        change {
+            try LocalGames.delete(url, saves: saves)
+            if saves { Self.forgetSettings(of: url) }
+        }
+    }
+    // They are kept under the game's name, so the next game of that name would start with them.
+    private nonisolated static func forgetSettings(of game: URL) {
+        for key in ["winEngine", "winScreen", "winFPS"] { UserDefaults.standard.removeObject(forKey: "\(key).\(LocalGames.name(of: game))") }
     }
     private func change(_ work: @escaping @Sendable () throws -> Void) {
         Task {
