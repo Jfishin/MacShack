@@ -309,7 +309,7 @@ CGPoint PlayScreenPoint(double x, double y, CGRect shown, CGSize screen) {
 }
 
 unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *windows, int count,
-                                     BOOL drew, CGSize picture, CFAbsoluteTime now) {
+                                     BOOL swapchain, BOOL drew, CGSize picture, CFAbsoluteTime now) {
     const struct PlayWindow *shown[64], *game = NULL;   // on screen, in the order they came
     int n = 0;
     for (int i = 0; i < known->count; i++)
@@ -322,7 +322,7 @@ unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct Pla
         for (int i = 0; i < seen; i++) new &= shown[i] != &windows[j];
         if (new) shown[n++] = &windows[j];
     }
-    if (known->game && !exists) { known->game = 0; known->since = 0; }   // over, or its window is made anew
+    if (known->game && !exists) { known->game = 0; known->since = 0; drew = NO; }   // over, or its window is made anew: these frames were the old one's
     if (drew && !known->since) known->since = now;
     BOOL settled = known->since && now - known->since >= 3;
 
@@ -346,6 +346,7 @@ unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct Pla
         else if (!shown[i]->metal) { others = YES; newer |= shown[i]->painted > 0; }
     }
     known->away = game && settled && others && !newer;
+    known->flat = !game && !known->since && !swapchain;   // D3DMetal's frames are not counted
     if (game) known->game = game->hwnd;
     known->count = n;
     for (int i = 0; i < n; i++) known->shown[i] = shown[i]->hwnd;

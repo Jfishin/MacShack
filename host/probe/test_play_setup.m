@@ -37,9 +37,10 @@ static void writeJSON(id value, NSString *path) {
 #define PLAIN(id, width, height) WINDOW(id, width, height, .painted = 1)
 #define LOOK(drew, width, height, ...) ({ const struct PlayWindow list[] = {__VA_ARGS__}; look(drew, width, height, list, sizeof list / sizeof *list); })
 static struct PlayWindows known;
+static BOOL swapchain;   // what the engine's own table says, the windows' `metal` aside
 static unsigned long long look(BOOL drew, int width, int height, const struct PlayWindow *windows, size_t count) {
     static CFAbsoluteTime now = 1000;
-    return PlayLookAtWindows(&known, windows, (int)count, drew, (CGSize){width, height}, now += 0.25);
+    return PlayLookAtWindows(&known, windows, (int)count, swapchain, drew, (CGSize){width, height}, now += 0.25);
 }
 
 static void checkWindows(void) {   // which program a window belongs to makes no difference
@@ -50,18 +51,19 @@ static void checkWindows(void) {   // which program a window belongs to makes no
     #define START known = (struct PlayWindows){0}
     #define FOR(looks) for (int i = 0; i < looks; i++)
 
-    check(!look(NO, 1280, 720, NULL, 0) && !look(YES, 1280, 720, NULL, 0) && !known.away, @"no window: nothing to do");
+    check(!look(NO, 1280, 720, NULL, 0) && known.flat, @"no window, no picture: nothing for an on-screen controller to play");
+    check(!look(YES, 1280, 720, NULL, 0) && !known.away && !known.flat, @"a picture whose window nobody names is a picture");
 
     START;   // the engine knows a Direct3D game's window by itself
     FOR(20) check(!LOOK(YES, 1280, 720, WINDOW(New, 1280, 720, .metal = 1)) && !known.away, @"Direct3D: left alone");
-    FOR(20) check(!LOOK(YES, 1280, 720, WINDOW(New, 1280, 720, .metal = 1), box) && !known.away, @"Direct3D: a message box stays");
+    FOR(20) check(!LOOK(YES, 1280, 720, WINDOW(New, 1280, 720, .metal = 1), box) && !known.away && !known.flat, @"Direct3D: a message box stays");
 
     START;   // OpenGL, or a picture in a child window: only the size tells, the picture's plus a frame
-    check(!LOOK(NO, 1280, 720, openGL), @"OpenGL: no picture yet");
-    check(LOOK(YES, 800, 600, openGL) == Game, @"OpenGL: found by its size");
+    check(!LOOK(NO, 1280, 720, openGL) && known.flat, @"OpenGL: no picture yet");
+    check(LOOK(YES, 800, 600, openGL) == Game && !known.flat, @"OpenGL: found by its size");
     FOR(20) check(LOOK(YES, 800, 600, openGL, box) == Game && !known.away, @"OpenGL: a message box stays");
     check(!LOOK(YES, 800, 600, box), @"an error box as the game's window goes is not the game's");
-    FOR(20) check(!LOOK(NO, 800, 600, box) && !known.away, @"the error box stays");
+    FOR(20) check(!LOOK(NO, 800, 600, box) && !known.away && known.flat, @"the error box stays");
     START;
     FOR(12) check(!LOOK(YES, 640, 360, openGL, box), @"a picture of another size: wait for its window");
     check(LOOK(YES, 640, 360, openGL, box) == Game, @"a picture of another size: the largest window's after 3 s");
@@ -72,6 +74,11 @@ static void checkWindows(void) {   // which program a window belongs to makes no
     LOOK(YES, 800, 600, openGL); LOOK(YES, 800, 600, openGL);
     FOR(20) check(!LOOK(YES, 800, 600, hidden, box), @"a box while the game's window is hidden is not the game's");
 
+    START;   // D3DMetal: its frames are not counted, and with its picture in a child window no window of the list has one
+    check(!LOOK(NO, 800, 600, openGL) && known.flat, @"D3DMetal: no picture yet");
+    swapchain = YES; FOR(20) check(!LOOK(NO, 800, 600, openGL) && !known.flat, @"D3DMetal: a picture in a child window is one");
+    swapchain = NO; LOOK(NO, 800, 600, box); check(known.flat, @"D3DMetal: over");
+
     START;   // full screen by a new window, the old one gone or only hidden
     LOOK(YES, 800, 600, openGL); LOOK(YES, 800, 600, openGL);
     LOOK(YES, 1280, 720, full); check(LOOK(YES, 1280, 720, full) == New, @"a window made anew");
@@ -80,7 +87,8 @@ static void checkWindows(void) {   // which program a window belongs to makes no
     LOOK(YES, 1280, 720, hidden, full); check(LOOK(YES, 1280, 720, hidden, full) == New, @"a new window, the old one hidden");
 
     START;   // a launcher starts the game and stays open (the engine lists windows in any order)
-    FOR(20) check(!LOOK(NO, 1280, 720, launcher) && !known.away, @"a launcher alone stays");
+    FOR(20) check(!LOOK(NO, 1280, 720, launcher) && !known.away && known.flat, @"a launcher alone stays");
+    check(!LOOK(NO, 800, 600, direct3D, launcher) && !known.flat, @"Direct3D: a window made for a picture will have one (D3DMetal's are not counted)");
     FOR(12) check(!LOOK(YES, 800, 600, direct3D, launcher) && !known.away, @"for 3 s it may still close by itself");
     check(!LOOK(YES, 800, 600, direct3D, launcher) && known.away, @"then it goes off the picture");
     LOOK(NO, 800, 600, direct3D, launcher); check(known.away, @"also while the game pauses");
@@ -93,7 +101,7 @@ static void checkWindows(void) {   // which program a window belongs to makes no
     check(!LOOK(YES, 640, 480, large) && !LOOK(YES, 640, 480, small, large), @"a picture before its window: not the launcher's");
     FOR(12) check(LOOK(YES, 640, 480, small, large) == Game, @"OpenGL beside a larger launcher");
     check(known.away, @"the larger launcher goes off the picture");
-    LOOK(NO, 640, 480, large); check(!known.away, @"and is back when the game is over");
+    LOOK(NO, 640, 480, large); check(!known.away && known.flat, @"and is back when the game is over");
 }
 
 int main(void) {

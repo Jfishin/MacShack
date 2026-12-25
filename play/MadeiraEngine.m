@@ -220,6 +220,7 @@ static void (*g_plainWindowsHost)(void *, int);
 static int (*g_gameClientRect)(int *, int *, int *, int *);
 static int (*g_listWindows)(struct PlayWindow *, int);
 static int (*g_swapchainOf)(void *);
+static void *(*g_swapchainAt)(int);
 static void (*g_tellGameWindow)(void *);
 BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClientRect(NULL, NULL, NULL, NULL); }
 
@@ -232,6 +233,10 @@ BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClie
 }
 @end
 
+NSNotificationName const MadeiraEngineScreenChanged = @"MadeiraEngineScreenChanged";
+static _Atomic BOOL g_noPicture;
+BOOL MadeiraEngineHasNoPicture(void) { return g_noPicture; }
+
 // Main queue, four times a second: finds the window that has the 3D picture and takes a launcher off it (PlaySetup.h).
 static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     static struct PlayWindows known;
@@ -240,7 +245,9 @@ static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     struct PlayWindow windows[64];
     int count = g_listWindows(windows, 64);
     for (int i = 0; i < count; i++) windows[i].metal = g_swapchainOf((void *)windows[i].hwnd) != 0;   // the list says so in desktop sessions only
-    unsigned long long unknown = PlayLookAtWindows(&known, windows, count, drew, picture, CFAbsoluteTimeGetCurrent());
+    BOOL swapchain = NO;
+    for (int i = 0; i < 32; i++) swapchain |= g_swapchainAt(i) != NULL;   // its whole table
+    unsigned long long unknown = PlayLookAtWindows(&known, windows, count, swapchain, drew, picture, CFAbsoluteTimeGetCurrent());
     if (unknown) g_tellGameWindow((void *)unknown);   // every time: a new swapchain in a child window makes the engine forget it
     // The engine never draws a window again that it was told about, and a launcher is needed once the game is over: so
     // the engine's view of them only scrolls to where there are none. The engine then says where the game's window is.
@@ -250,6 +257,9 @@ static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     drawn.bounds = bounds;
     if (known.game != game || known.away != away)   // into the engine's log
         fprintf(stderr, "[macshack] the game's window: 0x%llx, plain windows %s\n", known.game, known.away ? "put away" : "shown");
+    if (known.flat == g_noPicture) return;
+    g_noPicture = known.flat;
+    [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];
 }
 
 CGPoint MadeiraEnginePoint(double x, double y, CGSize screen) {
@@ -471,6 +481,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     g_gameClientRect = dlsym(engine, "winios_game_client_rect");
     g_listWindows = dlsym(engine, "winios_window_census");
     g_swapchainOf = dlsym(engine, "winios_swapchain_hwnd");
+    g_swapchainAt = dlsym(engine, "winios_swapchain_hwnd_at");
     g_tellGameWindow = dlsym(engine, "winios_note_game_metal_hwnd");
     void (*keepList)(int) = dlsym(engine, "winios_window_census_enable");
     uint64_t (*plainFrames)(void) = dlsym(engine, "winios_surface_present_count");
@@ -527,7 +538,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     // Plain windows are for who asks (Local Games: MADEIRA_GAME_WINDOWS=1 in its options), and only with all it takes here.
     setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && plainFrames && g_listWindows && g_swapchainOf &&
-                                          g_tellGameWindow && keepList));
+                                          g_swapchainAt && g_tellGameWindow && keepList));
     BOOL plainWindows = getenv("MADEIRA_GAME_WINDOWS")[0] != '0';   // as the engine reads it
     // DXGI's monitor is the one user32 names, and its mode list is user32's: DXMT's own defaults (for 64-bit programs) are
     // a private monitor handle and three modes. Unity matches the window's monitor against DXGI's outputs to list

@@ -279,11 +279,12 @@ static void showTouchControls(UIView *over) {
         }] != NSNotFound;
         if (!ShackPlayHardwareInputInUse()) touched = YES;
         // On keyboard and mouse the controls only hide: their pad stays connected, at rest. Unplugging it under a running
-        // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent.
-        controls.hidden = physical || ShackPlayHardwareInputInUse();
+        // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent. So do they over a
+        // launcher, whose buttons they would cover: a finger is its mouse.
+        controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture();
         ShackTouchPadSetConnected(!physical && touched);   // posts its own connect: update runs again and changes nothing
     };
-    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged])
+    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged, MadeiraEngineScreenChanged])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
     update(nil);
 }

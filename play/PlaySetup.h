@@ -64,12 +64,14 @@ struct PlayWindows {
     int count;
     CFAbsoluteTime since;   // the first frame of that picture
     BOOL away;              // the plain windows are to be off the picture: only launchers left open, no message box
+    BOOL flat;              // no 3D picture yet, or none any more: only plain windows, if any
 };
 
-// Looks at them (64 at most; `drew`: the picture, of size `picture`, went on since the last look) and returns the window
-// that is the game's though the engine does not know it, or 0. The engine draws every window but that one over the picture.
+// Looks at them (64 at most; `swapchain`: some window has one, be it a child window, which is not in the list; `drew`: the
+// picture, of size `picture`, went on since the last look) and returns the window that is the game's though the engine does
+// not know it, or 0. The engine draws every window but that one over the picture.
 unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count,
-                                     BOOL drew, CGSize picture, CFAbsoluteTime now);
+                                     BOOL swapchain, BOOL drew, CGSize picture, CFAbsoluteTime now);
 
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,
 // AMAZON_GAMES_FUEL_PRODUCT_SKU, AMAZON_GAMES_FUEL_DISPLAY_NAME) for the game's Wine process. The host writes them to a file (<compat>/macshack-amazon.json, mode 0600)

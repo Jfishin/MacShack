@@ -40,6 +40,7 @@ game in Steam, under **Properties > Compatibility > Force the use of a specific 
 
 Local Games runs Windows games from anywhere else: tap **+** there and pick the `.exe`, its folder or a `.zip`. Steam isn't
 running behind them. Hold a game for its engine, resolution, frame cap and, when it has several programs, which one starts.
+The on-screen controller comes with a game's 3D picture. In a launcher or a game without 3D your finger is the mouse.
 
 Each game has a Windows C: drive of its own. Add a newer version with **Replace Files** and its saves stay; after **Delete,
 Keep Saves** they wait until you add the game again.

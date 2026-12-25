@@ -53,6 +53,10 @@ CGPoint MadeiraEnginePoint(double x, double y, CGSize screen);
 // Whether plain Windows windows (a message box, a launcher, a game without 3D) have the screen, not a game's 3D picture.
 // They show as the whole Windows screen (MadeiraEngineScreen) fitted into Play's view. Main thread.
 BOOL MadeiraEngineShowsPlainWindows(void);
+// What a program that may show plain windows has on the screen, told when it changes. Main thread.
+extern NSNotificationName const MadeiraEngineScreenChanged;
+// No 3D picture yet, or none any more: there is nothing an on-screen controller could play.
+BOOL MadeiraEngineHasNoPicture(void);
 
 // Call first in main(): holds the low address space the engine's JIT pool needs until MadeiraEngineRun asks for the pool.
 void MadeiraEngineHoldPoolSpace(void);
