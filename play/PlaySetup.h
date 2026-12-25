@@ -74,9 +74,10 @@ struct PlayWindows {
 unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count,
                                      BOOL swapchain, BOOL drew, CGSize picture, CFAbsoluteTime now);
 
-// Whether one of them is as large as the Windows screen and none that large painted since the last look: without 3D the engine
-// takes no picture from such a window (Madeira 0.3.4's winios_CreateWindowSurface; its size is rounded up to multiples of 128
-// first), so it stays black. One that was smaller before keeps the count of what it painted then.
+// Whether one of them covers the Windows screen and none that does painted since the last look: without 3D the engine takes
+// no picture from such a window (Madeira 0.3.4's winios_CreateWindowSurface), so it stays black. Of a window larger than the
+// screen the engine takes the part on it, and it rounds out to multiples of 128 (win32u's get_surface_rect). A window that was
+// smaller before keeps the count of what it painted then.
 BOOL PlayUnshownWindow(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count, CGSize screen);
 
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,

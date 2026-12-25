@@ -116,6 +116,10 @@ static void checkWindows(void) {   // which program a window belongs to makes no
               @"with a 3D picture, or painted all the same, or hidden: nothing to say");
     }
     check(UNSHOWN(1152, 800, WINDOW(Game, 1040, 807)), @"nor does one that is nearly as large: the engine rounds up to 128");
+    // Of a window larger than the screen the engine takes the part that is on it.
+    check(!UNSHOWN(800, 600, WINDOW(Game, 816, 639, .x = 100, .y = 100)), @"one that hangs over an edge shows");
+    check(UNSHOWN(800, 600, WINDOW(Game, 816, 639)) && UNSHOWN(800, 600, WINDOW(Game, 816, 639, .x = -8, .y = -31)), @"but not one that covers the screen");
+    check(!UNSHOWN(800, 600, WINDOW(Game, 1000, 700, .x = -400)) && !UNSHOWN(800, 600, WINDOW(Game, 900, 700, .x = 900)), @"nor is one over that covers half of it, or is off it");
     struct PlayWindows look = {0};   // a game that goes from a window to the whole screen: what it had painted still counts
     const struct PlayWindow window[] = {WINDOW(Game, 816, 639, .painted = 90)}, whole[] = {WINDOW(Game, 1472, 1024, .painted = 90)}, paints[] = {WINDOW(Game, 1472, 1024, .painted = 91)};
     #define NEXT(list) PlayUnshownWindow(&look, list, 1, (CGSize){1472, 1024})

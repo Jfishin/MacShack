@@ -261,7 +261,7 @@ static void lookAtPlainWindows(BOOL drew, CGSize picture) {
         fprintf(stderr, "[macshack] the game's window: 0x%llx, plain windows %s\n", known.game, known.away ? "put away" : "shown");
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (!PlayUnshownWindow(&known, windows, count, MadeiraEngineScreen()) || !shown || !known.flat) shown = now;   // it keeps count: at every look
-    BOOL black = now - shown > 20;   // Direct3D and Vulkan have a swapchain by then; OpenGL says nothing before its first frame
+    BOOL black = now - shown > 20;   // Direct3D 9 to 12 and Vulkan have a swapchain by then; OpenGL, older Direct3D's way here, says nothing before its first frame
     if (known.flat == g_noPicture && black == g_black) return;
     g_noPicture = known.flat;
     g_black = black;

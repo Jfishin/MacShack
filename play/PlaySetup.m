@@ -353,11 +353,21 @@ unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct Pla
     return game && !game->metal ? game->hwnd : 0;
 }
 
+// As the engine measures it: of a window larger than the screen the part on the screen, then out to multiples of 128.
+static BOOL CoversScreen(struct PlayWindow w, int width, int height) {
+    int left = 0, top = 0, right = w.w, bottom = w.h;
+    if (w.w > width || w.h > height) {
+        left = MAX(0, -w.x); top = MAX(0, -w.y);
+        right = MIN(w.w, width - w.x); bottom = MIN(w.h, height - w.y);
+    }
+    return ((right + 127) & ~127) - (left & ~127) >= width && ((bottom + 127) & ~127) - (top & ~127) >= height;
+}
+
 BOOL PlayUnshownWindow(struct PlayWindows *known, const struct PlayWindow *windows, int count, CGSize screen) {
     BOOL large = NO;
     unsigned painted = 0, before = known->painted;
     for (int i = 0; i < count; i++) {
-        if (!windows[i].visible || windows[i].metal || ((windows[i].w + 127) & ~127) < screen.width || ((windows[i].h + 127) & ~127) < screen.height) continue;
+        if (!windows[i].visible || windows[i].metal || !CoversScreen(windows[i], screen.width, screen.height)) continue;
         large = YES;
         painted += windows[i].painted;
     }
