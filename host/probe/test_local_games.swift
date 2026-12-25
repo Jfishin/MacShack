@@ -1,11 +1,12 @@
 // Mac check of Local Games on disk (host/LocalGames.swift): what + takes (one .exe, a game's folder, a .zip, a Mac .app) and
-// what it says no to, copies that are stopped or don't fit, the same game again, and what MacShack Play is asked. Above all
-// the saves: while a game is deleted, replaced, added again or cleaned up after, another program is ended at every single
-// change on the disk, and each change is made to fail. The saves are there every time, and half a game is never listed.
+// what it says no to, copies that are stopped, don't fit or change meanwhile, the same game again, and what MacShack Play is
+// asked. Above all the saves: while a game is deleted, replaced, added again or cleaned up after, another program is ended at
+// every single change on the disk, and each change is made to fail. The saves are there every time, and half a game is never
+// listed.
 //   clang -fobjc-arc -c host/ShackArchive.m -o /tmp/a.o && swiftc -parse-as-library -import-objc-header host/ShackArchive.h \
 //     host/{StagedFolder,WindowsProgram,GameChoice,LocalGames}.swift host/probe/test_local_games.swift /tmp/a.o -larchive \
 //     -o /tmp/t && /tmp/t
-// expect `local games ok` (half a minute, with three disk images open). In the simulator, without other disks and programs:
+// expect `local games ok` (a minute, with three disk images open). In the simulator, without other disks and programs:
 //   xcrun --sdk iphonesimulator clang -arch arm64 -mios-simulator-version-min=26.0 -fobjc-arc -c host/ShackArchive.m -o /tmp/a.o
 //   xcrun --sdk iphonesimulator swiftc -target arm64-apple-ios26.0-simulator …as above… && xcrun simctl spawn booted /tmp/t
 import Foundation
