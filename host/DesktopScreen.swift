@@ -201,7 +201,7 @@ struct DesktopScreen<Content: View>: View {
     private func open(_ pin: DeskPin) {
         state.menuOpen = false
         guard let url = pin.url(state.fileRoots), FileManager.default.fileExists(atPath: url.path) else {
-            notice = "“\(pin.title)” isn't there any more. Install it again, or remove it from the desktop."
+            notice = "“\(pin.title)” isn't there any more. \(pin.kind == .local ? "Add" : "Install") it again, or remove it from the desktop."
             return
         }
         guard pin.kind == .folder else { play(pin); return }

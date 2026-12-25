@@ -141,7 +141,7 @@ extension AppModel {
         case .needsFiles(let picked, let program, .inWindows), .installer(let picked, let program): return [anyway(picked, program)]
         case .taken(let picked, let program, let there):
             return [(there.savesOnly ? "Use Them" : "Replace Files", {
-                if self.runs(there.game) { self.error = "“\(self.displayName(there.game))” is still running in MacShack Play. Quit it there first." }
+                if self.runs(there.game) { self.error = "“\(self.displayName(there.game))” is still running in MacShack Play. Stop it first." }
                 else { self.add(picked, program: program, clash: .replace) }
             }), (there.savesOnly ? "Start Fresh" : "Keep Both", { self.add(picked, program: program, clash: .keepBoth) })]
         case .which(let picked, let programs):

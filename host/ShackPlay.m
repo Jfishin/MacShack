@@ -314,7 +314,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
     }
     dispatch_async(g_queue, ^{
         if (g_running) {
-            ShackGameNotStarted(@"A game is still running in MacShack Play. Quit it there first.");
+            ShackGameNotStarted(@"A game is still running in MacShack Play. Quit it first.");
             if (ended) ended(EAGAIN);
             return;
         }

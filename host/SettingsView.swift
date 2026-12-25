@@ -193,7 +193,7 @@ struct JITSigningView: View {
         return card(symbol: ready ? "bolt.fill" : "bolt.slash.fill", tint: ready ? .green : .yellow,
                     title: "JIT", state: ready ? "Ready" : "Through StikDebug",
                     detail: ready ? "Pairing file imported: MacShack turns JIT on by itself."
-                                  : "Without a pairing file, start JIT games from StikDebug.",
+                                  : "Without a pairing file, a game that needs JIT asks you to enable it in StikDebug.",
                     message: app.jitStatus) {
             if ready {
                 Button("Replace Pairing File…") { wanted = [.propertyList, .data] }.buttonStyle(.bordered)

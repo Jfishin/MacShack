@@ -147,7 +147,7 @@ import SwiftUI
         // Not while it runs
         app.playing = URL(fileURLWithPath: game("Old School").path)
         app.answers(to: .taken(base, .init(path: "a.exe", mac: false), .init(game: game("Old School"))))[0].action()
-        expect(app.error == "“Old School” is still running in MacShack Play. Quit it there first." && !app.busy, app.error ?? "")
+        expect(app.error == "“Old School” is still running in MacShack Play. Stop it first." && !app.busy, app.error ?? "")
         (app.playing, app.error) = (nil, nil)
         // A file of Windows' own; an installer
         write("in/Oldest.exe", exe(["MFC42.DLL"])); write("in/Setup.exe", exe() + Data([0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE]) + Data("NullsoftInst".utf8))
