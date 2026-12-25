@@ -131,7 +131,7 @@ struct GameDefaultsSection: View {
 
 // The one-time setup, also done by onboarding: the development identity MacShack signs games with, and the pairing file
 // its own JIT needs. Each has a card that says plainly whether it's ready; the button to set it up is prominent only
-// while it isn't. Both pickers (and AirDrop) go through AppModel.receive; the .p12's password prompt is MacShackApp's.
+// while it isn't. What Files (or AirDrop) gives goes through AppModel.receive; the .p12's password prompt is MacShackApp's.
 struct JITSigningView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.paneCard) private var paneCard
