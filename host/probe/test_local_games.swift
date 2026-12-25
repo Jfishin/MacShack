@@ -395,6 +395,7 @@ import zlib
         changes("one more comes") { write(at: $0 + "/data/b", Data(), date: old) }
         changes("one goes") { unlink($0 + "/data/a"); unlink($0 + "/big") }
         changes("another .zip takes its place", in: "zips/Late.zip", from: 1) { write(at: $0, Data(count: 1 << 20), date: old) }
+        changes("a .zip is cut off, and can't be unpacked any more", in: "zips/Late.zip") { truncate($0, 4 << 20) }
         changes("a .zip gets another date", in: "zips/Late.zip", from: 1) { utimes($0, nil) }
         // What does not come along may change, and so may a folder's own date
         for name in ["Late", "Other"] { write("in/Shelf 2/\(name)/\(name).exe", exe()); write("in/Shelf 2/\(name)/a.dll") }
@@ -540,6 +541,10 @@ import zlib
         }
         _ = try add("v2/Racer.zip", .replace)
         check(slots() == ["1, from the PC, later", "2 of version 2", "3 of version 1"], "the player went on at the PC: \(slots())")
+        // Where the new version has a folder of that name there is no place for it, and nothing is lost for that
+        zip("v4/Racer.zip", ["Racer.exe": exe(), "www/save/file3.rpgsave/a": Data()])
+        fails("“file3.rpgsave” could not be read or copied", "a version that can't take one of them") { _ = try add("v4/Racer.zip", .replace) }
+        check(slots()[2] == "3 of version 1", "it is still there: \(slots())")
         write(2, "2, here"); write(3, "3, here")
         _ = try add("v1/Racer", .replace)
         check(slots() == ["1, from the PC", "2, here", "3, here"], "then on this iPad: \(slots())")
@@ -673,7 +678,7 @@ import zlib
     static func otherDisks() throws {
         // The top of a stick is no game, unless one lies right there. It is not called after the stick
         let kept = (group, staging), stick = disk("Stick", "200m", "ExFAT").lastPathComponent + "/Stop"
-        write("Stick/DCIM/1.jpg"); write("Stick/Photos/tools/ping.exe", exe())
+        write("Stick/DCIM/1.jpg"); write("Stick/Photos/tools/ping.exe", exe()); write("Stick/._Old.exe")
         check(LocalGames.look(at: url("Stick"), engine: nil, tapped: nil) == .nothing("Open the game's own folder, then tap Open."), "the top of a stick")
         write("Stick/Disc.exe", exe()); write("Stick/a.dll")
         let disc = try add("Stick")

@@ -7,7 +7,7 @@ import Foundation
 //   LocalGames/<Name>/Kept/       after Delete, the saves beside its program: written/ and brought/
 //   LocalGames/<Name>/files.json  the files that came: any other one in Game is the game's own
 //   LocalGames/<Name>/game.json   written last: a folder without one is not a game
-//   LocalGames/.incoming/<id>/    a copy on its way in, a Mac game's too: Staging lists what is in it at once
+//   LocalGames/.incoming/<id>/    a game on its way in, a Mac game too (Staging lists what is in it at once), or on its way out
 // One rule for kinds: a URL ending in .app is a Mac game, any other a Windows game's folder. Everything here blocks.
 //
 // Saves. Beside a program lie two kinds, which never mix. Written: by the game here; it wins over a file of that name in a new
@@ -253,9 +253,9 @@ enum LocalGames {
             "png", "jpg", "jpeg", "gif", "bmp", "tif", "tiff", "webp", "heic", "ico", "icns", "svg"].contains(kind)
     }
 
-    // What a program's file says against it; nil: nothing. beside: the names next to it, lowercase; nil: don't ask what is missing.
+    // What a program's file says against it; nil: nothing. beside: the names next to it, lowercase.
     private enum Verdict { case no(String), installer, needs(WindowsProgram.Missing) }
-    private static func verdict(_ path: String, beside: [String]? = nil, engine: URL? = nil) -> Verdict? {
+    private static func verdict(_ path: String, beside: [String] = [], engine: URL? = nil) -> Verdict? {
         let file = path.parts.last!, program: WindowsProgram
         do {
             guard let read = try read(path) else { return nil }
@@ -272,7 +272,6 @@ enum LocalGames {
         }
         if program.isDotNet { return .no("“\(file)” needs .NET Framework, which MacShack's Windows engine doesn't have. It can't run here.") }
         if program.installer != nil { return .installer }
-        guard let beside else { return nil }
         let dlls = engine.map { names(in: $0.appendingPathComponent(program.machine == 0x14C ? "i386-windows" : "arm64ec-windows")) } ?? []
         let there = Set(beside + dlls.map { $0.lowercased() } + ["openal32.dll"])
         return program.missing(file: file) { there.contains($0) ? true : dlls.isEmpty ? nil : false }.map { .needs($0) }
