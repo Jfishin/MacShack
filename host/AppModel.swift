@@ -133,7 +133,7 @@ final class AppModel {
         preparing = true
         error = nil
         preparationStatus = "Preparing \(url.deletingPathExtension().lastPathComponent)…"
-        UIApplication.shared.isIdleTimerDisabled = true
+        ShackKeepScreenOn(true, "Prepare")
         let path = url.path, log = Self.logs.appendingPathComponent("preparation.log")
         DispatchQueue.global(qos: .userInitiated).async {
             let result: String
@@ -145,7 +145,7 @@ final class AppModel {
             try? result.write(to: log, atomically: true, encoding: .utf8)
             DispatchQueue.main.async {
                 self.preparing = false
-                UIApplication.shared.isIdleTimerDisabled = false
+                ShackKeepScreenOn(false, "Prepare")
                 self.preparationStatus = result
                 self.scan()
             }

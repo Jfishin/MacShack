@@ -284,6 +284,13 @@ void ShackPlayHold(BOOL on) {
     });
 }
 
+void ShackKeepScreenOn(BOOL on, NSString *who) {
+    static NSMutableSet<NSString *> *all;
+    if (!all) all = [NSMutableSet set];
+    if (on) [all addObject:who]; else [all removeObject:who];
+    UIApplication.sharedApplication.idleTimerDisabled = all.count > 0;
+}
+
 void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query, void (^ended)(int status)) {
     setUp();
     // A Mac game's frame cap picked in Play's island menu (PlayFrameCap): kept as the game's own when it ends.

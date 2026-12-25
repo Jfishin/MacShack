@@ -86,7 +86,7 @@ final class SteamSetup {
         let hadSteam = AppModel.steamClientReady
         task = Task {
             await previous?.value
-            UIApplication.shared.isIdleTimerDisabled = true   // the screen stays on while setup runs
+            ShackKeepScreenOn(true, "Steam setup")
             let outcome: State
             do {
                 try await install(mode)
@@ -103,7 +103,7 @@ final class SteamSetup {
                     outcome = mode == .open && hadSteam && offline ? .done : .failed(error.localizedDescription)
                 }
             }
-            UIApplication.shared.isIdleTimerDisabled = false
+            ShackKeepScreenOn(false, "Steam setup")
             guard generation == mine else { return }   // a newer run owns state and task
             state = outcome
             task = nil

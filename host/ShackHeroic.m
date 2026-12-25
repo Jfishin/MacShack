@@ -395,6 +395,9 @@ static const NSUInteger kToolLogLongestLine = 1 << 16;   // a line longer than t
     if (atomic_exchange(&s->ended, YES)) return;
     NSLog(@"[MacShack] Heroic ended: %d", status);
     dispatch_async(dispatch_get_main_queue(), ^{
+#if TARGET_OS_IOS
+        ShackKeepScreenOn(NO, @"Heroic");
+#endif
         void (^ended)(int) = self.onEnded;
         if (ended) ended(status);
     });
@@ -677,7 +680,7 @@ static id KeychainSet(id key, id value) {
 #if TARGET_OS_IOS
     if ([method isEqual:@"idle.block"]) {
         BOOL on = [params[@"on"] boolValue];
-        dispatch_async(dispatch_get_main_queue(), ^{ UIApplication.sharedApplication.idleTimerDisabled = on; });
+        dispatch_async(dispatch_get_main_queue(), ^{ ShackKeepScreenOn(on, @"Heroic"); });
         return NSNull.null;
     }
     if ([method isEqual:@"clipboard.write"]) {

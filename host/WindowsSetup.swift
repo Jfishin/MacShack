@@ -40,7 +40,7 @@ final class WindowsSetup {
         if task != nil { return }   // already running (task is cleared at the end of every run, a cancelled one included)
         state = .working("Checking")
         task = Task {
-            UIApplication.shared.isIdleTimerDisabled = true   // the screen stays on while setup runs
+            ShackKeepScreenOn(true, "Windows setup")
             do {
                 try await install()
                 log("set up: Madeira \(WindowsKit.madeiraVersion), kit \(WindowsKit.kitVersion)")
@@ -50,7 +50,7 @@ final class WindowsSetup {
                 if Task.isCancelled { log("cancelled"); state = .idle }
                 else { log("failed: \(error.localizedDescription)"); state = .failed(error.localizedDescription) }
             }
-            UIApplication.shared.isIdleTimerDisabled = false
+            ShackKeepScreenOn(false, "Windows setup")
             task = nil
         }
     }

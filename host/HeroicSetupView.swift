@@ -54,12 +54,12 @@ struct HeroicSetupView: View {
         failure = nil
         step = "Starting"
         task = Task {
-            UIApplication.shared.isIdleTimerDisabled = true   // the screen stays on while it downloads
+            ShackKeepScreenOn(true, "Heroic setup")
             do {
                 try await HeroicKit.install { step = $0 }
                 step = nil
                 task = nil
-                UIApplication.shared.isIdleTimerDisabled = false
+                ShackKeepScreenOn(false, "Heroic setup")
                 // Closed (or cancelled) while the last steps ran: the install may finish, but Heroic does not open.
                 if !Task.isCancelled { done() }
                 return
@@ -68,7 +68,7 @@ struct HeroicSetupView: View {
             }
             step = nil
             task = nil
-            UIApplication.shared.isIdleTimerDisabled = false
+            ShackKeepScreenOn(false, "Heroic setup")
         }
     }
 
