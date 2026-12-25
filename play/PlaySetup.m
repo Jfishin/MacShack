@@ -353,11 +353,16 @@ unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct Pla
     return game && !game->metal ? game->hwnd : 0;
 }
 
-BOOL PlayUnshownWindow(const struct PlayWindow *windows, int count, CGSize screen) {
-    for (int i = 0; i < count; i++)
-        if (windows[i].visible && !windows[i].metal && !windows[i].painted &&
-            ((windows[i].w + 127) & ~127) >= screen.width && ((windows[i].h + 127) & ~127) >= screen.height) return YES;
-    return NO;
+BOOL PlayUnshownWindow(struct PlayWindows *known, const struct PlayWindow *windows, int count, CGSize screen) {
+    BOOL large = NO;
+    unsigned painted = 0, before = known->painted;
+    for (int i = 0; i < count; i++) {
+        if (!windows[i].visible || windows[i].metal || ((windows[i].w + 127) & ~127) < screen.width || ((windows[i].h + 127) & ~127) < screen.height) continue;
+        large = YES;
+        painted += windows[i].painted;
+    }
+    known->painted = painted;
+    return large && painted == before;
 }
 
 // A value in the form Wine saves it: \ and " escaped, every UTF-16 unit below 0x20 or above 0x7e as \x plus 4 hex digits.

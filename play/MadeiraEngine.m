@@ -260,7 +260,7 @@ static void lookAtPlainWindows(BOOL drew, CGSize picture) {
     if (known.game != game || known.away != away)   // into the engine's log
         fprintf(stderr, "[macshack] the game's window: 0x%llx, plain windows %s\n", known.game, known.away ? "put away" : "shown");
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
-    if (!shown || !known.flat || !PlayUnshownWindow(windows, count, MadeiraEngineScreen())) shown = now;
+    if (!PlayUnshownWindow(&known, windows, count, MadeiraEngineScreen()) || !shown || !known.flat) shown = now;   // it keeps count: at every look
     BOOL black = now - shown > 20;   // a 3D game has its first frame, or at least its swapchain, by then
     if (known.flat == g_noPicture && black == g_black) return;
     g_noPicture = known.flat;

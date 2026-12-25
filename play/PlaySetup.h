@@ -65,6 +65,7 @@ struct PlayWindows {
     CFAbsoluteTime since;   // the first frame of that picture
     BOOL away;              // the plain windows are to be off the picture: only launchers left open, no message box
     BOOL flat;              // no 3D picture yet, or none any more: only plain windows, if any
+    unsigned painted;       // PlayUnshownWindow's: how often the windows as large as the screen had painted
 };
 
 // Looks at them (64 at most; `swapchain`: some window has one, be it a child window, which is not in the list; `drew`: the
@@ -73,9 +74,10 @@ struct PlayWindows {
 unsigned long long PlayLookAtWindows(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count,
                                      BOOL swapchain, BOOL drew, CGSize picture, CFAbsoluteTime now);
 
-// Whether one of them is as large as the Windows screen and has nothing to show: without 3D the engine takes no picture from
-// such a window (Madeira 0.3.4's winios_CreateWindowSurface; its size is rounded up to multiples of 128 first), so it stays black.
-BOOL PlayUnshownWindow(const struct PlayWindow *_Nullable windows, int count, CGSize screen);
+// Whether one of them is as large as the Windows screen and none that large painted since the last look: without 3D the engine
+// takes no picture from such a window (Madeira 0.3.4's winios_CreateWindowSurface; its size is rounded up to multiples of 128
+// first), so it stays black. One that was smaller before keeps the count of what it painted then.
+BOOL PlayUnshownWindow(struct PlayWindows *known, const struct PlayWindow *_Nullable windows, int count, CGSize screen);
 
 // The variables nile sets when it starts an Amazon game (FUEL_DIR, AMAZON_GAMES_SDK_PATH, AMAZON_GAMES_FUEL_ENTITLEMENT_ID,
 // AMAZON_GAMES_FUEL_PRODUCT_SKU, AMAZON_GAMES_FUEL_DISPLAY_NAME) for the game's Wine process. The host writes them to a file (<compat>/macshack-amazon.json, mode 0600)
