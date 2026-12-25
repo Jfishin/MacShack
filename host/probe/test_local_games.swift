@@ -606,7 +606,7 @@ import zlib
         let saves = ["Save01.lsd", "Save1.rxdata", "Saves/Save02.rvdata2", "save/file0.rmmzsave", "game/saves/persistent", "Wolf/Save/System.sav", "savedata/data0.bmp",
                      "Tale_sf.sav", "Arena/Saved/SaveGames/Slot1.sav", "Arena/Saved/Config/Input.ini", "SAVE.DAT", "savegame.xml", "saved_games 2/a", "Save Games/a",
                      "save-slot-1.dat", "SaveState0.bin", "savefiles", "autosave.dat", "score.dat", "scoreth10.dat", "HighScores.xml", "replay/th6_01.rpy",
-                     "profiles/Me/a.ini", "deep/my game.save"]
+                     "profiles/Me/a.ini", "deep/my game.save", "Profile.dat", "agssave.001"]
         let others = ["Save Room_Data/level0", "SaveTemplate.xml", "saveto/a", "Audio/SE/save.wav", "gfx/save.bmp", "Icons/save_data.uasset", "Savefile.lnk", "save.exe",
                       "js/save.js", "game/saves.rpyc", "Managed/EasySave3.dll", "Data/002_Save data/001_SaveData.rb", "score100.wav", "scoreboard.txt", "mpReplay/a", "jre/profile.jfc"]
         for file in saves + others { self.write("named/Named/" + file) }

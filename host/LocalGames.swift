@@ -490,10 +490,10 @@ enum LocalGames {
 
     // By its path: in a folder of saves ("www/save", "Saved/SaveGames", Touhou's "replay"), called so ("Save01.lsd",
     // "scoreth10.dat"), or of such a kind. A picture, a sound, a program or a shortcut that is only called so is none
-    // ("Audio/SE/save.wav"), nor is a file "profile": every Java has one.
+    // ("Audio/SE/save.wav"), nor is a file "profile" but Profile.dat (Cave Story): every Java has one.
     private static func isSave(_ path: String) -> Bool { saves.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil }
     private static let saves = {
-        let name = #"((auto|quick)[ _-]?)?save[ds]?([ _-]?(game|data|file|slot|state)s?)*|(hi(gh)?[ _-]?)?scores?(th)?|replays?|profiles?(?=/)"#
+        let name = #"((auto|quick|ags)[ _-]?)?save[ds]?([ _-]?(game|data|file|slot|state)s?)*|(hi(gh)?[ _-]?)?scores?(th)?|replays?|profiles?(?=/|\.dat$)"#
         let other = "png|jpe?g|bmp|gif|ico|tga|dds|webp|svg|psd|pdf|wav|ogg|mp3|m4a|flac|wma|midi?|mp4|webm|ogv|avi|"
             + "exe|dll|bat|js|html?|css|py[co]?|rpyc?|rb|lua|gdc?|lnk|url|uasset|uexp|umap"
         return try! NSRegularExpression(pattern: #"(?i)(^|/)(\#(name))[ _-]?\d*(/|(\.[^/]*)?(?<!\.(\#(other)))$)|\.(sav|\w*save)$"#)
