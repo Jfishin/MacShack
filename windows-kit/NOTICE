@@ -23,7 +23,7 @@ notproton/, kept as it ships them):
   - ntdll detour: NotProton's ntdll-patch/detour.c and link64.ld, GPL-3.0, unchanged. ntdll/ (MacShack's Madeira
     variant of NotProton's shim and resolver) and the detour bytes in ntdll.patch.json are GPL-3.0 (only), as the
     NotProton code they derive from.
-  Madeira's Wine (https://github.com/willfaust/wine, LGPL-2.1-or-later): its build tools, headers and import
+  Madeira's Wine (https://github.com/camhoc/wine, LGPL-2.1-or-later): its build tools, headers and import
   libraries. lsteamclient.dll and the 32-bit steamclient.dll (the same source) also contain its winecrt0 (LGPL-2.1-or-later, licenses/madeira-wine-COPYING.LIB) and
   compiler-rt (University of Illinois/NCSA or MIT, licenses/madeira-wine-compiler-rt.txt), statically linked; source
   at that commit.
@@ -37,7 +37,13 @@ notproton/, kept as it ships them):
 The D3DMetal engine's pieces (d3dmetal/, kit folder d3dmetal/):
   Madeira (https://github.com/willfaust/Madeira) v0.3.4, GPL-3.0-or-later with the Madeira Converter Exception, with
   d3dmetal/madeira-d3dmetal.patch (same license): its app's executable, built with Madeira's own build. Its source is
-  Madeira v0.3.4 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library.
+  Madeira v0.3.4 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library. Others' code in
+  it keeps its own terms, so the executable as a whole is under GPL-3.0, version 3 only. All of it is listed in
+  licenses/madeira/THIRD-PARTY-NOTICES.md, with the texts beside it. Two of them have terms of their own:
+  - Includes work from BCD by thebcd69 (https://github.com/thebcd69/bcd-games)
+    GPL-3.0, version 3 only, with the additional terms in licenses/madeira/LICENSE-BCD.md.
+  - Code from MetalSharp by BOR1NG (Avery Felts, https://github.com/aaf2tbz): AGPL-3.0
+    (licenses/madeira/LICENSES/AGPL-3.0.txt).
   xpsprint.dll: Wine's, built unchanged from Madeira's Wine at the pinned commit (LGPL-2.1-or-later).
   d3dmetal/stubs/: MacShack's, GPL-3.0-or-later.
   gptk/: Apple's Game Porting Toolkit 4.0 beta 4 redist files, exactly as Apple publishes them, under Apple's license

@@ -39,6 +39,10 @@ wine-libc++abi.txt $npw/libs/c++abi/LICENSE.TXT
 wine-libunwind.txt $npw/libs/unwind/LICENSE.TXT
 mingw-w64-runtime.txt $b/$LLVM_MINGW/x86_64-w64-mingw32/share/mingw32/COPYING.MinGW-w64-runtime.txt
 EOF
+# Others' code in Madeira's executable (d3dmetal/Madeira) keeps its own terms: its list and their texts, as that commit has them.
+rm -rf "$kit/licenses/madeira"; mkdir "$kit/licenses/madeira"
+git -C "$MADEIRA_SRC" archive HEAD THIRD-PARTY-NOTICES.md LICENSE-BCD.md LICENSE-EXCEPTION.md LICENSES \
+  app/Madeira/legal/LICENSES-rppairing-crates.txt | tar -xf - -C "$kit/licenses/madeira"
 # Read before the heredoc: a failing command inside its $(...) would not stop the script, and SOURCE would ship blank.
 kit_tree=$(git -C "$here" rev-parse HEAD:./)
 np_tag=$(git -C "$npw" describe --tags)
@@ -74,6 +78,7 @@ files="ntdll.patch.json arm64ec-windows/lsteamclient.dll i386-windows/steamclien
   d3dmetal/Madeira d3dmetal/libd3dm_appkit.dylib d3dmetal/libd3dm_coreanalytics.dylib d3dmetal/xpsprint.dll
   d3dmetal/gptk/License.rtf d3dmetal/gptk/Acknowledgements.rtf"
 for f in $GPTK_FILES; do files="$files d3dmetal/gptk/$f"; done
+files="$files $(cd "$kit" && find licenses/madeira -type f | LC_ALL=C sort)"
 for f in $files; do [ -s "$kit/$f" ] || { echo "==> the kit lacks $f" >&2; exit 1; }; done
 for f in steamclient.dll steamclient64.dll tier0_s64.dll vstdlib_s64.dll; do   # Valve's: downloaded on the device
   [ ! -e "$kit/steam/$f" ] || { echo "==> $f is Valve's and never in the kit" >&2; exit 1; }
