@@ -29,7 +29,7 @@ import zlib
         if words.count == 2 { base = URL(fileURLWithPath: words[1], isDirectory: true) }
         base.appendPathComponent("local-games-\(UUID().uuidString)", isDirectory: true)
         (group, staging) = (url("Group"), url("Documents/Staging"))
-        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try queries()
+        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try broughtAlong(); try queries()
         #if os(macOS)
         try otherDisks(); try steps()
         #endif
@@ -325,16 +325,24 @@ import zlib
 
     // MARK: the same game again
 
-    /// Version 1 is a folder, 2 a .zip dated tomorrow, 3 one that has a folder where the player has a save.
+    /// Version 1 is a folder from a PC, with saves in it, 2 a .zip dated tomorrow with later ones, 3 one that has a folder where
+    /// the player has a save.
     static func versions() {
-        for (file, text) in ["version.txt": "1", "config.ini": "shipped", "old.pak": ""] { write("v1/Racer/" + file, Data(text.utf8)) }
+        for (file, text) in ["version.txt": "1", "config.ini": "shipped", "old.pak": "", "Audio/SE/save.wav": "", "www/save/file1.rpgsave": "1, from the PC",
+                             "www/save/file2.rpgsave": "2 of version 1", "www/save/file3.rpgsave": "3 of version 1"] { write("v1/Racer/" + file, Data(text.utf8)) }
         write("v1/Racer/Racer.exe", exe())
-        zip("v2/Racer.zip", ["Racer.exe": exe(), "version.txt": Data("2".utf8), "Config.ini": Data("shipped".utf8), "save/": Data(), "new.pak": Data()],
-            date: Date(timeIntervalSinceNow: 1.5 * day))
+        let texts = ["version.txt": "2", "Config.ini": "shipped", "save/": "", "new.pak": "", "www/Save/File1.rpgsave": "1, from the PC, later",
+                     "www/Save/File2.rpgsave": "2 of version 2"].mapValues { Data($0.utf8) }
+        zip("v2/Racer.zip", texts.merging(["Racer.exe": exe()]) { $1 }, date: Date(timeIntervalSinceNow: 1.5 * day))
         zip("v3/Racer.zip", ["Racer.exe": exe(), "slot 1.sav/a": Data()])
     }
+    /// What the game wrote here; and the saves that a version brought along, or the one before it: 1 was played on.
     static let saves = ["Game/slot 1.sav": "beside it", "Game/config.ini": "its own, changed", "Game/Save/データ/2.sav": "in a new folder",
-                        "Game/copied.sav": "with an old date", "Game/mod.dll": "a mod", "pfx/drive_c/users/steamuser/3.sav": "on C:"]
+                        "Game/www/save/file1.rpgsave": "1, played on here", "Game/copied.sav": "with an old date", "Game/mod.dll": "a mod",
+                        "pfx/drive_c/users/steamuser/3.sav": "on C:"]
+    static func brought(_ version: String) -> [String: String] {
+        ["Game/www/save/file2.rpgsave": "2 of version \(version)", "Game/www/save/file3.rpgsave": "3 of version 1"]
+    }
     static func play(_ game: URL) {
         for (path, text) in saves { write(at: game.path + "/" + path, Data(text.utf8), date: path.contains("copied") ? old : nil) }
         for path in ["Game/Racer.exe", "log.txt"] { write(at: game.path + "/" + path, Data("changed".utf8), date: nil) }
@@ -344,8 +352,15 @@ import zlib
         Dictionary(files(game, "").map { ($0.lowercased(), String(decoding: read(game, $0) ?? Data(), as: UTF8.self)) }) { "twice: \($0), \($1)" }
     }
     static func hasSaves(_ game: URL) -> Bool {
-        let all = texts(game)
-        return saves.allSatisfy { all[$0.key.lowercased()] == $0.value }
+        let all = texts(game), brought = brought(all["game/version.txt"] ?? "")
+        return saves.merging(brought) { $1 }.allSatisfy { all[$0.key.lowercased()] == $0.value }
+    }
+    /// All that is left of a game after Delete, Keep Saves.
+    static func kept(_ version: String) -> [String: String] {
+        func into(_ kind: String, _ files: [String: String]) -> [(String, String)] {
+            files.map { ($0.replacingOccurrences(of: "Game/", with: "Kept/\(kind)/").lowercased(), $1) }
+        }
+        return Dictionary(uniqueKeysWithValues: into("written", saves) + into("brought", brought(version)))
     }
 
     static func again() throws {
@@ -361,7 +376,8 @@ import zlib
         try taken(savesOnly: false)
 
         // Replaced: the new files, and the saves
-        check(try add("v2/Racer.zip", .replace) == game && texts(game)["game/version.txt"] == "2" && texts(game)["game/old.pak"] == nil, "the new files")
+        check(try add("v2/Racer.zip", .replace) == game && texts(game)["game/version.txt"] == "2", "the new files")
+        check(["old.pak", "audio/se/save.wav"].allSatisfy { texts(game)["game/" + $0] == nil }, "without the old ones: \(files(game, ""))")
         check(hasSaves(game) && files(game, "Kept") == [], "the saves: \(files(game, ""))")
         check(read(game, "Game/Racer.exe") == exe(), "a program that both have is the new version's, also when the old one was changed")
         let before = files(game, "")
@@ -371,21 +387,22 @@ import zlib
         // Deleted and added again, twice: files that were put back are still the player's, those dated tomorrow never were
         for version in ["v2/Racer.zip", "v1/Racer"] {
             try LocalGames.delete(game, saves: false)
-            let kept = Dictionary(uniqueKeysWithValues: saves.map { ($0.replacingOccurrences(of: "Game/", with: "Kept/").lowercased(), $1) })
-            check(LocalGames.list(group)[game] == nil && texts(game) == kept, "only saves are left: \(files(game, ""))")
+            check(LocalGames.list(group)[game] == nil && texts(game) == kept("2"), "only saves are left: \(files(game, ""))")
             // Another game may just have the same name: the player is asked, and can have it beside them
             try taken(savesOnly: true)
             let fresh = try add("in/RACER.exe", .keepBoth)
             check(LocalGames.name(of: fresh) == "RACER 2" && files(fresh, "") == ["Game/RACER.exe", "files.json", "game.json"], "without them: \(files(fresh, ""))")
             try LocalGames.delete(fresh, saves: true)
-            check(texts(game) == kept, "they are as they were: \(files(game, ""))")
+            check(texts(game) == kept("2"), "they are as they were: \(files(game, ""))")
             check(try add(version, .replace) == game && hasSaves(game) && files(game, "Kept") == [], "all back in \(version): \(files(game, ""))")
         }
-        for only in ["pfx/drive_c/a", "Kept/a"] {
+        for only in ["pfx/drive_c/a", "Kept/written/a", "Kept/brought/a"] {
             write(at: folder("Saved").path + "/" + only, Data(), date: nil)
             write("in/Saved.exe", exe())
             do { _ = try add("in/Saved.exe"); check(false, "\(only) is there") } catch let taken as LocalGames.Taken { check(taken.savesOnly, only) }
-            try fm.removeItem(at: folder("Saved"))
+            let saved = try add("in/Saved.exe", .replace)
+            check(files(saved) == ["Saved.exe"] + (only.hasPrefix("Kept") ? ["a"] : []) && LocalGames.windows(at: saved)?.alone == true, "one .exe, also with its saves")
+            try LocalGames.delete(saved, saves: true)
         }
         write(at: folder("Saved").path + "/Game/a", Data(), date: nil)
         check(try files(add("in/Saved.exe")) == ["Saved.exe"], "what an add that was ended has left is no one's save")
@@ -395,18 +412,55 @@ import zlib
         let second = try add("v2/Racer.zip", .keepBoth), third = try add("v2/Racer.zip", .keepBoth)
         check([second, third].map(LocalGames.name) == ["Racer 2", "Racer 3"], "Keep Both")
         check(texts(second)["game/version.txt"] == "2" && texts(second)["game/slot 1.sav"] == nil && hasSaves(game), "each has its own files")
-        for game in [game, third] { try LocalGames.delete(game, saves: true) }
-        try LocalGames.delete(second, saves: false)
-        check([game, second, third].allSatisfy { !fm.fileExists(atPath: $0.path) } && incoming() == [], "deleted with their saves, or without having any")
+        for game in [game, second, third] { try LocalGames.delete(game, saves: true) }
+        check([game, second, third].allSatisfy { !fm.fileExists(atPath: $0.path) } && incoming() == [], "deleted with their saves")
 
         // A backup brings a game back without its files. Its saves are not given up with it
         let back = try add("v1/Racer")
-        write(at: back.path + "/Kept/slot 1.sav", Data("beside it".utf8), date: nil)
+        write(at: back.path + "/Kept/written/slot 1.sav", Data("beside it".utf8), date: nil)
         try fm.removeItem(at: back.appendingPathComponent("Game"))
         LocalGames.cleanUp(group)
         check(LocalGames.list(group)[back] != nil && ask(back) == nil, "listed, but its program is gone")
         check(try add("v2/Racer.zip", .replace) == back && texts(back)["game/slot 1.sav"] == "beside it", "added again, with them")
         try LocalGames.delete(back, saves: true)
+    }
+
+    /// Saves that came with the folder that was picked, as from a PC. They are the player's too, but a new version's own win
+    /// over them: until the game writes one here.
+    static func broughtAlong() throws {
+        versions()
+        let game = try add("v1/Racer")
+        func slots() -> [String?] { (1...3).map { texts(game)["game/www/save/file\($0).rpgsave"] } }
+        func write(_ slot: Int, _ text: String) { self.write(at: game.path + "/Game/www/save/file\(slot).rpgsave", Data(text.utf8), date: nil) }
+        for _ in 1...2 {
+            try LocalGames.delete(game, saves: false)
+            let all = [1: "1, from the PC", 2: "2 of version 1", 3: "3 of version 1"]
+            check(texts(game) == Dictionary(uniqueKeysWithValues: all.map { ("kept/brought/www/save/file\($0).rpgsave", $1) }), "never played here: \(texts(game))")
+            check(try add("v1/Racer", .replace) == game && slots() == [all[1], all[2], all[3]], "back again: \(slots())")
+        }
+        _ = try add("v2/Racer.zip", .replace)
+        check(slots() == ["1, from the PC, later", "2 of version 2", "3 of version 1"], "the player went on at the PC: \(slots())")
+        write(2, "2, here"); write(3, "3, here")
+        _ = try add("v1/Racer", .replace)
+        check(slots() == ["1, from the PC", "2, here", "3, here"], "then on this iPad: \(slots())")
+        try LocalGames.delete(game, saves: true)
+
+        // By name: what engines write beside their program, and what is only called so
+        let saves = ["Save01.lsd", "Save1.rxdata", "Saves/Save02.rvdata2", "save/file0.rmmzsave", "game/saves/persistent", "Wolf/Save/System.sav", "savedata/data0.bmp",
+                     "Tale_sf.sav", "Arena/Saved/SaveGames/Slot1.sav", "Arena/Saved/Config/Input.ini", "SAVE.DAT", "savegame.xml", "saved_games 2/a", "Save Games/a",
+                     "save-slot-1.dat", "SaveState0.bin", "savefiles", "autosave.dat", "score.dat", "scoreth10.dat", "HighScores.xml", "replay/th6_01.rpy",
+                     "profiles/Me/a.ini", "deep/my game.save"]
+        let others = ["Save Room_Data/level0", "SaveTemplate.xml", "saveto/a", "Audio/SE/save.wav", "gfx/save.bmp", "Icons/save_data.uasset", "Savefile.lnk", "save.exe",
+                      "js/save.js", "game/saves.rpyc", "Managed/EasySave3.dll", "Data/002_Save data/001_SaveData.rb", "score100.wav", "scoreboard.txt", "mpReplay/a", "jre/profile.jfc"]
+        for file in saves + others { self.write("named/Named/" + file) }
+        for file in others { self.write("others/Named/" + file) }
+        for folder in ["named", "others"] { self.write(folder + "/Named/Named.exe", exe()) }
+        let named = try add("named/Named")
+        try LocalGames.delete(named, saves: false)
+        check(files(named, "") == saves.map { "Kept/brought/" + $0 }.sorted(), "saves by name: \(files(named, ""))")
+        try LocalGames.delete(named, saves: true)
+        try LocalGames.delete(try add("others/Named"), saves: false)
+        check(!fm.fileExists(atPath: named.path), "nothing to keep, no folder: \(files(named, ""))")
     }
 
     // MARK: MacShack Play

@@ -4,17 +4,20 @@ import Foundation
 // MacShack Play reads it:
 //   LocalGames/<Name>/Game/       the files as picked; not in backups
 //   LocalGames/<Name>/pfx/        its C: drive (Play makes it at the first start): saves
-//   LocalGames/<Name>/Kept/       after Delete, what the game had written beside its program
+//   LocalGames/<Name>/Kept/       after Delete, the saves beside its program: written/ and brought/
 //   LocalGames/<Name>/files.json  the files that came: any other one in Game is the game's own
 //   LocalGames/<Name>/game.json   written last: a folder without one is not a game
 //   LocalGames/.incoming/<id>/    a copy on its way in, a Mac game's too: Staging lists what is in it at once
 // One rule for kinds: a URL ending in .app is a Mac game, any other a Windows game's folder. Everything here blocks.
 //
-// Saves. With a record, Game holds all that the game wrote, and Kept is at most a second copy of it. Without one, Kept
-// holds it and Game is rubbish. Every step keeps to that, so MacShack can be ended after any of them:
-//   delete   what the game wrote is copied to Kept; the record goes; Game goes
-//   add      the files come whole into .incoming; Kept's are copied over them; they become Game; the record; Kept goes
-//   replace  as add, but what the game wrote is copied from the old Game, and then that is deleted
+// Saves. Beside a program lie two kinds, which never mix. Written: by the game here; it wins over a file of that name in a new
+// version. Brought along: it came with the game (from a PC, say), says by its name that it is a save, and was not changed
+// since; a new version's own wins over it, and else it is again one that came.
+// With a record, Game holds both, and Kept is at most a second copy of them. Without one, Kept holds them and Game is rubbish.
+// Every step keeps to that, so MacShack can be ended after any of them:
+//   delete   the saves are copied to Kept; the record goes; Game goes
+//   add      the files come whole into .incoming; Kept's saves are copied in; they become Game; the record; Kept goes
+//   replace  as add, but the saves are copied from the old Game, and then that is deleted
 //   cleanUp  Game goes where there is no record, Kept where there is one
 struct WindowsGame: Codable, Equatable {
     var exe: String?          // "Game/x.exe", or "pfx/drive_c/…" once installed
@@ -306,7 +309,7 @@ enum LocalGames {
         default: break
         }
 
-        let (folder, written) = try written(in: place), own = try put(written, from: folder, into: new)
+        let saves = try bothKinds(in: place), written = try put(saves.written, into: new), brought = try put(saves.brought, into: new, over: false)
         if exists(place.appendingPathComponent("game.json")) { try delete(place, saves: false) }        // .replace
         let files = place.appendingPathComponent("Game", isDirectory: true)
         try FileManager.default.createDirectory(at: place, withIntermediateDirectories: true)
@@ -314,7 +317,7 @@ enum LocalGames {
         leaveOutOfBackups(new)
         try FileManager.default.moveItem(at: new, to: files)
         drawIcon(from: "Game/" + exe, at: place)
-        try JSONEncoder().encode(came.filter { !own.contains($0) }).write(to: place.appendingPathComponent("files.json"), options: .atomic)
+        try JSONEncoder().encode(came.filter { !written.contains($0) } + brought).write(to: place.appendingPathComponent("files.json"), options: .atomic)
         try write(WindowsGame(exe: "Game/" + exe, alone: came.count == 1), at: place)
         try? remove(place.appendingPathComponent("Kept"))
         return place
@@ -369,10 +372,11 @@ enum LocalGames {
             try? remove(out)
             return
         }
-        let (folder, own) = try written(in: game), kept = game.appendingPathComponent("Kept", isDirectory: true)
-        if folder != kept {
+        let saves = try bothKinds(in: game), kept = game.appendingPathComponent("Kept", isDirectory: true)
+        if saves.written.folder.lastPathComponent == "Game" {
             try remove(kept)
-            _ = try put(own, from: folder, into: kept)
+            _ = try put(saves.written, into: kept.appendingPathComponent("written", isDirectory: true))
+            _ = try put(saves.brought, into: kept.appendingPathComponent("brought", isDirectory: true))
         }
         try remove(game.appendingPathComponent("game.json"))
         clear(game)
@@ -393,17 +397,33 @@ enum LocalGames {
         rmdir(game.path)
     }
 
-    // What the game wrote beside its program, and where that is now. In Game it is what is newer than the day the game was
-    // added, or not among the files that came (one put back from Kept isn't).
-    private static func written(in game: URL) throws -> (folder: URL, files: [Item]) {
-        let files = game.appendingPathComponent("Game", isDirectory: true), kept = game.appendingPathComponent("Kept", isDirectory: true)
-        guard exists(game.appendingPathComponent("game.json")), exists(files) else {
-            return (kept, exists(kept) ? try walk(kept.path).filter { $0.kind == S_IFREG } : [])
+    // The saves beside a game's program, and where they are now. In Game, written is what is newer than the day the game was
+    // added, or not among the files that came (one put back from Kept/written isn't).
+    private typealias Files = (folder: URL, items: [Item])
+    private static func bothKinds(in game: URL) throws -> (written: Files, brought: Files) {
+        func files(_ path: String) throws -> Files {
+            let folder = game.appendingPathComponent(path, isDirectory: true)
+            return (folder, exists(folder) ? try walk(folder.path).filter { $0.kind == S_IFREG } : [])
         }
-        let added = windows(at: game)?.added ?? .distantPast
+        guard exists(game.appendingPathComponent("game.json")), exists(game.appendingPathComponent("Game")) else {
+            return (try files("Kept/written"), try files("Kept/brought"))
+        }
+        let added = windows(at: game)?.added ?? .distantPast, all = try files("Game")
         let came = Set((try? JSONDecoder().decode([String].self, from: Data(contentsOf: game.appendingPathComponent("files.json")))) ?? [])
-        return (files, try walk(files.path).filter { $0.kind == S_IFREG && ($0.date > added || !came.contains($0.path)) })
+        let isWritten = { (one: Item) in one.date > added || !came.contains(one.path) }
+        return ((all.folder, all.items.filter(isWritten)), (all.folder, all.items.filter { !isWritten($0) && isSave($0.path) }))
     }
+
+    // By its path: in a folder of saves ("www/save", "Saved/SaveGames", Touhou's "replay"), called so ("Save01.lsd",
+    // "scoreth10.dat"), or of such a kind. A picture, a sound, a program or a shortcut that is only called so is none
+    // ("Audio/SE/save.wav"), nor is a file "profile": every Java has one.
+    private static func isSave(_ path: String) -> Bool { saves.firstMatch(in: path, range: NSRange(path.startIndex..., in: path)) != nil }
+    private static let saves = {
+        let name = #"((auto|quick)[ _-]?)?save[ds]?([ _-]?(game|data|file|slot|state)s?)*|(hi(gh)?[ _-]?)?scores?(th)?|replays?|profiles?(?=/)"#
+        let other = "png|jpe?g|bmp|gif|ico|tga|dds|webp|svg|psd|pdf|wav|ogg|mp3|m4a|flac|wma|midi?|mp4|webm|ogv|avi|"
+            + "exe|dll|bat|js|html?|css|py[co]?|rpyc?|rb|lua|gdc?|lnk|url|uasset|uexp|umap"
+        return try! NSRegularExpression(pattern: #"(?i)(^|/)(\#(name))[ _-]?\d*(/|(\.[^/]*)?(?<!\.(\#(other)))$)|\.(sav|\w*save)$"#)
+    }()
 
     // What MacShack Play is asked (ShackPlayStart "run"); nil: its program is gone.
     static func query(at game: URL, engine: String, screen: String, fps: String) -> [String: String]? {
@@ -499,22 +519,24 @@ enum LocalGames {
         }
     }
 
-    // Files into another folder, each to its place there and over one of the same name; only a program that is there stays,
-    // it is the new version's. For Windows Save and save are one name, on an iPad's disk two. Returns their names there.
-    private static func put(_ files: [Item], from: URL, into top: URL) throws -> Set<String> {
-        if files.isEmpty { return [] }
+    // Files into another folder, each to its place there, and over one of the same name if they win; a program that is there
+    // always stays, it is the new version's. For Windows Save and save are one name, on an iPad's disk two. Returns the names
+    // there of those that were put.
+    private static func put(_ files: Files, into top: URL, over wins: Bool = true) throws -> Set<String> {
+        if files.items.isEmpty { return [] }
         try FileManager.default.createDirectory(at: top, withIntermediateDirectories: true)
-        let there = Dictionary(try walk(top.path).map { ($0.path.lowercased(), $0.path) }) { first, _ in first }
-        return try files.reduce(into: []) { put, one in
+        let there = Dictionary(try walk(top.path).map { ($0.path.lowercased(), $0) }) { first, _ in first }
+        return try files.items.reduce(into: []) { put, one in
             let parts = one.path.parts
             var to = ""
             for (i, part) in parts.enumerated() {
                 let next = to.isEmpty ? part : to + "/" + part
-                to = there[next.lowercased()] ?? next
+                to = there[next.lowercased()]?.path ?? next
                 if i < parts.count - 1, mkdir(top.path + "/" + to, 0o755) != 0, errno != EEXIST { throw failure(to, errno) }
             }
-            if there[to.lowercased()] != nil, ["exe", "dll"].contains((to as NSString).pathExtension.lowercased()) { return }
-            try copy(from.path + "/" + one.path, to: top.path + "/" + to)
+            let isProgram = ["exe", "dll"].contains((to as NSString).pathExtension.lowercased())
+            if let old = there[to.lowercased()], old.kind != S_IFDIR, isProgram || !wins { return }
+            try copy(files.folder.path + "/" + one.path, to: top.path + "/" + to)
             put.insert(to)
         }
     }
