@@ -85,8 +85,9 @@ struct WindowsGamesLinkSection: View {
             Section {
                 Button("Windows games") { open() }
             } header: { Text("Windows games") } footer: {
-                Text(WindowsSetup.stamp != nil ? "Set up: Windows games from Steam, Heroic and Local Games run in MacShack Play."
-                                               : "MacShack Play is installed. Set up Windows games to play them from Steam, Heroic and Local Games.")
+                Text(WindowsSetup.outdated ? "An update is ready for Windows games."
+                     : WindowsSetup.stamp != nil ? "Set up: Windows games from Steam, Heroic and Local Games run in MacShack Play."
+                     : "MacShack Play is installed. Set up Windows games to play them from Steam, Heroic and Local Games.")
             }
         }
     }

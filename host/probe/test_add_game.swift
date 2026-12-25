@@ -230,6 +230,11 @@ import SwiftUI
         await start("Dash")
         expect(app.error == "Windows games are not set up yet. Set them up in Settings > Windows Games, then start “Dash” again." && app.out == nil, app.error ?? "")
         app.setUp = true
+        WindowsSetup.outdated = true
+        await start("Dash")
+        expect(app.error == "Windows games need an update for this version of MacShack. Update them in Settings > Windows Games, then start “Dash” again."
+               && app.out == nil, app.error ?? "started")
+        WindowsSetup.outdated = false
         for (key, value) in ["winEngine": "d3dm", "winScreen": "1280x720", "winFPS": "30"] { UserDefaults.standard.set(value, forKey: "\(key).Owl") }
         await start("Owl")
         let query = app.out?.query ?? [:]
@@ -443,7 +448,10 @@ import SwiftUI
     func archive(_ url: URL) {}
     func applyConfig() {}
 }
-enum WindowsSetup { static let group: URL? = AddGameCheck.base.appendingPathComponent("Group", isDirectory: true) }
+@MainActor enum WindowsSetup {
+    nonisolated static let group: URL? = AddGameCheck.base.appendingPathComponent("Group", isDirectory: true)
+    static var outdated = false
+}
 enum LauncherView { static let steamEnded = "Steam closed." }
 struct LogView: View {
     let file: URL

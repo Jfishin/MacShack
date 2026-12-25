@@ -225,6 +225,10 @@ extension AppModel {
             error = "Windows games are not set up yet. Set them up in Settings > Windows Games, then start “\(name)” again."
             return
         }
+        guard !WindowsSetup.outdated else {
+            error = "Windows games need an update for this version of MacShack. Update them in Settings > Windows Games, then start “\(name)” again."
+            return
+        }
         func chosen(_ setting: String) -> String { UserDefaults.standard.string(forKey: "\(setting).\(name)") ?? "" }
         let engine = chosen("winEngine"), screen = chosen("winScreen"), fps = chosen("winFPS")
         preparing = true
