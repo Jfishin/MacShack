@@ -238,7 +238,9 @@ extension AppModel {
             return "\(name) did not start, because JIT didn't. " + (paired ? "Keep the device unlocked and LocalDevVPN connected, then start it again."
                                                                           : "Start it again, then enable JIT for MacShack Play in StikDebug.")
         case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
-        case ETIMEDOUT: return "\(name) did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."
+        // Or the game runs: MacShack was ended meanwhile and doesn't know of it, and Play doesn't listen to a second start.
+        case ETIMEDOUT: return "MacShack Play did not answer. If a game is still running there, quit it first. If not, close MacShack Play in the app "
+            + "switcher and start \(name) again; if it won't open, install it again."
         case 0:
             // Nearly every end, so Play's own lines tell; the engine's log under them can hold any words. The first is the
             // player's Stop, and with D3DMetal frames are not counted.

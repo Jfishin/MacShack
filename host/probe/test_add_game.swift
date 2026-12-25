@@ -254,7 +254,6 @@ import SwiftUI
             ("Dash", 126, "JIT: no debugger attached in time: no JIT pool, the game does not start", byHand),
             ("Dash", -1, "MacShack Play: Dash.exe", nil), ("Dash", ENOENT, nil, nil),       // closed in the app switcher; not installed
             ("Dash", EBUSY, nil, "did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."),
-            ("Dash", ETIMEDOUT, nil, "did not start: MacShack Play did not answer. Close it in the app switcher and try again; if it won't open, install it again."),
         ] as [(String, Int32, String?, String?)] {
             app.pairingReady = words != byHand
             await start(name)
@@ -262,6 +261,11 @@ import SwiftUI
             expect(app.error == words.map { "“\(name)” \($0)" } && app.playing == nil && log(name) == report ?? "MacShack's own lines",
                    "\(name), \(status), \(report ?? "no report"): \(app.error ?? "nothing said"), \(log(name))")
         }
+        // No answer: also when MacShack was ended while a game ran, which still does
+        await start("Dash")
+        await end(ETIMEDOUT, nil)
+        expect(app.error == "MacShack Play did not answer. If a game is still running there, quit it first. If not, close MacShack Play in the app "
+                          + "switcher and start “Dash” again; if it won't open, install it again.", app.error ?? "nothing said")
         app.error = nil
     }
     static func log(_ name: String) -> String { (try? String(contentsOf: game(name).appendingPathComponent("log.txt"), encoding: .utf8)) ?? "no log" }
