@@ -158,7 +158,7 @@ struct GameTile: View {
             }
             .pickerStyle(.menu)
             Toggle("Memory swap", systemImage: "memorychip", isOn: Binding { swapMB != 0 } set: { swapMB = $0 ? 6144 : 0 })
-            Button("Prepare again", systemImage: "arrow.triangle.2.circlepath") { app.prepare(url) }
+            Button("Prepare again", systemImage: "arrow.triangle.2.circlepath") { app.prepare(url) }.disabled(app.busy)
             Button("View log", systemImage: "doc.text") { showLog = true }
             Button("Archive", systemImage: "archivebox", role: .destructive) { app.archive(url) }
             Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }
