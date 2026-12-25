@@ -17,8 +17,7 @@ A Windows game's own settings choose the engine, as Steam's Compatibility page
 does: the Wine tab's **Wine version** offers **MacShack Play** (the default, DXMT) and, once the D3DMetal engine is set
 up, **MacShack Play (D3DMetal)** (restart MacShack after setting it up). The Advanced tab carries MacShack Play's
 settings, the same ones as on Steam (display, compatibility, controls), above Launch options. An Epic game gets Epic's
-sign-in for the game as on a PC, and Heroic's Stop quits it. Windows games that are 32-bit don't run in MacShack Play
-yet, from any store.
+sign-in for the game as on a PC, and Heroic's Stop quits it.
 
 This is Heroic Games Launcher for Mac, packaged for iOS by MacShack. It is unofficial: report problems to MacShack, not
 to the Heroic team. For now it shows GOG, Epic and Amazon only; Heroic's own Wine management, Steam and the other stores are

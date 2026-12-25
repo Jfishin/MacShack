@@ -36,6 +36,23 @@ game in Steam, under **Properties > Compatibility > Force the use of a specific 
   The kit carries Apple's files as Apple publishes them; your device converts them for iOS (their platform and links,
   as MacShack does for Mac games) and signs them. Apple's license allows this for non-commercial use only.
 
-**Remove Windows games** on the same screen deletes the Windows parts (about 1.6 GB) and turns Steam back to stock at
-its next start. Installed Windows games are kept, so they come back if you set up again, unless you choose to delete
-them too.
+## Your own Windows games
+
+Local Games runs Windows games from anywhere else: tap **+** there and pick the `.exe`, its folder or a `.zip`. Steam isn't
+running behind them. Hold a game for its engine, resolution, frame cap and, when it has several programs, which one starts.
+
+Each game has a Windows C: drive of its own. Add a newer version with **Replace Files** and its saves stay; after **Delete,
+Keep Saves** they wait until you add the game again.
+
+These don't run:
+
+- Installers (`.msi`, most `setup.exe`): install the game on a PC and add the installed folder.
+- Programs made with .NET Framework, which the engine doesn't have.
+- `.7z` and `.rar` files: unpack them first and add the folder.
+- DOS games that need DOSBox or ScummVM.
+
+## Removing them
+
+**Remove Windows games** on MacShack's Windows games screen (step 2) deletes the Windows parts (about 1.6 GB) and turns
+Steam back to stock at its next start. Installed Windows games are kept, so they come back if you set up again, unless you
+choose to delete them too.

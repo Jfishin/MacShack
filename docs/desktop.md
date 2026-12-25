@@ -24,7 +24,7 @@ library is under **Windows Games** instead.)
 
 ## Arrange your pins
 
-Folders and prepared Local Games can be pinned the same way. Hold a pin for its menu: play a game or show it in Files,
+Folders and Local Games can be pinned the same way. Hold a pin for its menu: play a game or show it in Files,
 open a folder, or move or remove either. **Move Pin** shows the desktop's grid; drag the pin to any empty spot, and drag others while you're there. To
 put pins anywhere instead, as on a Mac, set **Settings > Desktop & Dock > Placement** to **Free**. Each keeps its own
 arrangement.

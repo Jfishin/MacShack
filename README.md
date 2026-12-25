@@ -26,7 +26,8 @@ your device.
   [Heroic Games Launcher](https://github.com/Heroic-Games-Launcher/HeroicGamesLauncher). [Set it up](docs/heroic.md)
 - **A Mac-style desktop:** pin a Steam game and double-tap it to play, without opening Big Picture. It has a dock, windows
   and a file browser too. [See what it can do](docs/desktop.md)
-- **Your own Mac games:** copy them in and prepare them on the device. [How](docs/using-macshack.md#mac-games)
+- **Your own games:** tap + in Local Games and pick a Mac `.app`, a Windows `.exe`, a `.zip` or a game's folder, from
+  itch.io for example. [How](docs/using-macshack.md#local-games)
 - **Controls and tuning:** any Bluetooth controller or an on-screen one, with a frame-rate cap, render scale and resolution
   for each game. [Per-game settings](docs/using-macshack.md#per-game-settings)
 

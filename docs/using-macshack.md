@@ -13,7 +13,7 @@ MacShack walks you through three steps:
 
 After that, MacShack opens to its desktop. The dock has Steam Big Picture, Heroic Games Launcher, Local Games, Files and
 Settings; the last icon switches to the classic screen, the same choices as big buttons.
-Hold the Dynamic Island during a game for MacShack's menu (frame rate, keyboard, quit); on iPad, hold the middle of the
+Hold the Dynamic Island during a Mac game for MacShack's menu (frame rate, keyboard, quit); on iPad, hold the middle of the
 screen's side edge, where the island would be.
 
 ## Mac games
@@ -21,14 +21,30 @@ screen's side edge, where the island would be.
 - **From Steam Big Picture** (recommended; then [pin them](desktop.md) if you like): install and play as on a Mac.
   Apple silicon games are prepared on your device the first time they start; Intel games are translated as they run.
   Both use Valve's own Steam, so cloud saves and achievements work as on a Mac.
-- **From Local Games:** copy a Mac game you own (its `.app`, or the whole game folder) into MacShack's `Staging` folder
-  with the Files app or Finder, then tap **Prepare** in Local Games. Steam isn't running behind these games, so a game
-  that requires Steam won't start this way.
+- **From Local Games** (next section): Steam isn't running behind these games, so a game that requires Steam won't start
+  this way.
+
+## Local Games
+
+For games you own that come from neither Steam nor Heroic, from itch.io for example. Tap **+** and pick a Windows `.exe`,
+a Mac `.app`, a `.zip`, or the game's whole folder: open the folder in the picker, then tap **Open**. MacShack copies the
+game in, and the original stays where it is.
+
+- iOS hands MacShack only the file you pick. If an `.exe` needs other files beside it, MacShack says which and asks for
+  the folder or the `.zip`.
+- **Mac games** are prepared right away. Copying one into MacShack's `Staging` folder with the Files app or Finder and
+  tapping **Prepare** works too.
+- **Windows games** need [Windows games set up](windows-games.md) first.
+  [What works and what doesn't](windows-games.md#your-own-windows-games)
+
+Hold a game's tile for its menu: its settings, its log, **Stop** while it runs, and Delete, which can keep the saves.
+Adding a newer version of a Windows game replaces its files and leaves its saves alone.
 
 ## Per-game settings
 
-Hold the Dynamic Island during a game (on iPad, the middle of the screen's side edge) for MacShack's menu. Each game has
-a frame-rate cap, render scale, resolution, memory swap and launch options.
+Hold the Dynamic Island during a Mac game (on iPad, the middle of the screen's side edge) for MacShack's menu. Each game has
+a frame-rate cap, render scale, resolution, memory swap and launch options. A Windows game's are
+[in Steam, Heroic or Local Games](windows-games.md).
 
 A Mac game started from Steam also takes them in its Steam launch options, for that run:
 
