@@ -135,6 +135,14 @@ import zlib
         says("Shut", "“data” could not be read or copied: Permission denied.")
         chmod(url("Shut/data").path, 0o755)
 
+        // Unpacked by an app that takes the "\" of an old Windows .zip for part of a name, or of the names in its folders
+        for file in ["Late/Racer\\Racer.exe", "Late 2/Racer.exe", "Late 3/Lamp\\Lamp.exe", "Late 3/Owl\\Owl.exe", "Mix/Lamp/Lamp.exe", "Mix/Owl\\Owl.exe"] { write("old/" + file, exe()) }
+        for file in ["Late/Racer\\data\\a", "Late 2/data\\a", "Mac/a\\b"] { write("old/" + file) }
+        write("old/Mac/Racer.app/Contents/Info.plist")
+        for folder in ["Late", "Late 2", "Late 3"] { says("old/" + folder, "“\(folder)” was unpacked with broken names. Add the .zip itself instead.") }
+        check(look("old/Mix", chosen: exe("Lamp/Lamp.exe")) == .games([exe("Lamp/Lamp.exe")]) && look("old/Mac") == .games([mac("Racer.app")]), "what has nothing to do with it")
+        guard case .games(let mix) = look("old/Mix"), mix.count == 2, case .nothing = look("old/Mix", chosen: exe("Owl\\Owl.exe")) else { return check(false, "one of two: \(look("old/Mix"))") }
+
         // A .zip: only the names are known
         zip("list/Dash 1.2.zip", ["Dash/Dash.exe": exe(dotNet: true), "Dash/a.dll": Data()])
         check(look("list/Dash 1.2.zip") == .games([exe("Dash/Dash.exe")]), "a .zip")
@@ -231,6 +239,8 @@ import zlib
         zip("zips/Loose.zip", ["Loose.exe": exe(), "read me.txt": Data(), "__MACOSX/._Loose.exe": Data(), ".DS_Store": Data()])
         game = try add("zips/Loose.zip")
         check(files(game) == ["Loose.exe", "read me.txt"] && LocalGames.windows(at: game)?.alone == false, "loose files: \(files(game))")
+        zip("zips/Old.zip", ["Old\\Old.exe": exe(), "Old\\data\\a": Data()])
+        check(files(try add("zips/Old.zip")) == ["Old.exe", "data/a"], "one with Windows' own signs between folders")
         zip("zips/Alone.zip", ["Alone.exe": exe()])
         check(LocalGames.windows(at: try add("zips/Alone.zip"))?.alone == true, "nothing but an .exe")
 

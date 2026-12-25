@@ -76,6 +76,11 @@ enum LocalGames {
             guard programs.count <= 12 else {
                 return .nothing(source.archive == nil ? notOneGame : "“\(source.name)” holds many games. Unpack it, then add the folder of one.")
             }
+            // Old Windows .zips have "\" between folders, and some apps take that for part of a name
+            let broken = source.archive == nil ? source.items.map(\.path).filter { $0.utf8.contains(0x5C) }.map(\.parts) : []
+            if programs.allSatisfy({ one in !one.mac && broken.contains { $0.starts(with: one.path.parts.dropLast()) } }) {
+                return .nothing("“\(source.name)” was unpacked with broken names. Add the .zip itself instead.")
+            }
             if first.mac || source.archive != nil || programs.count > 1 && !source.others.contains(first.path) { return .games(programs) }
             let folder = first.path.parts.dropLast()
             let beside = source.items.map(\.path.parts).filter { $0.dropLast() == folder }.map { $0.last!.lowercased() }
