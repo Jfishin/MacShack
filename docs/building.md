@@ -8,7 +8,8 @@ MacShack is source only for now: you build it on a Mac and install it with your 
 
 **On your Mac**
 
-- Xcode 26.4 or newer (Mac App Store), signed in to your Apple Account (Xcode > Settings > Accounts).
+- Xcode 26.4 or newer (Mac App Store), signed in to your Apple Account (Xcode > Settings > Accounts), and its Metal
+  compiler, which is a download of its own: `xcodebuild -downloadComponent MetalToolchain`.
 - [Homebrew](https://brew.sh), then XcodeGen, CMake and Ninja: `brew install xcodegen cmake ninja` (CMake and Ninja
   build the OpenGL driver, metalgldrv; without them the apps build without it).
 - An Apple developer account. A free one works, with limits: apps stop opening after 7 days until you install them
@@ -22,9 +23,11 @@ MacShack is source only for now: you build it on a Mac and install it with your 
   Xcode once.
 - On iPad, Full Screen Apps (Settings > Multitasking & Gestures) for mouse look: on Windowed Apps, iPadOS does not lock
   the pointer, so the cursor stays and the camera stops at the screen's edge (the app switcher and back is a stopgap).
-- LocalDevVPN, turned on. Games that need JIT (Unity Mono, Intel and Windows games) start only while it is on.
-- Free space: Steam is a 420 MB download and its setup needs 3 GB free; Windows games take about 400 MB more; plus your
-  games.
+- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN), turned on. Games that need JIT (Unity Mono, Intel and Windows
+  games) start only while it is on. It is no longer in the App Store: if you had it before, download it again from your
+  purchases; if not, build it from its source, which takes a paid developer account.
+- Free space: Steam is a 420 MB download and its setup needs 3 GB free. Windows games are another 620 MB download; they
+  need 3 GB free while they are set up and take about 2 GB after that. Plus your games.
 
 **For MacShack's first run** (it asks for these, sent over with AirDrop):
 
@@ -73,4 +76,17 @@ xcrun devicectl device install app --device <device-id> build/Build/Products/Rel
 
 Then build and install **MacShack Play** the same way, with `-scheme MacShackPlay` and
 `build/Build/Products/Release-iphoneos/MacShackPlay.app`: every game runs in it. You can also open
-`MacShack.xcodeproj` in Xcode and run either scheme on your device.
+`MacShack.xcodeproj` in Xcode and run either scheme on your device. With a free account, the device asks you to trust it
+before the first start: Settings > General > VPN & Device Management.
+
+## Updating
+
+```sh
+git pull
+git submodule update --init --force && git submodule foreach 'git clean -fd'
+```
+
+The second line takes MacShack's patches out of the projects in `vendor/`, so go on with "Build and install" from its
+second line, `xcodegen generate` included. Install both apps over the old ones: games, saves and settings stay. Then open
+**Settings > Windows Games** in MacShack, which has an **Update** button when this version brings a newer engine. Heroic
+asks to be set up again when it needs a newer kit; its games and sign-ins stay.

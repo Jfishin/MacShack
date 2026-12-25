@@ -68,7 +68,8 @@ works, with limits). You need:
 
 - a Mac with Xcode 26.4 or newer
 - an iPhone or iPad on iOS 26 or later, with Developer Mode on
-- LocalDevVPN on the device, for games that need JIT (Unity Mono, Intel and Windows games)
+- LocalDevVPN on the device, for games that need JIT (Unity Mono, Intel and Windows games); it is no longer in the App
+  Store, and the guide says how to get it
 
 Then follow the [build and install guide](docs/building.md). MacShack walks you through the rest on its
 [first run](docs/using-macshack.md#first-run).
@@ -77,7 +78,7 @@ Then follow the [build and install guide](docs/building.md). MacShack walks you 
 
 | Guide | What is in it |
 |---|---|
-| [Building and installing](docs/building.md) | What you need, step by step |
+| [Building and installing](docs/building.md) | What you need, step by step, and updating |
 | [Using MacShack](docs/using-macshack.md) | First run, Mac games, Local Games, per-game settings |
 | [The desktop](docs/desktop.md) | Pinned games, Files, windows, controller and keyboard |
 | [Windows games](docs/windows-games.md) | Setup, the two engines, your own Windows games, removing them |

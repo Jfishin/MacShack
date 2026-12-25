@@ -56,6 +56,6 @@ These don't run:
 
 ## Removing them
 
-**Remove Windows games** on MacShack's Windows games screen (step 2) deletes the Windows parts (about 1.6 GB) and turns
+**Remove Windows games** on MacShack's Windows games screen (step 2) deletes the Windows parts (about 2 GB) and turns
 Steam back to stock at its next start. Installed Windows games are kept, so they come back if you set up again, unless you
 choose to delete them too.

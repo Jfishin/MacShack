@@ -75,7 +75,7 @@ final class WindowsSetup {
         state = .working("Unpacking")
         let new = root.appendingPathExtension("new")
         let old = root.appendingPathExtension("old")
-        do {   // a failure anywhere from here leaves no partial Windows.new (about 1.6 GB)
+        do {   // a failure anywhere from here leaves no partial Windows.new (about 2 GB)
             let libraries = try await offMainThrowing { try WindowsKit.layOut(cache: cache, into: new, unzip: { ShackSteamUnzip($0, $1) }) }
             guard !libraries.isEmpty else { throw WindowsKit.Failure("Madeira's engine has no libraries to sign.") }
             state = .working("Signing for MacShack Play")
