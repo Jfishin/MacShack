@@ -279,6 +279,10 @@ import SwiftUI
             expect(!app.games.contains(game(name)) && FileManager.default.fileExists(atPath: game(name).path + "/pfx/drive_c/save") == !saves, "\(name): \(saves ? "saves too" : "saves stay")")
         }
         expect(app.games.filter { $0.pathExtension == "app" }.map(app.displayName) == ["Lantern", "Zebra"] && app.error == nil, "the Mac games: \(app.games)")
+        // Its pin on the desktop finds a folder with nothing but saves
+        app.launchWindows(game("Dash"))
+        await until("a word about the pin") { app.error != nil || app.question != nil }
+        expect(app.error == "“Dash” isn't there any more. Add it again, or remove it from the desktop." && app.out == nil, app.error ?? "asked for a program")
         // The saves that stayed: a game of that name is asked whether they are its own
         let save = game("Dash").path + "/pfx/drive_c/save"
         for (tap, name, uses) in [(nil, "Dash", false), (1, "Dash 2", false), (0, "Dash", true)] {

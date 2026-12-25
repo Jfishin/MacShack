@@ -160,11 +160,12 @@ extension AppModel {
         await withCheckedContinuation { done in disk.async { done.resume(returning: work()) } }
     }
 
-    // Choose Program…: every .exe the game came with.
+    // Choose Program…: every .exe the game came with. A pin may lead to a folder that only has a deleted game's saves.
     func askProgram(_ game: URL) {
         Task {
-            let exes = await Self.onDisk { LocalGames.programs(of: game) }
-            if exes.isEmpty { error = "There is no Windows program (.exe) or Mac app (.app) in “\(displayName(game))”." }
+            let (record, exes) = await Self.onDisk { (LocalGames.windows(at: game), LocalGames.programs(of: game)) }
+            if record == nil { error = "“\(displayName(game))” isn't there any more. Add it again, or remove it from the desktop." }
+            else if exes.isEmpty { error = "There is no Windows program (.exe) or Mac app (.app) in “\(displayName(game))”." }
             else { await ask(.program(game, exes)) }
         }
     }
