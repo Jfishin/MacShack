@@ -216,6 +216,7 @@ final class AppModel {
         try? fm.createDirectory(at: dest, withIntermediateDirectories: true)
         do {
             try fm.moveItem(at: url, to: dest.appendingPathComponent(url.lastPathComponent))
+            games.removeAll { $0 == url }   // now: scan() waits while another game comes in
             let side = url.deletingPathExtension().appendingPathExtension("args")
             try? fm.moveItem(at: side, to: dest.appendingPathComponent(side.lastPathComponent))
         } catch { NSLog("[MacShack] archive %@: %@", url.lastPathComponent, "\(error)") }
@@ -233,6 +234,7 @@ final class AppModel {
             where fm.fileExists(atPath: item.path) {
             do { try fm.removeItem(at: item) } catch { NSLog("[MacShack] delete %@: %@", item.path, "\(error)") }
         }
+        if !fm.fileExists(atPath: url.path) { self.games.removeAll { $0 == url } }   // now, as in archive(_:)
         Self.forgetPlayCopy(name, code: true)
         scan()
     }
