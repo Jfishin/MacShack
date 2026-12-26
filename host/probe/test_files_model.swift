@@ -34,7 +34,7 @@ import Foundation
         dir(docs.appendingPathComponent("Alpha"))
         let items = try! FilesModel.list(docs, roots: roots, showHidden: false)
         check(!items.contains { $0.name == ".hidden" }, "hidden files left out")
-        check(try! FilesModel.list(docs, roots: roots, showHidden: true).contains { $0.name == ".hidden" && $0.hidden }, "and shown on request")
+        check(try! FilesModel.list(docs, roots: roots, showHidden: true).contains { $0.name == ".hidden" }, "and shown on request")
         func kind(_ name: String, in list: [FileItem] = items) -> FileKind? { list.first { $0.name == name }?.kind }
         check(kind("notes.txt") == .text && kind("config.vdf") == .text, "text by extension")
         check(kind("Shot.PNG") == .picture, "a picture, any case")

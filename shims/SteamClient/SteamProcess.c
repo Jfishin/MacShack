@@ -1,10 +1,10 @@
 // libShackSteamClient: the programs Steam starts besides itself. iOS lets an app start no other program, so for Steam's
-// images (their libSystem imports resolve here first) every way of starting one fails cleanly, which Steam tolerates
-// (the Mac run with ONEHOST_NO_SPAWN, prep/steam-onehost/README.md). Its in-process stand-ins come from the host instead.
+// images (their libSystem imports resolve here first) every way of starting one fails cleanly, which Steam tolerates.
+// Its in-process stand-ins come from the host instead.
 // The one answer Steam needs from a program is lsof's: which process holds a local TCP connection, asked before
 // Steam trusts it (popen "/usr/sbin/lsof -F up -i TCP@127.0.0.1:<port>"; without it the UI never connects). It is
 // answered here, in lsof's -F up format: this process, if one of its own TCP sockets uses the port (another app on the
-// device is not vouched for), else nothing. Mac original: prep/steam-onehost/onehost.m.
+// device is not vouched for), else nothing.
 // Steam's Stop asks ps first (popen "/bin/ps -x -o pid=,ppid="), then finds the game through NSRunningApplication
 // (ShackSteamClient.m): ps is answered with this process alone, which is what Steam can see.
 #include <arpa/inet.h>

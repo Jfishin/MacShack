@@ -6,7 +6,7 @@
 // 70 MB on a Mac. A pinned game on the desktop starts this way. What Steam's UI does for a launch is done here: the
 // launch is asked for with a steam:// URL, and its two routine questions (answered by the UI without showing anything)
 // are answered. Any other question (a license agreement, a cloud conflict, launch choices) is left alone and
-// reported, and so is a launch that stops moving without a word: MacShack then opens Steam with its UI, which shows it. Portable (iOS and the Mac prototype, prep/steam-onehost).
+// reported, and so is a launch that stops moving without a word: MacShack then opens Steam with its UI, which shows it. Portable (iOS, and a Mac for host/probe/test_steam_silent.m).
 NS_ASSUME_NONNULL_BEGIN
 
 // What is used inside steamui.dylib, as offsets from its Mach-O header: the wait for Chromium, and two of the named

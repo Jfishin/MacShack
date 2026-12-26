@@ -16,7 +16,7 @@ const char *ShackPadIdentity(NSString *appPath);   // the virtual pad's identity
 BOOL ShackSteamClientStarted(void);
 
 @interface ShackLoader : NSObject
-/// The macOS Steam client (prep/steam-onehost/README.md): its data is Steam's own folder, Library/Application Support/Steam,
+/// The macOS Steam client (host/ShackSteamClient.m): its data is Steam's own folder, Library/Application Support/Steam,
 /// its code the copy SteamSetup prepared in Library/Guests/SteamClient. Started like a game; extra arguments go
 /// to steam_osx after Steam's own switches.
 + (BOOL)launchSteamClientWithArguments:(NSArray<NSString *> *)extra error:(NSError **)error;

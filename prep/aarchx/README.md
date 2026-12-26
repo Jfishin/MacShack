@@ -49,8 +49,8 @@ iOS changes are marked `MacShack:` in the source:
   read one field late (nextdefsym and iundefsym): with a local symbol first, Titan Souls' 2014 SDL2_image gave 1 of its
   44 exports and IMG_Load was stubbed (no textures). Meant for upstream.
 
-Not carried over from the old patch (no failing test on this base): the side-gap fusion check (`check_sidegap.c`
-passes without it), the low-shadow fallback (it broke cache mode on the Mac; unreachable on iOS) and the bridged-call
+Not carried over from the old patch (no failing test on this base): the side-gap fusion check (AArchX's
+`tests/guest/jcc_gap_fuse.c` covers it), the low-shadow fallback (it broke cache mode on the Mac; unreachable on iOS) and the bridged-call
 page commit (Subnautica's GL upload; a host read of untouched guest memory works without it on the Mac). If a game
 on the phone shows one of them, it comes back with that game as its test.
 
@@ -75,10 +75,11 @@ echo 'int ocerz_libstdcxx_shim;' > /tmp/stdcxx.c && G=runtime/guest/usr/lib
 # libgcc_s.1 stand-in (FMOD links it, imports nothing): re-exports the guest libunwind
 clang -arch x86_64 -dynamiclib -install_name /usr/lib/libgcc_s.1.dylib -nostdlib \
   -Wl,-reexport_library,$G/libunwind.1.dylib /tmp/stdcxx.c -o $G/libgcc_s.1.dylib
-bash tests/run_dynamic_tests.sh && bash tests/run_native_tests.sh   # 134/134, 87/87
-# MacShack checks: pthread_exit runs guest cleanup handlers; a non-PIE executable slides (scan rebase)
-for t in check_cleanup.c check_nopie.m check_packmul.c check_l0loop.c check_builtins.c check_ssemisc.c check_dlsym_deps.c check_dlsym_ondemand.c check_cabs.c check_cfuuid.c check_printf_l.c check_mmx.c check_shiftcl.c check_stacksize.c check_sidegap.c; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation -framework IOKit \
-  -framework CoreFoundation -msse4.1 -Wl,-no_pie ../../prep/aarchx/$t -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done   # ran=11, nopie ok, packmul ok 48000, l0loop ok, builtins ok, ssemisc ok 90000, dlsym deps ok, dlsym ondemand ok, cabs ok 5.0, cfuuid ok, printf_l ok, mmx ok 2dab7468d93168e0 (same as -no-jit), shiftcl ok ea85a0352a21c4f6, stacksize ok, sidegap ok 3300000
+TESTS_HERE
+# MacShack's own checks
+for t in ssemisc dlsym_ondemand cabs stacksize; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation \
+  -msse4.1 ../../prep/aarchx/check_$t.c -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done
+# ssemisc ok 90000, dlsym ondemand ok, cabs ok 5.0, stacksize ok
 clang -arch x86_64 -mmacosx-version-min=10.9 ../../prep/aarchx/check_curl.c -lcurl -o /tmp/curl.x && ./ocerz -native /tmp/curl.x   # curl offline ok
 # the same with OCERZ_JIT_POOL_MB=1024 (and the test suites above): the dual-mapped arena the phone uses
 ```
@@ -149,8 +150,8 @@ MacShack integration:
 
 ## 32-bit (i386) Mac games: m32 (experimental)
 
-m32 runs i386-only Mac programs. No i386 game is confirmed playable on a device yet; Batman: Arkham Asylum (Feral)
-launches. The code is `src/m32*.c` and `include/ocerz/m32*.h` in AArchX (upstream since mont127/AArchX#8), plus two hooks:
+m32 runs i386-only Mac programs. Batman: Arkham Asylum (Feral) plays on the phone
+([docs/compat-status.md](../../docs/compat-status.md)). The code is `src/m32*.c` and `include/ocerz/m32*.h` in AArchX (upstream since mont127/AArchX#8), plus two hooks:
 `main.c` routes an i386-only program to `m32_run`, and `ocerz_dyldapi_dispatch` hands a 32-bit cpu's trap to
 `m32_trap`.
 
@@ -177,7 +178,7 @@ launches. The code is `src/m32*.c` and `include/ocerz/m32*.h` in AArchX (upstrea
 - Heap: a dlmalloc mspace in the window (first segment `OCERZ_M32_HEAP_MB`, default 16 MB; more come as needed) until
   the program registers its own malloc zone (tcmalloc in Batman); then malloc and friends run the guest zone through
   generated i386 thunks and free goes by who owns the pointer.
-- Guest GNU libstdc++: `prep/aarchx/guest32_libstdcxx.sh` (MacPorts GCC 15.2 i386 runtime, SHA-256 pinned).
+- Guest GNU libstdc++: `tools/fetch_guest32_cxx.sh` (MacPorts GCC 15.2 i386 runtime, SHA-256 pinned).
 - Diagnostics: `OCERZ_M32LOG=imports,calls,images` (also `keys`, `monitors`); `OCERZ_M32_KEEP_GOING=1` runs with
   unresolved imports.
 

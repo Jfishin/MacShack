@@ -19,6 +19,8 @@ Needs the databases (`make apis` in vendor/AArchX) and a built MacShack.app for 
 import argparse, collections, glob, os, re, subprocess, sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+sys.path.insert(0, os.path.join(ROOT, "prep"))
+import shackprep
 
 
 def short(install):
@@ -41,14 +43,6 @@ def load_db(apis):
         if lib:
             db[short(lib)] = recs
     return db
-
-
-# framework -> shim, as ShackPrep.m's LinkMap(): the host library an install name resolves to
-LINK_MAP = {"AppKit": "AppKit", "Cocoa": "AppKit", "Foundation": "AppKit", "Carbon": "Carbon", "CoreServices": "Carbon",
-            "CoreGraphics": "CG", "CoreVideo": "CV", "IOKit": "IOKit", "CoreAudio": "CoreAudio", "AudioToolbox": "AudioToolbox",
-            "AudioUnit": "AudioToolbox", "OpenGL": "OpenGL", "AGL": "OpenGL", "Security": "Security", "AVFoundation": "AVFoundation",
-            "libSystem": "System", "SwiftUI": "SwiftUI", "ForceFeedback": "IOKit", "Quartz": "AppKit", "QuartzCore": "AppKit",
-            "SecurityFoundation": "Security", "ApplicationServices": "CG", "Metal": "CV", "OpenCL": "System", "LDAP": "System"}
 
 
 class Host:
@@ -80,7 +74,7 @@ class Host:
         return names
 
     def shim(self, name):
-        dylib = os.path.join(self.shims, f"libShack{name}.dylib")
+        dylib = os.path.join(self.shims, name)
         if not os.path.exists(dylib):
             return set()
         out = subprocess.run(["nm", "-gU", "-arch", "arm64", dylib], capture_output=True, text=True).stdout
@@ -92,9 +86,9 @@ class Host:
 
     def exports(self, lib):
         if lib not in self.cache:
-            shim = LINK_MAP.get(lib)
+            shim = shackprep.LINK_MAP.get(lib)
             if shim:
-                self.cache[lib] = self.shim(shim)
+                self.cache[lib] = self.shim(os.path.basename(shim))
             else:
                 self.cache[lib] = self.tbd(f"/System/Library/Frameworks/{lib}.framework/{lib}") | self.tbd(f"/usr/lib/{lib}.dylib")
         return self.cache[lib]

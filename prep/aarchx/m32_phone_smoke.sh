@@ -2,7 +2,7 @@
 # m32_phone_smoke.sh <device> <aarchx tree> <test...>: AArchX's 32-bit test programs (<tree>/tests/m32/bin) on the
 # phone, each wrapped as a tiny Local Games app ("M32 <test>") and run in MacShack Play: MacShack is launched with
 # --prepare, then with --launch. Prints PASS/FAIL per test; logs in build/m32-phone/. Nothing on the phone is deleted.
-# M32_BUNDLE is MacShack's bundle id (Signing.local.xcconfig's MACSHACK_BUNDLE_ID). The phone must be unlocked, with
+# MACSHACK_BUNDLE_ID is MacShack's bundle id (as in Signing.local.xcconfig). The phone must be unlocked, with
 # JIT available (the pairing file and LocalDevVPN), as for any Intel game.
 # m32_phone_smoke.sh --compare <expected> <log> <status>: the comparison alone (Mac check of this script).
 set -u
@@ -34,7 +34,7 @@ if [ "${1:-}" = --compare ]; then
 fi
 
 D=$1 T=$(cd "$2" && pwd); shift 2
-B=${M32_BUNDLE:?set M32_BUNDLE to MacShack\'s bundle id}
+B=${MACSHACK_BUNDLE_ID:?set MACSHACK_BUNDLE_ID to MacShack\'s bundle id}
 OUT=$(cd "$(dirname "$0")/../.." && pwd)/build/m32-phone
 mkdir -p "$OUT"
 dc() { xcrun devicectl "$@" >>"$OUT/devicectl.log" 2>&1; }

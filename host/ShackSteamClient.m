@@ -1,4 +1,4 @@
-// The macOS Steam client's process layer on iOS (Mac original prep/steam-onehost/onehost.m).
+// The macOS Steam client's process layer on iOS.
 // steam_osx starts its Chromium UI, Steam Helper, with tier0's CreateSimpleProcess (fork + exec, which iOS forbids):
 // here it runs in-process instead, on the UIKit main thread (CEF insists on the real main thread), under a fake pid that
 // kill/waitid/waitpid answer for. Chromium runs in one process with V8's interpreter (no JIT) and is told where its
