@@ -212,8 +212,9 @@ static BOOL Recover(NSString *name, NSError **error) { return RecoverAt([GuestRo
 // runs only code it generates into the JIT pool, so nothing is prepared or signed.
 // The manifest marks the game translated; its code root is the data folder itself. arch "i386": a 32-bit-only game,
 // which AArchX's m32 runs (prep/aarchx/README.md "32-bit (i386) Mac games").
+// asIs: nothing is added to the game's own folder (the player's drive).
 static NSString *InstallTranslated(NSString *name, NSString *exe, NSString *source, NSString *destination, NSString *root,
-                                   NSString *infoPath, BOOL reprepare, NSString *arch, NSError **error) {
+                                   NSString *infoPath, BOOL reprepare, BOOL asIs, NSString *arch, NSError **error) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *infoHash = Digest(infoPath, error);
     if (!infoHash || !MakeDirectory(root, error) || !MakeDirectory(GamesRoot(), error)) return nil;
@@ -223,7 +224,7 @@ static NSString *InstallTranslated(NSString *name, NSString *exe, NSString *sour
     // Contents/Plugins). A relative symlink gives the other spelling.
     NSString *plugins = [destination stringByAppendingPathComponent:@"Contents/Plugins"], *plugIns = [destination stringByAppendingPathComponent:@"Contents/PlugIns"];
     BOOL dir = NO;
-    if ([fm fileExistsAtPath:plugins isDirectory:&dir] && dir && ![fm fileExistsAtPath:plugIns])
+    if (!asIs && [fm fileExistsAtPath:plugins isDirectory:&dir] && dir && ![fm fileExistsAtPath:plugIns])
         [fm createSymbolicLinkAtPath:plugIns withDestinationPath:@"Plugins" error:nil];
     NSDictionary *manifest = @{@"version": @1, @"generation": NSUUID.UUID.UUIDString, @"executable": exe,
         @"translate": arch, @"infoHash": infoHash, @"requiresJIT": @YES, @"installedAt": NSDate.date};
@@ -417,8 +418,8 @@ static NSString *TranslationOf(NSString *main) {   // the Intel architecture AAr
 
 // A game prepared where its data already is (Steam's library, the App Group's Games): its arm64 code goes into
 // root/<generation>, signed with identifier, and is reused while VerifiedCode accepts it. An Intel game's code root is its
-// own folder (it runs under AArchX).
-static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *root, NSString *identifier, NSError **error) {
+// own folder (it runs under AArchX). place: what names a game on the external drive, instead of its path.
+static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *place, NSString *root, NSString *identifier, NSError **error) {
     if (!SafeComponent(name)) return InstallFail(error, @"Invalid game name.");
     if (!RecoverAt(root, name, error)) return nil;
     NSString *infoPath = [appPath stringByAppendingPathComponent:@"Contents/Info.plist"];
@@ -430,17 +431,17 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *ro
         return InstallFail(error, @"The game's main executable is missing.");
     NSString *arch = TranslationOf(main);
     if (arch) {
-        NSString *summary = InstallTranslated(name, exe, appPath, appPath, root, infoPath, YES, arch, error);
+        NSString *summary = InstallTranslated(name, exe, appPath, appPath, root, infoPath, YES, place != nil, arch, error);
         if (summary) NSLog(@"[MacShack] %@", summary);
         return summary ? appPath : nil;
     }
     if (!HasArm64(main)) return InstallFail(error, @"The main executable must be an arm64, x86_64 or i386 Mach-O file.");
     NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:[root stringByAppendingPathComponent:@"current.plist"]];
     NSError *stale = nil;
-    NSString *code = [m[@"dataPath"] isEqual:appPath] ? VerifiedCode(m, root, appPath, appPath, identifier, &stale) : nil;
+    NSString *code = [m[@"dataPath"] isEqual:place ?: appPath] ? VerifiedCode(m, root, appPath, appPath, identifier, &stale) : nil;
     if (code) return code;
     if (stale) NSLog(@"[MacShack] %@: preparing again (%@)", name, stale.localizedDescription);
-    NSString *summary = PrepareGeneration(name, exe, appPath, nil, root, infoPath, NO, @{@"dataPath": appPath}, identifier, error);
+    NSString *summary = PrepareGeneration(name, exe, appPath, nil, root, infoPath, NO, @{@"dataPath": place ?: appPath}, identifier, error);
     if (!summary) return nil;
     NSLog(@"[MacShack] %@", summary);
     m = [NSDictionary dictionaryWithContentsOfFile:[root stringByAppendingPathComponent:@"current.plist"]];
@@ -490,10 +491,10 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *ro
         NSString *main = [source stringByAppendingPathComponent:mainRelative];
         if (Regular(main) && Inside(main.stringByResolvingSymlinksInPath, source) && !HasArm64(main) &&
             HasSlice(main, CPU_TYPE_X86_64, -1))
-            return InstallTranslated(name, exe, source, destination, root, infoPath, reprepare, @"x86_64", error);
+            return InstallTranslated(name, exe, source, destination, root, infoPath, reprepare, NO, @"x86_64", error);
         if (Regular(main) && Inside(main.stringByResolvingSymlinksInPath, source) && !HasArm64(main) &&
             HasSlice(main, CPU_TYPE_I386, -1))
-            return InstallTranslated(name, exe, source, destination, root, infoPath, reprepare, @"i386", error);
+            return InstallTranslated(name, exe, source, destination, root, infoPath, reprepare, NO, @"i386", error);
         if (!Regular(main) || !Inside(main.stringByResolvingSymlinksInPath, source) || !HasArm64(main))
             return InstallFail(error, @"The main executable must be a regular arm64, x86_64 or i386 Mach-O file. arm64e-only games cannot run.");
         return PrepareGeneration(name, exe, source, destination, root, infoPath, !reprepare, nil, nil, error);
@@ -523,7 +524,14 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *ro
     @synchronized(self) {
         appPath = appPath.stringByResolvingSymlinksInPath;   // one spelling for the checks: the library may sit behind a link
         NSString *name = [(steam ? @"Play.Steam." : @"Play.") stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-        return InPlaceCodeRoot(name, appPath, [guests stringByAppendingPathComponent:name], identifier, error);
+        return InPlaceCodeRoot(name, appPath, nil, [guests stringByAppendingPathComponent:name], identifier, error);
+    }
+}
++ (NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier error:(NSError **)error {
+    @synchronized(self) {
+        appPath = appPath.stringByResolvingSymlinksInPath;
+        NSString *name = [@"Play." stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
+        return InPlaceCodeRoot(name, appPath, place, [guests stringByAppendingPathComponent:name], identifier, error);
     }
 }
 + (NSString *)translationForAppPath:(NSString *)appPath {

@@ -69,6 +69,31 @@ int main(int argc, const char **argv) {
         Check([[ShackInstaller playCodeRootForAppPath:data guests:guests identifier:@"com.example.fixture.play" steam:NO error:&error] isEqual:playCode] &&
               signedIdentifiers.count == signings, @"Play code reused while unchanged");
         Check([ShackInstaller preparedCodeRootForAppPath:data error:&error] != nil, @"MacShack's own code still valid beside Play's");
+        // A game on the external drive: known by its place there, so its code is used again when the drive comes back at another
+        // path, and nothing is added to its folder (PlugIns, for a Unity game that has Plugins).
+        NSString *drive = [root stringByAppendingPathComponent:@"Drive1"], *back = [root stringByAppendingPathComponent:@"Drive2"];
+        [fm createDirectoryAtPath:drive withIntermediateDirectories:YES attributes:nil error:nil];
+        for (NSString *name in @[@"OnDrive", @"IntelOnDrive"]) {
+            NSString *app = App(root, name, [name isEqual:@"OnDrive"] ? fixture : [NSString stringWithUTF8String:argv[2]]);
+            [fm createDirectoryAtPath:[app stringByAppendingPathComponent:@"Contents/Plugins"] withIntermediateDirectories:YES attributes:nil error:nil];
+            Check([fm moveItemAtPath:app toPath:[drive stringByAppendingFormat:@"/%@.app", name] error:nil], @"game onto the drive");
+        }
+        NSArray *driveFiles = [fm subpathsOfDirectoryAtPath:drive error:nil];
+        NSString *(^onDrive)(NSString *, NSString *) = ^(NSString *at, NSString *name) {
+            NSError *why = nil;
+            NSString *code = [ShackInstaller playCodeRootForDriveAppPath:[at stringByAppendingFormat:@"/%@.app", name] place:[@"library/" stringByAppendingString:name]
+                                                                  guests:guests identifier:@"com.example.fixture.play" error:&why];
+            Check(code != nil, why.description);
+            return code;
+        };
+        NSString *driveCode = onDrive(drive, @"OnDrive");
+        Check([driveCode hasPrefix:[guests stringByAppendingPathComponent:@"Play.OnDrive/"]], @"its code is on the device");
+        Check([onDrive(drive, @"IntelOnDrive") isEqual:[drive stringByAppendingPathComponent:@"IntelOnDrive.app"].stringByResolvingSymlinksInPath], @"an Intel game runs from the drive");
+        NSUInteger driveSignings = signedIdentifiers.count;
+        Check([fm moveItemAtPath:drive toPath:back error:nil], @"the drive at another path");
+        Check([onDrive(back, @"OnDrive") isEqual:driveCode] && signedIdentifiers.count == driveSignings, @"its code is used again");
+        Check([onDrive(back, @"IntelOnDrive") isEqual:[back stringByAppendingPathComponent:@"IntelOnDrive.app"].stringByResolvingSymlinksInPath], @"an Intel game at the new path");
+        Check([[fm subpathsOfDirectoryAtPath:back error:nil] isEqual:driveFiles], @"nothing is added on the drive");
         NSString *intelForPlay = App(root, @"IntelForPlay", [NSString stringWithUTF8String:argv[2]]);
         Check([[ShackInstaller translationForAppPath:intelForPlay] isEqual:@"x86_64"] && ![ShackInstaller translationForAppPath:data],
               @"Intel game told from its executable before anything is prepared");
