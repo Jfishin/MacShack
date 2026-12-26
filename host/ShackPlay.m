@@ -133,35 +133,11 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
     }
 }
 
-// `--play-core`, MacShack's half of the link check: Application Support is a link into the shared home (ShackHome.m);
-// a file written through it must be in the App Group (Play reads it through its own link, and writes one back).
-static NSString *probeLink(void) {   // MacShack's probe folder, in the shared home through Application Support's link
-    return [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"ShackProbe"];
-}
-static NSString *coreLinks(void) {   // g_queue
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *shared = [g_group.path stringByAppendingPathComponent:@"Home/Library/Application Support/ShackProbe"], *mine = probeLink();
-    BOOL linked = [[fm attributesOfItemAtPath:mine.stringByDeletingLastPathComponent error:NULL].fileType isEqualToString:NSFileTypeSymbolicLink];
-    NSError *e = nil;
-    [fm createDirectoryAtPath:mine withIntermediateDirectories:YES attributes:nil error:NULL];
-    [fm removeItemAtPath:[mine stringByAppendingPathComponent:@"from-play.txt"] error:NULL];   // this run's Play writes it again
-    NSString *token = NSUUID.UUID.UUIDString;
-    BOOL wrote = [token writeToFile:[mine stringByAppendingPathComponent:@"from-macshack.txt"] atomically:YES encoding:NSUTF8StringEncoding error:&e];
-    BOOL read = [[NSString stringWithContentsOfFile:[shared stringByAppendingPathComponent:@"from-macshack.txt"] encoding:NSUTF8StringEncoding error:NULL] isEqual:token];
-    return [NSString stringWithFormat:@"links, MacShack: %@ (Application Support is a link %@, written through it %@, read in the App Group %@)%@",
-            linked && wrote && read ? @"PASS" : @"FAIL", linked ? @"yes" : @"no", wrote ? @"yes" : @"no", read ? @"yes" : @"no",
-            e ? [@": " stringByAppendingString:e.localizedDescription] : @""];
-}
-
 static void back(void) {   // MacShack in front again after Play: its report
     note(@"MacShack in front again after %.0f s away", CFAbsoluteTimeGetCurrent() - g_awayAt);
     NSString *play = g_group ? [NSString stringWithContentsOfURL:[g_group URLByAppendingPathComponent:[NSString stringWithFormat:@"play-%@-play.txt", g_mode]]
                                                         encoding:NSUTF8StringEncoding error:NULL] : nil;
     note(@"== MacShack Play's report\n%@\n== end of MacShack Play's report", play ?: @"(none in the App Group)");
-    if ([g_mode isEqualToString:@"core"]) {
-        NSString *fromPlay = [NSString stringWithContentsOfFile:[probeLink() stringByAppendingPathComponent:@"from-play.txt"] encoding:NSUTF8StringEncoding error:NULL];
-        note(@"links, MacShack reads Play's file through its link: %@", fromPlay.length ? [@"PASS: " stringByAppendingString:fromPlay] : @"FAIL (not there)");
-    }
 }
 
 static void observe(void) {   // main queue
@@ -331,7 +307,6 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
                        encoding:NSUTF8StringEncoding error:NULL];
         }
         note(@"App Group: %@", !g_group ? @"NO CONTAINER (entitlement missing?)" : hello ? g_group.path : @"container, but writing failed");
-        if ([mode isEqualToString:@"core"]) note(@"%@", coreLinks());
         startSilence();
         NSURLComponents *url = [NSURLComponents new];
         url.scheme = [g_bundleID stringByAppendingString:@".play"];   // Play's bundle id, its URL scheme

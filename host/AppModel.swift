@@ -169,7 +169,7 @@ final class AppModel {
         preparing = true
         preparationStatus = "Starting \(name) in MacShack Play…"
         DispatchQueue.global(qos: .userInitiated).async {
-            ShackPlayMacRun(name, 0, 1) { _ in DispatchQueue.main.async { self.checkConfig(url) } }
+            ShackPlayMacRun(name) { _ in DispatchQueue.main.async { self.checkConfig(url) } }
             DispatchQueue.main.async { self.preparing = false; self.preparationStatus = "" }
         }
     }
@@ -493,49 +493,37 @@ final class AppModel {
         let args = ProcessInfo.processInfo.arguments
         scan()
         if !launched, resumeForAnswer() { autoLaunched = true; return }
-        // MacShack Play (host/ShackPlay.m): `--play-probe [minutes]` (the bridge checks), `--play-core [seconds]` (the checks for
-        // Mac games in Play) or `--play-run <exe> [--play-jit MB]
-        // [--play-seconds N] [--play-screen WxH] [--play-hud]` (a Windows program in Play); beside --steam-run they wait
-        // for Big Picture to be up.
         func value(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
-        var play: (mode: String, query: [String: String])?
-        if args.contains("--play-probe") { play = ("probe", ["minutes": value("--play-probe").flatMap { UInt($0) }.map(String.init) ?? "10"]) }
-        if args.contains("--play-core") { play = ("core", ["seconds": value("--play-core").flatMap { UInt($0) }.map(String.init) ?? "30"]) }
-        // `--play-mac <Name> [--play-mac-seconds N] [--play-mac-runs N]`: an installed Local Games game in MacShack Play
-        // (host/ShackPlayMac.m), asked to quit after N seconds, N times in a row.
-        if let name = value("--play-mac") {
-            let seconds = value("--play-mac-seconds").flatMap { UInt($0) } ?? 0, runs = value("--play-mac-runs").flatMap { UInt($0) } ?? 1
-            AutoConfig.prepare(game: Self.documents.appendingPathComponent("Games/\(name).app"))   // known launch arguments, as for a launch here
-            DispatchQueue.global().async { ShackPlayMacRun(name, seconds, max(runs, 1), nil) }
-        }
         // `--heroic`: Heroic Games Launcher at start, from the set-up kit (HeroicKit), else from the unpacked kit in
         // Documents/HeroicKit with the Node in Documents/HeroicProbe/node (both copied there with devicectl).
         if args.contains("--heroic") { openPage = .heroic }
+        // MacShack Play (host/ShackPlay.m): `--play-probe [minutes]` (the bridge checks, JIT without a game) or `--play-run
+        // <exe> [--play-jit MB] [--play-seconds N] [--play-engine d3dm] [--play-options <tokens>]` (a Windows program);
+        // beside --steam-run they wait for Big Picture to be up.
+        if args.contains("--play-probe") {
+            let minutes = value("--play-probe").flatMap { UInt($0) } ?? 10
+            DispatchQueue.global().asyncAfter(deadline: .now() + (args.contains("--steam-run") ? 60 : 0)) { ShackPlayStart("probe", ["minutes": "\(minutes)"], nil) }
+        }
         if let exe = value("--play-run") {
             var query = ["exe": exe]
-            for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"), ("--play-screen", "screen"),
+            for (flag, key) in [("--play-jit", "jitMB"), ("--play-seconds", "seconds"),
                                 ("--play-engine", "engine"),   // engine d3dm: Windows/engine-d3dm (D3DMetal)
                                 ("--play-options", "options")] {   // a game's launch-option tokens, as in Steam (play/PlayOptions.m)
                 if let v = value(flag) { query[key] = v }
             }
-            if args.contains("--play-hud") { query["hud"] = "1" }   // the Metal HUD setting: ShackPlayStart
-            play = ("run", query)
+            DispatchQueue.global().asyncAfter(deadline: .now() + (args.contains("--steam-run") ? 60 : 0)) { [query] in ShackPlayStart("run", query, nil) }
         }
-        if let play {
-            DispatchQueue.global().asyncAfter(deadline: .now() + (args.contains("--steam-run") ? 60 : 0)) { ShackPlayStart(play.mode, play.query, nil) }
-        }
-        // Beside --steam-run, Play logs on to this Steam: `--play-steam [seconds]` with Valve's steamclient itself,
-        // `--play-steam-wine [seconds]` from a Windows program through lsteamclient (windows-kit); `--play-appid N`,
+        // Beside --steam-run, a Windows program in Play logs on to this Steam through lsteamclient (windows-kit):
+        // `--play-steam-wine [seconds]`, with `--play-appid N`,
         // `--play-steam-via steamclient64|lsteamclient` (default: Valve's DLL, as a game loads it), `--play-steam-shim` (started
         // by NotProton's steam.exe, as a Steam game is), `--play-winedebug <WINEDEBUG>`.
-        for (flag, wine) in [("--play-steam", false), ("--play-steam-wine", true)] where args.contains(flag) {
-            let seconds = value(flag).flatMap { UInt($0) }.map(String.init) ?? "30", appid = value("--play-appid") ?? "480"
+        if args.contains("--play-steam-wine") {
+            let seconds = value("--play-steam-wine").flatMap { UInt($0) }.map(String.init) ?? "30", appid = value("--play-appid") ?? "480"
             let via = value("--play-steam-via") ?? "steamclient64"   // or "lsteamclient": the DLL straight, no detour
-            let query = wine ? ["exe": "steamapi-test.exe", "args": "\(appid) \(seconds) \(via)", "steam": "1", "result": "steamapi-test.txt",
-                                "shim": args.contains("--play-steam-shim") ? "1" : "", "appid": appid,
-                                "winedebug": value("--play-winedebug") ?? ""]
-                             : ["seconds": seconds, "appid": appid]
-            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { ShackSteamPlaySteamProbe(wine ? "run" : "steam", query) }
+            let query = ["exe": "steamapi-test.exe", "args": "\(appid) \(seconds) \(via)", "steam": "1", "result": "steamapi-test.txt",
+                         "shim": args.contains("--play-steam-shim") ? "1" : "", "appid": appid,
+                         "winedebug": value("--play-winedebug") ?? ""]
+            DispatchQueue.global().asyncAfter(deadline: .now() + 60) { ShackSteamPlaySteamProbe(query) }
         }
         guard !autoLaunched else { return }
         // `--steam-setup [latest]`: Set up Steam without tapping (Documents/Logs/steam-setup.log); Steam does

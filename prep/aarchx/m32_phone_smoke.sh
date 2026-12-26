@@ -1,7 +1,7 @@
 #!/bin/bash
 # m32_phone_smoke.sh <device> <aarchx tree> <test...>: AArchX's 32-bit test programs (<tree>/tests/m32/bin) on the
 # phone, each wrapped as a tiny Local Games app ("M32 <test>") and run in MacShack Play: MacShack is launched with
-# --prepare, then with --play-mac. Prints PASS/FAIL per test; logs in build/m32-phone/. Nothing on the phone is deleted.
+# --prepare, then with --launch. Prints PASS/FAIL per test; logs in build/m32-phone/. Nothing on the phone is deleted.
 # M32_BUNDLE is MacShack's bundle id (Signing.local.xcconfig's MACSHACK_BUNDLE_ID). The phone must be unlocked, with
 # JIT available (the pairing file and LocalDevVPN), as for any Intel game.
 # m32_phone_smoke.sh --compare <expected> <log> <status>: the comparison alone (Mac check of this script).
@@ -70,7 +70,7 @@ EOF
     [ -n "$prepared" ] || { echo "FAIL $t: not installed after 60 s (MacShack's Logs say why)"; continue; }
     fetch Documents/Logs/play-mac-runs.txt "$OUT/runs.txt"
     before=$(grep -c "$name ended (" "$OUT/runs.txt" 2>/dev/null)
-    launch --play-mac "$name"
+    launch --launch "$name"
     ended=
     for _ in $(seq 60); do   # 3 s apart, 3 minutes: Play's JIT set-up takes ~10 s
         sleep 3

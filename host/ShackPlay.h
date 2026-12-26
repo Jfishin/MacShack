@@ -69,14 +69,12 @@ static inline NSString *ShackPlayUsage(void) {
 }
 #endif
 
-// MacShack only (host/ShackPlay.m): opens MacShack Play in `mode` ("probe": the bridge checks (`--play-probe`), query
-// minutes; "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args, options (its
-// settings, play/PlayOptions.h); for a Heroic game the same without appid, plus workdir (the folder it starts in, inside
-// install) and setup (its macshack-setup.json, steps run first: play/PlaySetup.h); or jitMB, seconds,
-// screen, hud; "steam": Valve's steamclient logs on to MacShack's Steam from Play, query appid, seconds; "core": the
-// checks for Mac games in Play (address space, HOME, links, audio), query seconds) with
-// MacShack's side of the bridge and silent audio that keeps MacShack (and Steam) running in the background while the
-// program is out. `ended` (optional, on the bridge's queue) gets its exit status: -1 when Play's process ended
+// MacShack only (host/ShackPlay.m): opens MacShack Play in `mode` ("mac": the Mac game of the launch note, query name;
+// "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args, options (its settings,
+// play/PlayOptions.h); for a Heroic game the same without appid, plus workdir (the folder it starts in, inside install)
+// and setup (its macshack-setup.json, steps run first: play/PlaySetup.h); or jitMB, seconds, hud; "probe": the bridge
+// checks (`--play-probe`), query minutes) with MacShack's
+// side of the bridge and silent audio that keeps MacShack (and Steam) running in the background while the program is out. `ended` (optional, on the bridge's queue) gets its exit status: -1 when Play's process ended
 // without reporting one. One program at a time: another while one is out gets EAGAIN at once. Documents/Logs/
 // play-<mode>.txt has MacShack's lines, then Play's report when MacShack is back in front.
 void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query, void (^_Nullable ended)(int status));
@@ -96,12 +94,11 @@ void ShackPlayShow(void);
 // (object: the words) for Local Games and for the MacShack menu over Big Picture.
 void ShackGameNotStarted(NSString *why);
 extern NSString *const ShackPlayMissing;   // the words when MacShack Play is not installed
-// MacShack only (host/ShackPlayMac.m), Local Games and `--play-mac`: Documents/Games/<name>.app runs in MacShack Play.
-// Its data is copied into the App Group's Games (a clone on the same volume), its code prepared and signed for Play into
-// the App Group's Guests, its settings written as Play's launch note (ShackGameLaunch.h). seconds > 0: Play asks the
-// game to quit after that long; runs: that many times in a row. Returns once Play is asked to open, or the game did not
-// start (ShackGameNotStarted); `ended` (optional, on the bridge's queue) gets the last run's exit status. Any queue but main.
-void ShackPlayMacRun(NSString *name, NSUInteger seconds, NSUInteger runs, void (^_Nullable ended)(int status));
+// MacShack only (host/ShackPlayMac.m), Local Games: Documents/Games/<name>.app runs in MacShack Play. Its data is copied
+// into the App Group's Games (a clone on the same volume), its code prepared and signed for Play into the App Group's
+// Guests, its settings written as Play's launch note (ShackGameLaunch.h). Returns once Play is asked to open, or the game
+// did not start (ShackGameNotStarted); `ended` (optional, on the bridge's queue) gets its exit status. Any queue but main.
+void ShackPlayMacRun(NSString *name, void (^_Nullable ended)(int status));
 // MacShack's bundle id, read at load (once a guest runs, mainBundle answers for the guest). Play's is this + ".play".
 NSString *ShackPlayHostBundleID(void);
 // Windows games are set up: Windows/setup.json in the App Group (host/WindowsSetup.swift writes it last). Any thread.

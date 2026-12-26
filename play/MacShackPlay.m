@@ -24,20 +24,15 @@
 #import <QuartzCore/QuartzCore.h>
 #import <UIKit/UIKit.h>
 #import <stdatomic.h>
-#import <sys/mman.h>
-#import <time.h>
-#import <pwd.h>
 
 // MacShack Play: the frontmost app Windows programs run in, so they get Game Mode (8 GB, CPU/GPU priority) while
 // MacShack keeps Steam running in the background (docs/windows-games.md).
 // MacShack (host/ShackPlay.m) opens <its bundle id>.play://run?exe=... (a Windows program with Madeira's engine,
-// play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`), ://steam?appid=N&seconds=S
-// (Valve's steamclient logs on to MacShack's Steam, play/PlaySteam.m) or ://core?seconds=N (the checks for Mac games in
-// Play: address space, HOME, links, audio; `--play-core`) or ://mac?name=N[&seconds=S] (a Mac game MacShack prepared,
-// host/ShackPlayMac.m). Either way Play meets MacShack through their App
-// Group's Mach service and has it start JIT for this pid, reports to Documents/Logs/play-<mode>.txt and the App
-// Group's play-<mode>-play.txt, then goes back to MacShack and exits once iOS moves it to the background, so each
-// program gets a fresh process. Play ends through ShackExitProcess: once a Mac game's hooks are in, a plain exit is the game's.
+// play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`) or ://mac?name=N (a Mac game MacShack
+// prepared, host/ShackPlayMac.m). Either way Play meets MacShack through their App Group's Mach service and has it start
+// JIT for this pid, reports to Documents/Logs/play-<mode>.txt and the App Group's play-<mode>-play.txt, then goes back to
+// MacShack and exits once iOS moves it to the background, so each program gets a fresh process. Play ends through
+// ShackExitProcess: once a Mac game's hooks are in, a plain exit is the game's.
 
 static NSString *g_macshack;   // MacShack's bundle id: Play's is MacShack's + ".play" (project.yml)
 static NSString *g_mode = @"probe";
@@ -56,9 +51,7 @@ static BOOL g_steamForGame;      // a Mac game Steam started: its own Steam API 
 static mach_port_t g_steamIPC;   // MacShack's Steam ipcserver, for it
 static _Atomic bool g_background;   // Play is not in front (another app, e.g. MacShack for Steam's Stop)
 static UILabel *g_status;   // main queue
-static BOOL g_saying;       // main queue: it has words for the player (say), not the report's last line
-static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program or probe has started
-static NSString *g_container;    // this app's own container, before anything changes HOME
+static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program has started
 static NSString *g_frameworks;   // Play's Frameworks: the shims a Mac game links
 static NSString *g_gamePrefix;   // a Windows game's own prefix, set once before its engine starts: Stop clears its registry
 
@@ -81,16 +74,11 @@ static void note(NSString *format, ...) {   // from any queue
     [NSFileManager.defaultManager createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:NULL];
     [text writeToFile:[logs stringByAppendingPathComponent:[name stringByAppendingString:@".txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     if (g_group) [text writeToURL:[g_group URLByAppendingPathComponent:[name stringByAppendingString:@"-play.txt"]] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
-    if (![g_mode isEqualToString:@"back"])   // on its way back at once: it says so itself (start)
-        dispatch_async(dispatch_get_main_queue(), ^{
-            if (!g_saying) g_status.text = [@"MacShack Play test\n" stringByAppendingString:line];
-        });
 }
 
 // Words for the player while the game is not there yet; nil: none. Any queue.
 static void say(NSString *_Nullable words) {
     dispatch_async(dispatch_get_main_queue(), ^{
-        g_saying = words != nil;
         [PlayOverlay setMessage:words];   // a Mac game's splash, which covers the rest
         g_status.text = words;            // a Windows game has none: in the middle, between its touch controls
         g_status.textAlignment = NSTextAlignmentCenter;
@@ -796,29 +784,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     backToMacShack();
 }
 
-// The first step toward the Steam API in Windows games (lsteamclient): Valve's steamclient here logs on to MacShack's
-// Steam (play/PlaySteam.m), no Wine. Steam's own output (stderr) goes to Documents/Logs/play-steam-stderr.txt.
-static void runSteam(NSDictionary<NSString *, NSString *> *query) {   // g_queue
-    NSString *logs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"];
-    [NSFileManager.defaultManager createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:NULL];
-    freopen([logs stringByAppendingPathComponent:@"play-steam-stderr.txt"].fileSystemRepresentation, "w", stderr);
-    setvbuf(stderr, NULL, _IOLBF, 0);
-    note(@"MacShack Play: Steam client test (pid %d, Steam sees %d), MacShack is %@", getpid(), ShackPlaySteamPid, g_macshack);
-    mach_port_t ipc = MACH_PORT_NULL;
-    if (meetMacShack()) {
-        ShackPlayMessage reply;
-        kern_return_t kr = ShackPlayCall(g_session, ShackPlaySteamIPC, 0, 5000, &reply);
-        if (kr == KERN_SUCCESS) ipc = reply.port.name;
-        note(@"Steam's ipcserver port from MacShack: %s, port 0x%x", ShackPlayError(kr), ipc);
-    }
-    unsigned seconds = query[@"seconds"].length ? (unsigned)query[@"seconds"].integerValue : 30;
-    uint32_t app = query[@"appid"].length ? (uint32_t)query[@"appid"].longLongValue : 480;
-    note(@"%@", PlaySteamProbe(g_group, ipc, app, seconds, ^(NSString *line) { note(@"%@", line); }));
-    reportExit(0);
-    backToMacShack();
-}
-
-// The home screen, while no program or probe has started (Play opened by hand, or by MacShack's "Open MacShack Play"):
+// The home screen, while no program has started (Play opened by hand, or by MacShack's "Open MacShack Play"):
 // whether Windows games are set up, and a button to MacShack's Windows games screen. Setup lives there: MacShack holds
 // the signing certificate and Steam. Idempotent: the button is made once, the texts are read again each call (on coming
 // back from MacShack after the setup).
@@ -851,124 +817,9 @@ static void bounce(void) {   // g_queue
     backToMacShack();
 }
 
-// What address space a game would get here: one piece of 32/16/8/4 GB (AArchX's arena tries 16, 8, 4) and the total
-// free in 1 GB pieces.
-static NSString *addressSpace(void) {
-    NSMutableArray<NSString *> *pieces = [NSMutableArray array];
-    for (size_t gb = 32; gb >= 4; gb /= 2) {
-        void *p = mmap(NULL, gb << 30, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
-        [pieces addObject:[NSString stringWithFormat:@"%zu GB %@", gb, p == MAP_FAILED ? @"no" : @"yes"]];
-        if (p != MAP_FAILED) munmap(p, gb << 30);
-    }
-    void *held[128];
-    int n = 0;
-    while (n < 128 && (held[n] = mmap(NULL, 1ull << 30, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)) != MAP_FAILED) n++;
-    for (int i = 0; i < n; i++) munmap(held[i], 1ull << 30);
-    return [NSString stringWithFormat:@"address space: one piece of %@; %d GB free in 1 GB pieces", [pieces componentsJoinedByString:@", "], n];
-}
-
-// HOME set to the App Group's Home: which of the ways a game finds its folders follow it, reach it through a link, or
-// stay in Play's own container.
-static NSString *homeLookups(void) {
-    NSString *home = [g_group.path stringByAppendingPathComponent:@"Home"];
-    [NSFileManager.defaultManager createDirectoryAtPath:[home stringByAppendingPathComponent:@"Library/Application Support"] withIntermediateDirectories:YES attributes:nil error:NULL];
-    char real[PATH_MAX];
-    NSString *realHome = realpath(home.fileSystemRepresentation, real) ? @(real) : home;
-    setenv("HOME", home.fileSystemRepresentation, 1);
-    NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObject:@"HOME = the App Group's Home:"];
-    void (^check)(NSString *, NSString *) = ^(NSString *what, NSString *path) {
-        char r[PATH_MAX];
-        NSString *resolved = path && realpath(path.fileSystemRepresentation, r) ? @(r) : path;
-        NSString *verdict = [path.stringByStandardizingPath hasPrefix:home.stringByStandardizingPath] ? @"follows HOME"   // /var and /private/var alike
-                          : [resolved hasPrefix:realHome] ? @"reaches it through a link" : @"Play's own container";
-        [lines addObject:[NSString stringWithFormat:@"  %@: %@ (%@)", what, verdict, path ?: @"nil"]];
-    };
-    check(@"NSHomeDirectory", NSHomeDirectory());
-    check(@"CFCopyHomeDirectoryURL", ((NSURL *)CFBridgingRelease(CFCopyHomeDirectoryURL())).path);
-    struct passwd *pw = getpwuid(getuid());
-    check(@"getpwuid", pw && pw->pw_dir ? @(pw->pw_dir) : nil);
-    check(@"~ expansion", [@"~" stringByExpandingTildeInPath]);
-    check(@"NSSearchPath Application Support", NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES)[0]);
-    check(@"NSFileManager Application Support", [NSFileManager.defaultManager URLsForDirectory:NSApplicationSupportDirectory inDomains:NSUserDomainMask].firstObject.path);
-    check(@"NSTemporaryDirectory", NSTemporaryDirectory());
-    return [lines componentsJoinedByString:@"\n"];
-}
-
-// Play's own Application Support is a link into the shared home (ShackHomeEnsure at launch): the file MacShack wrote
-// through its link is read through Play's, and one is written back.
-static NSString *playLinks(void) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *mine = [g_container stringByAppendingPathComponent:@"Library/Application Support"];
-    NSDictionary *attributes = [fm attributesOfItemAtPath:mine error:NULL];
-    NSError *e = nil;
-    if (![attributes.fileType isEqualToString:NSFileTypeSymbolicLink]) return @"links, Play: FAIL, Application Support is not a link (ShackHomeEnsure)";
-    NSString *macshack = [NSString stringWithContentsOfFile:[mine stringByAppendingPathComponent:@"ShackProbe/from-macshack.txt"] encoding:NSUTF8StringEncoding error:&e];
-    BOOL wrote = [[NSString stringWithFormat:@"Play pid %d", getpid()] writeToFile:[mine stringByAppendingPathComponent:@"ShackProbe/from-play.txt"]
-                                                                       atomically:YES encoding:NSUTF8StringEncoding error:&e];
-    NSString *search = NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES)[0];
-    BOOL searchReads = [[NSString stringWithContentsOfFile:[search stringByAppendingPathComponent:@"ShackProbe/from-macshack.txt"] encoding:NSUTF8StringEncoding error:NULL] isEqual:macshack];
-    return [NSString stringWithFormat:@"links, Play: %@ (MacShack's file read through Play's link %@, written back %@, NSSearchPath's folder sees it %@)%@",
-            macshack.length && wrote && searchReads ? @"PASS" : @"FAIL", macshack.length ? @"yes" : @"no", wrote ? @"yes" : @"no",
-            searchReads ? @"yes" : @"no", e ? [@": " stringByAppendingString:e.localizedDescription] : @""];
-}
-
-// A game's own audio session in Play (the AudioToolbox shim's is playback, not mixable) while MacShack waits in the
-// background on its silent mixable audio: does MacShack keep answering?
-static NSString *audioKeepsMacShack(BOOL mix, NSUInteger seconds) {
-    AVAudioSession *session = AVAudioSession.sharedInstance;
-    NSError *e = nil;
-    BOOL ok = [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
-                           options:mix ? AVAudioSessionCategoryOptionMixWithOthers : 0 error:&e] && [session setActive:YES error:&e];
-    AVAudioEngine *engine = [AVAudioEngine new];
-    AVAudioFormat *format = [engine.outputNode inputFormatForBus:0];
-    double step = 2 * M_PI * 440 / format.sampleRate;
-    __block double phase = 0;
-    AVAudioSourceNode *tone = [[AVAudioSourceNode alloc] initWithFormat:format renderBlock:
-        ^OSStatus(BOOL *silence, const AudioTimeStamp *time, AVAudioFrameCount frames, AudioBufferList *out) {
-            for (UInt32 b = 0; b < out->mNumberBuffers; b++) {
-                float *p = out->mBuffers[b].mData;
-                for (UInt32 i = 0; i < frames; i++) p[i] = 0.02f * (float)sin(phase + step * i);   // quiet
-            }
-            phase = fmod(phase + step * frames, 2 * M_PI);
-            return noErr;
-        }];
-    [engine attachNode:tone];
-    [engine connect:tone to:engine.mainMixerNode format:format];
-    ok = ok && [engine startAndReturnError:&e];
-    int asked = 0, answered = 0;
-    for (NSUInteger s = 5; s <= seconds; s += 5) {
-        sleep(5);
-        BOOL a = NO;
-        ping(&a);
-        asked++; answered += a;
-    }
-    [engine stop];
-    [session setActive:NO withOptions:AVAudioSessionSetActiveOptionNotifyOthersOnDeactivation error:NULL];
-    return [NSString stringWithFormat:@"audio %@ (%@): MacShack answered %d of %d pings: %@", mix ? @"mixable" : @"NOT mixable",
-            ok ? @"tone playing" : e.localizedDescription, answered, asked, answered == asked ? @"PASS" : @"FAIL"];
-}
-
-static void runCore(NSUInteger seconds) {   // g_queue
-    note(@"MacShack Play core probe: pid %d, MacShack is %@", getpid(), g_macshack);
-    waitForGameMode();
-    note(@"before giving back Madeira's hold: %@", addressSpace());
-    MadeiraEngineReleasePoolSpace();
-    note(@"after: %@", addressSpace());
-    note(@"%@", ShackVAReport());
-    BOOL met = meetMacShack();
-    note(@"%@", homeLookups());
-    note(@"%@", playLinks());
-    if (met) {
-        note(@"%@", audioKeepsMacShack(YES, seconds));   // mixable first: the other may stop MacShack's audio for good
-        note(@"%@", audioKeepsMacShack(NO, seconds));
-    }
-    reportExit(0);
-    backToMacShack();
-}
-
 // The game is asked to quit as the Mac's Quit does (it saves first); if it has not ended 15 s later Play ends it. Before
-// its main was called (JIT set-up) there is nothing to save: Play ends now. From the island menu's Quit, Steam's Stop,
-// or --play-mac-seconds; any queue.
+// its main was called (JIT set-up) there is nothing to save: Play ends now. From the island menu's Quit or Steam's Stop;
+// any queue.
 static void askGameToQuit(NSString *why) {
     if (atomic_load(&g_finished) || atomic_exchange(&g_quitAsked, true)) return;
     if (!atomic_load(&g_gameStarted)) {
@@ -1111,22 +962,16 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
             reportExit(126); backToMacShack();
         });
     });
-    NSUInteger seconds = (NSUInteger)query[@"seconds"].integerValue;
-    if (!seconds) return;
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)seconds * NSEC_PER_SEC), g_queue, ^{
-        askGameToQuit([NSString stringWithFormat:@"%lu s", (unsigned long)seconds]);
-    });
 }
 
-static void start(UIOpenURLContext *context) {   // main queue: one probe or program per process
+static void start(UIOpenURLContext *context) {   // main queue: one program per process
     static BOOL started;
     NSURL *url = context.URL;
     NSString *mode = url.host;
-    if (started || !([mode isEqualToString:@"probe"] || [mode isEqualToString:@"run"] || [mode isEqualToString:@"steam"] ||
-                     [mode isEqualToString:@"core"] || [mode isEqualToString:@"mac"] || [mode isEqualToString:@"back"])) return;
+    if (started || !([mode isEqualToString:@"probe"] || [mode isEqualToString:@"run"] || [mode isEqualToString:@"mac"] || [mode isEqualToString:@"back"])) return;
     // iOS sets sourceApplication only for apps of the same team: MacShack opens Play for runs, so another app (or none
-    // iOS names) gets nothing, and a program or probe never starts from a link elsewhere. The line shows what the first
-    // run on a device gets. A bare <id>.play:// (no mode) only shows the home, from anyone.
+    // iOS names) gets nothing, and a program never starts from a link elsewhere. A bare <id>.play:// (no mode) only
+    // shows the home, from anyone.
     NSString *source = context.options.sourceApplication;
     BOOL fromMacShack = [source isEqualToString:g_macshack];
     g_mode = fromMacShack ? mode : @"refused";   // note() names its file after the mode: an ignored link keeps off a run's
@@ -1144,14 +989,9 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     } else if ([mode isEqualToString:@"back"]) {
         g_status.text = @"Opening Steam…";
         dispatch_async(g_queue, ^{ bounce(); });
-    } else if ([mode isEqualToString:@"steam"]) {
-        dispatch_async(g_queue, ^{ runSteam(query); });
     } else if ([mode isEqualToString:@"mac"]) {
         g_status.hidden = YES;   // the game's window replaces this view; the island menu's own window brings controls later
         dispatch_async(g_queue, ^{ runMacGame(query); });
-    } else if ([mode isEqualToString:@"core"]) {
-        NSUInteger seconds = query[@"seconds"].integerValue > 0 ? (NSUInteger)query[@"seconds"].integerValue : 30;
-        dispatch_async(g_queue, ^{ runCore(seconds); });
     } else {
         [g_view startClearing];
         NSUInteger minutes = query[@"minutes"].integerValue > 0 ? (NSUInteger)query[@"minutes"].integerValue : 10;
@@ -1243,7 +1083,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one probe or pro
     [g_view addSubview:g_status];
     self.window.rootViewController = controller;
     [self.window makeKeyAndVisible];
-    showHome(g_view);   // start() below hides it when a program or probe starts
+    showHome(g_view);   // start() below hides it when a program starts
     for (UIOpenURLContext *context in options.URLContexts) start(context);
 }
 - (void)scene:(UIScene *)scene openURLContexts:(NSSet<UIOpenURLContext *> *)contexts {
@@ -1272,7 +1112,6 @@ int main(int argc, char *argv[]) {
     ShackHomePrefsSync();
     @autoreleasepool {
         g_macshack = [NSBundle.mainBundle.bundleIdentifier stringByDeletingPathExtension];
-        g_container = NSHomeDirectory();
         g_frameworks = NSBundle.mainBundle.privateFrameworksPath;
         g_queue = dispatch_queue_create("macshack.play", DISPATCH_QUEUE_SERIAL);
         g_report = [NSMutableArray array];

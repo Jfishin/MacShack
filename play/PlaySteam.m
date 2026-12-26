@@ -7,9 +7,9 @@
 #import <stdatomic.h>
 #import <mach-o/dyld.h>
 
-// MacShack Play's Steam client (the first step toward the Steam API in Windows games, lsteamclient): Valve's macOS
-// steamclient, the game set MacShack prepared and signed for Play into the App Group's SteamClient folder (host/ShackSteamProbe.m ShackSteamPreparePlayFiles), loaded
-// as a game's Steam API loads it and called through its interfaces, as Proton's lsteamclient will for a Windows game.
+// MacShack Play's Steam client: Valve's macOS steamclient, the game set MacShack prepared and signed for Play into the
+// App Group's SteamClient folder (host/ShackSteamProbe.m ShackSteamPreparePlayFiles), loaded by a Mac game's Steam API or,
+// for a Windows game, by lsteamclient's unix half.
 // It reaches MacShack's Steam over the game pipe, TCP 127.0.0.1:57343 (steamclient's name table maps Steam3Master
 // there), which works between apps; ipcserver's Mach service (com.valvesoftware.steam.ipctool, the bookkeeper of Steam's
 // named semaphores and shared memory) is MacShack's, its port from the bridge. Steam's images in this process see it as
@@ -25,9 +25,6 @@ static void rebindSteamImage(const struct mach_header *h, intptr_t slide) {   //
         if (!strcmp(slash + 1, *n))
             rebind_symbols_image((void *)h, slide, (struct rebinding[]){{"getpid", steamPid, NULL}, {"ThreadGetCurrentProcessId", steamPid, NULL}}, 2);
 }
-
-#define VCALL(object, slot, type) ((type)(*(void ***)(object))[slot])   // a C++ virtual call (this first)
-#define SAY(...) say([NSString stringWithFormat:__VA_ARGS__])
 
 NSString *PlaySteamPrepare(NSURL *group, mach_port_t ipc, NSString **error) {
     // libShackSteamClient (embedded in Play) has the port before steamclient's first look-up, so no ipcserver starts here.
@@ -54,57 +51,6 @@ NSString *PlaySteamPrepare(NSURL *group, mach_port_t ipc, NSString **error) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{ _dyld_register_func_for_add_image(rebindSteamImage); });
     return macos;
-}
-
-NSString *PlaySteamProbe(NSURL *group, mach_port_t ipc, uint32_t appID, unsigned seconds, void (^say)(NSString *)) {
-    NSString *error = nil, *macos = PlaySteamPrepare(group, ipc, &error);
-    if (!macos) return [@"FAIL: " stringByAppendingString:error];
-    char app[16];
-    snprintf(app, sizeof app, "%u", appID);
-    setenv("SteamAppId", app, 1);   // what Steam gives a game it starts; steamclient reads it
-    setenv("SteamGameId", app, 1);
-    CFAbsoluteTime t0 = CFAbsoluteTimeGetCurrent();
-    void *steamclient = dlopen([macos stringByAppendingPathComponent:@"steamclient_g.dylib"].fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
-    if (!steamclient) return [NSString stringWithFormat:@"FAIL: dlopen steamclient_g: %s", dlerror()];
-    SAY(@"steamclient loaded in %.2f s (getpid answers %d)", CFAbsoluteTimeGetCurrent() - t0, ShackPlaySteamPid);
-    void *(*create)(const char *, int *) = dlsym(steamclient, "CreateInterface");
-    int rc = 0;
-    void *client = create ? create("SteamClient020", &rc) : NULL;
-    SAY(@"CreateInterface(SteamClient020): %p (rc %d)", client, rc);
-    if (!client) return @"FAIL: no SteamClient020";
-
-    t0 = CFAbsoluteTimeGetCurrent();
-    int32_t pipe = VCALL(client, 0, int32_t (*)(void *))(client);   // CreateSteamPipe: the TCP game pipe to Steam3Master
-    SAY(@"CreateSteamPipe: %d in %.2f s", pipe, CFAbsoluteTimeGetCurrent() - t0);
-    if (!pipe) return @"FAIL: CreateSteamPipe returned 0 (MacShack's Steam not reached)";
-    int32_t user = VCALL(client, 2, int32_t (*)(void *, int32_t))(client, pipe);   // ConnectToGlobalUser
-    SAY(@"ConnectToGlobalUser: %d", user);
-    if (!user) {
-        VCALL(client, 1, bool (*)(void *, int32_t))(client, pipe);
-        return @"FAIL: ConnectToGlobalUser returned 0 (pipe up, no user)";
-    }
-    void *steamUser = VCALL(client, 5, void *(*)(void *, int32_t, int32_t, const char *))(client, user, pipe, "SteamUser023");
-    void *friends = VCALL(client, 8, void *(*)(void *, int32_t, int32_t, const char *))(client, user, pipe, "SteamFriends018");
-    void *utils = VCALL(client, 9, void *(*)(void *, int32_t, const char *))(client, pipe, "SteamUtils010");
-    BOOL loggedOn = steamUser && VCALL(steamUser, 1, bool (*)(void *))(steamUser);
-    uint64_t steamID = steamUser ? VCALL(steamUser, 2, uint64_t (*)(void *))(steamUser) : 0;   // CSteamID, in x0
-    const char *persona = friends ? VCALL(friends, 0, const char *(*)(void *))(friends) : NULL;
-    uint32_t serverTime = utils ? VCALL(utils, 3, uint32_t (*)(void *))(utils) : 0;
-    const char *country = utils ? VCALL(utils, 4, const char *(*)(void *))(utils) : NULL;
-    uint32_t steamApp = utils ? VCALL(utils, 9, uint32_t (*)(void *))(utils) : 0;   // slot 7 is the private GetCSERIPPort
-    SAY(@"SteamUser023 %p: BLoggedOn %d, SteamID %llu (universe %llu, type %llu); SteamFriends018 %p: persona '%s'",
-        steamUser, loggedOn, steamID, steamID >> 56, (steamID >> 52) & 0xF, friends, persona ?: "?");
-    SAY(@"SteamUtils010 %p: server time %u (%+lld s from this clock), IP country %s, app id %u", utils, serverTime,
-        serverTime ? (long long)serverTime - (long long)time(NULL) : 0, country ?: "?", steamApp);
-    for (unsigned s = 5; s <= seconds; s += 5) {   // Steam shows the app running meanwhile
-        sleep(5);
-        SAY(@"held %u s: BLoggedOn %d", s, steamUser && VCALL(steamUser, 1, bool (*)(void *))(steamUser));
-    }
-    VCALL(client, 4, void (*)(void *, int32_t, int32_t))(client, pipe, user);   // ReleaseUser
-    BOOL released = VCALL(client, 1, bool (*)(void *, int32_t))(client, pipe);   // BReleaseSteamPipe
-    SAY(@"user and pipe released (%d)", released);
-    return loggedOn && steamID && steamApp == appID ? [NSString stringWithFormat:@"PASS: logged on to MacShack's Steam from Play as app %u", appID]
-                                                    : @"PARTIAL: connected, but not every answer is right (above)";
 }
 
 // A Mac game's own Steam API in Play, as MacShack gives one in its process (ShackSteamClient.m gameImageAdded): Valve's

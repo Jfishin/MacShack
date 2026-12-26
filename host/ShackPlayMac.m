@@ -4,7 +4,7 @@
 #import "ShackHome.h"
 
 // Local Games' games run in MacShack Play, a fresh Play process each time, so games can follow one another without
-// restarting MacShack (a tap in Local Games, or `--play-mac <Name>`). ponytail: the data is copied into the App Group
+// restarting MacShack. ponytail: the data is copied into the App Group
 // per game; the one-time move to a shared home replaces the copy.
 
 static void say(NSString *line) {   // Documents/Logs/play-mac-runs.txt, appended, one line per event
@@ -21,7 +21,7 @@ static void say(NSString *line) {   // Documents/Logs/play-mac-runs.txt, appende
 
 static void refuse(NSString *why, NSString *line) { say(line); ShackGameNotStarted(why); }
 
-void ShackPlayMacRun(NSString *name, NSUInteger seconds, NSUInteger runs, void (^ended)(int status)) {
+void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     NSString *group = [fm containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())].path;
@@ -57,11 +57,11 @@ void ShackPlayMacRun(NSString *name, NSUInteger seconds, NSUInteger runs, void (
     NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfFile:[group stringByAppendingFormat:@"/Guests/Play.%@/current.plist", name]];
     // Memory tier: `swapMB.<Name>` (the tile's Memory swap), else `swapMB`, else off (launch arguments arrive as strings).
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
-    id ownSwap = [defaults objectForKey:[@"swapMB." stringByAppendingString:name]], anySwap = [defaults objectForKey:@"swapMB"];
+    id swap = [defaults objectForKey:[@"swapMB." stringByAppendingString:name]] ?: [defaults objectForKey:@"swapMB"];
     NSMutableDictionary *launch = [@{@"app": shared, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"argsFile": sharedArgs,
         @"translate": @(arch != nil), @"requiresJIT": @([manifest[@"requiresJIT"] boolValue] || arch),
         @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name, arch != nil)),
-        @"swapMB": @(ownSwap ? [ownSwap integerValue] : anySwap ? [anySwap integerValue] : 0), @"metalHUD": @([defaults boolForKey:@"metalHUD"])} mutableCopy];
+        @"swapMB": @([swap integerValue]), @"metalHUD": @([defaults boolForKey:@"metalHUD"])} mutableCopy];
     NSString *displaySize = [defaults stringForKey:[@"displaySize." stringByAppendingString:name]];
     if (displaySize.length) launch[@"displaySize"] = displaySize;
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
@@ -71,16 +71,10 @@ void ShackPlayMacRun(NSString *name, NSUInteger seconds, NSUInteger runs, void (
         return;
     }
     NSString *exe = [NSDictionary dictionaryWithContentsOfFile:[shared stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleExecutable"];
-    say([NSString stringWithFormat:@"%@: code %@, starting MacShack Play (%lu run%@ left)", name, code, (unsigned long)runs, runs == 1 ? @"" : @"s"]);
-    NSDictionary *query = seconds ? @{@"name": name, @"seconds": [NSString stringWithFormat:@"%lu", (unsigned long)seconds]} : @{@"name": name};
-    ShackPlayStart(@"mac", query, ^(int status) {
+    say([NSString stringWithFormat:@"%@: code %@, starting MacShack Play", name, code]);
+    ShackPlayStart(@"mac", @{@"name": name}, ^(int status) {
         ShackHomeKeepGameLog(exe);   // the game's log into MacShack's Documents/Logs, where AutoConfig and devicectl read it
         say([NSString stringWithFormat:@"%@ ended (%d)", name, status]);
-        if (runs <= 1) { if (ended) ended(status); return; }
-        // ponytail: 5 s for MacShack to be in front again and merge Play's report; ShackPlayStart then waits for the
-        // last Play process itself.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
-            ShackPlayMacRun(name, seconds, runs - 1, ended);
-        });
+        if (ended) ended(status);
     });
 }

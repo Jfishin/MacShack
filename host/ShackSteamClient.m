@@ -7,7 +7,6 @@
 #import "ShackSteamClient.h"
 #import "ShackLoader.h"
 #import "ShackMacLaunchNote.h"
-#import <IOSurface/IOSurfaceRef.h>
 #import <UIKit/UIKit.h>
 #import "ShackHooks.h"
 #import "ShackInstaller.h"
@@ -25,8 +24,6 @@
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
 #import <mach-o/loader.h>
-#import <netinet/in.h>
-#import <sys/socket.h>
 #import <stdatomic.h>
 #import <sys/wait.h>
 
@@ -218,151 +215,6 @@ static guest_main_t loadMain(NSString *path, NSString **error, void (*loaded)(co
     return NULL;
 }
 
-// GET http://127.0.0.1:8080/json over a plain socket (App Transport Security would refuse an NSURL load of plain HTTP).
-// The JSON body, or nil with why in *why.
-static NSData *devToolsList(NSString **why) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = { .sin_len = sizeof a, .sin_family = AF_INET, .sin_port = htons(8080), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-    struct timeval t = { 5, 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
-    if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a)) {
-        *why = [NSString stringWithFormat:@"connect: %s", strerror(errno)];
-        if (fd >= 0) close(fd);
-        return nil;
-    }
-    const char req[] = "GET /json/list HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nConnection: close\r\n\r\n";   // Chromium refuses HTTP/1.0
-    write(fd, req, sizeof req - 1);
-    NSMutableData *reply = [NSMutableData data];
-    char buf[16384];
-    for (ssize_t n; (n = read(fd, buf, sizeof buf)) > 0;) [reply appendBytes:buf length:(NSUInteger)n];
-    close(fd);
-    NSRange end = [reply rangeOfData:[@"\r\n\r\n" dataUsingEncoding:NSASCIIStringEncoding] options:0 range:NSMakeRange(0, reply.length)];
-    if (end.location == NSNotFound) {
-        *why = [NSString stringWithFormat:@"%lu bytes, no HTTP header end: %@", (unsigned long)reply.length,
-                [[NSString alloc] initWithData:[reply subdataWithRange:NSMakeRange(0, MIN(reply.length, 120))] encoding:NSUTF8StringEncoding]];
-        return nil;
-    }
-    return [reply subdataWithRange:NSMakeRange(NSMaxRange(end), reply.length - NSMaxRange(end))];
-}
-
-// Runtime.evaluate of one expression in a DevTools target (its webSocketDebuggerUrl path), over a minimal WebSocket:
-// the upgrade, one masked text frame out, frames in until the reply to id 1. The JSON reply, or why not.
-static NSString *devToolsEvaluate(NSString *wsPath, NSString *expression) {
-    int fd = socket(AF_INET, SOCK_STREAM, 0);
-    struct sockaddr_in a = { .sin_len = sizeof a, .sin_family = AF_INET, .sin_port = htons(8080), .sin_addr.s_addr = htonl(INADDR_LOOPBACK) };
-    struct timeval t = { 8, 0 };
-    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
-    if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a)) { if (fd >= 0) close(fd); return @"(connect failed)"; }
-    NSString *upgrade = [NSString stringWithFormat:@"GET %@ HTTP/1.1\r\nHost: 127.0.0.1:8080\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
-                         "Sec-WebSocket-Key: c3RlYW1jbGllbnRwcm9iZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n", wsPath];
-    write(fd, upgrade.UTF8String, strlen(upgrade.UTF8String));
-    char buf[65536];
-    ssize_t n = read(fd, buf, sizeof buf);   // the 101 response (assumed to arrive alone)
-    if (n <= 0 || !strstr(buf, " 101 ")) { close(fd); return @"(no WebSocket upgrade)"; }
-    NSData *body = [NSJSONSerialization dataWithJSONObject:@{@"id": @1, @"method": @"Runtime.evaluate",
-        @"params": @{@"expression": expression, @"returnByValue": @YES, @"awaitPromise": @YES}} options:0 error:nil];
-    NSMutableData *frame = [NSMutableData dataWithBytes:(uint8_t[]){0x81} length:1];
-    uint8_t mask[4] = {1, 2, 3, 4};
-    if (body.length < 126) [frame appendBytes:(uint8_t[]){0x80 | (uint8_t)body.length} length:1];
-    else [frame appendBytes:(uint8_t[]){0x80 | 126, (uint8_t)(body.length >> 8), (uint8_t)body.length} length:3];
-    [frame appendBytes:mask length:4];
-    const uint8_t *b = body.bytes;
-    for (NSUInteger i = 0; i < body.length; i++) { uint8_t c = b[i] ^ mask[i % 4]; [frame appendBytes:&c length:1]; }
-    write(fd, frame.bytes, frame.length);
-    NSMutableData *in = [NSMutableData data];
-    NSString *reply = @"(no reply in 8 s: the page's thread is busy or waiting)";
-    while ((n = read(fd, buf, sizeof buf)) > 0) {
-        [in appendBytes:buf length:(NSUInteger)n];
-        for (;;) {   // whole server frames (unmasked) at the front of `in`
-            const uint8_t *f = in.bytes; NSUInteger have = in.length, hdr = 2, len;
-            if (have < 2) break;
-            len = f[1] & 0x7f;
-            if (len == 126) { if (have < 4) break; len = (NSUInteger)f[2] << 8 | f[3]; hdr = 4; }
-            else if (len == 127) { if (have < 10) break; len = 0; for (int i = 2; i < 10; i++) len = len << 8 | f[i]; hdr = 10; }
-            if (have < hdr + len) break;
-            NSString *text = [[NSString alloc] initWithData:[in subdataWithRange:NSMakeRange(hdr, len)] encoding:NSUTF8StringEncoding];
-            [in replaceBytesInRange:NSMakeRange(0, hdr + len) withBytes:NULL length:0];
-            if ([text hasPrefix:@"{\"id\":1,"]) { close(fd); return text; }
-        }
-    }
-    close(fd);
-    return reply;
-}
-
-// The layer tree on the screen (diagnostic): what each layer is, where, and what it shows.
-static void dumpLayers(CALayer *l, int depth, NSMutableString *out) {
-    id c = l.contents;
-    [out appendFormat:@"\n%*s%@ %@%@ opacity %.2f contents %@%@", depth * 2, "", NSStringFromClass(l.class), NSStringFromCGRect(l.frame),
-        l.hidden ? @" HIDDEN" : @"", l.opacity, c ? NSStringFromClass([c class]) : @"-", l.delegate ? [@" view " stringByAppendingString:NSStringFromClass([l.delegate class])] : @""];
-    if (c && CFGetTypeID((__bridge CFTypeRef)c) == IOSurfaceGetTypeID()) {   // a few pixels: is Chromium's frame drawn?
-        IOSurfaceRef surface = (__bridge IOSurfaceRef)c;
-        IOSurfaceLock(surface, kIOSurfaceLockReadOnly, NULL);
-        size_t w = IOSurfaceGetWidth(surface), h = IOSurfaceGetHeight(surface), row = IOSurfaceGetBytesPerRow(surface);
-        const uint8_t *base = IOSurfaceGetBaseAddress(surface);
-        [out appendFormat:@" %zux%zu '%.4s'", w, h, (const char *)&(uint32_t){CFSwapInt32HostToBig(IOSurfaceGetPixelFormat(surface))}];
-        for (int i = 1; i <= 3 && base; i++) { const uint8_t *p = base + (h * i / 4) * row + (w * i / 4) * 4; [out appendFormat:@" %02x%02x%02x%02x", p[0], p[1], p[2], p[3]]; }
-        IOSurfaceUnlock(surface, kIOSurfaceLockReadOnly, NULL);
-    }
-    for (CALayer *s in l.sublayers) dumpLayers(s, depth + 1, out);
-}
-
-// Pad input as Steam's own SDL (libSDL3) delivers it to event watches like Steam's: hats, buttons, devices of joysticks
-// (0x602-0x606) and gamepads (0x651-0x655). Diagnostics (-cef-enable-debugging).
-static bool logSDLEvent(void *userdata, const uint32_t *e) {
-    static _Atomic int n;
-    if (((e[0] >= 0x602 && e[0] <= 0x606) || (e[0] >= 0x651 && e[0] <= 0x655)) && n++ < 60)
-        fprintf(stderr, "[MacShack] Steam SDL event %#x which %u part %u value %u\n", e[0], e[4], ((const uint8_t *)e)[20], ((const uint8_t *)e)[21]);
-    return true;
-}
-
-// What Chromium serves on its DevTools port (-cef-enable-debugging), logged from inside the app: the phone's loopback
-// is not reachable from the Mac. Each page's title and URL; SharedJSContext at /routes/library/home = Steam's UI is up.
-static void logDevToolsPages(void) {
-    NSString *log = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs/steam-cdp.log"];
-    [@"" writeToFile:log atomically:YES encoding:NSUTF8StringEncoding error:nil];
-    dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
-        for (int i = 0; i < 60; i++) {   // 5 minutes
-            sleep(5);
-            static bool watching;
-            if (!watching) {
-                void *sdl = dlopen([gCode stringByAppendingPathComponent:@"Contents/MacOS/libSDL3.dylib"].fileSystemRepresentation, RTLD_NOW | RTLD_NOLOAD);
-                bool (*addWatch)(void *, void *) = sdl ? dlsym(sdl, "SDL_AddEventWatch") : NULL;
-                if (addWatch && (watching = addWatch(logSDLEvent, NULL))) fprintf(stderr, "[MacShack] watching Steam's SDL pad events\n");
-            }
-            NSString *why = nil;
-            NSData *data = devToolsList(&why);
-            NSArray *pages = data ? [NSJSONSerialization JSONObjectWithData:data options:0 error:nil] : nil;
-            if (data && !pages) why = [NSString stringWithFormat:@"not JSON: %@", [[NSString alloc] initWithData:[data subdataWithRange:NSMakeRange(0, MIN(data.length, 120))] encoding:NSUTF8StringEncoding]];
-            // Which kinds of work the main thread still services (Chromium's UI thread is the main thread).
-            static volatile int blocks, queue, timers;
-            CFRunLoopPerformBlock(CFRunLoopGetMain(), kCFRunLoopCommonModes, ^{ blocks++; });
-            CFRunLoopWakeUp(CFRunLoopGetMain());
-            dispatch_async(dispatch_get_main_queue(), ^{ queue++; });
-            CFRunLoopAddTimer(CFRunLoopGetMain(), CFRunLoopTimerCreateWithHandler(NULL, CFAbsoluteTimeGetCurrent(), 0, 0, 0, ^(CFRunLoopTimerRef t) { timers++; }), kCFRunLoopCommonModes);
-            NSMutableString *line = [NSMutableString stringWithFormat:@"%@ %@ [main thread served: blocks %d queue %d timers %d]", NSDate.date,
-                                     pages ? [NSString stringWithFormat:@"%lu pages", (unsigned long)pages.count] : why, blocks, queue, timers];
-            for (NSDictionary *p in [pages isKindOfClass:NSArray.class] ? pages : @[]) {
-                [line appendFormat:@"\n  %@ | %@", p[@"title"], p[@"url"]];
-                NSString *ws = p[@"webSocketDebuggerUrl"];   // ws://127.0.0.1:8080/devtools/page/<id>
-                NSRange path = [ws rangeOfString:@"/devtools/"];
-                // The expression: Documents/Logs/steam-cdp.js when present (copied over from the Mac, no rebuild), else the page's state.
-                NSString *js = [NSString stringWithContentsOfFile:[log.stringByDeletingLastPathComponent stringByAppendingPathComponent:@"steam-cdp.js"] encoding:NSUTF8StringEncoding error:nil]
-                    ?: @"JSON.stringify({ready: document.readyState, title: document.title, html: document.documentElement.outerHTML.slice(0, 600), "
-                       "resources: performance.getEntriesByType('resource').map(e => e.name.split('/').pop().slice(0, 40) + ' ' + Math.round(e.duration) + 'ms')})";
-                if (path.location != NSNotFound)
-                    [line appendFormat:@"\n    %@", devToolsEvaluate([ws substringFromIndex:path.location], js)];
-            }
-            if (i == 3) dispatch_sync(dispatch_get_main_queue(), ^{
-                for (UIWindow *w in ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).windows) dumpLayers(w.layer, 1, line);
-            });
-            NSFileHandle *h = [NSFileHandle fileHandleForWritingAtPath:log];
-            [h seekToEndOfFile];
-            [h writeData:[[line stringByAppendingString:@"\n"] dataUsingEncoding:NSUTF8StringEncoding]];
-            [h closeFile];
-        }
-    });
-}
-
 static BOOL isHelperBrowser(char *const argv[]) {
     if (!argv || !argv[0] || strcmp(@(argv[0]).lastPathComponent.UTF8String, "Steam Helper")) return NO;
     for (int i = 1; argv[i]; i++) if (!strncmp(argv[i], "--type=", 7)) return NO;
@@ -407,7 +259,6 @@ static pid_t startHelper(char *const argv[], char *const envp[]) {
     for (int i = 0; i < envc; i++) env[i] = strdup(envp[i]);
     say([@"Steam Helper in-process: " stringByAppendingString:[args componentsJoinedByString:@" "]]);
     gHelperState = 1;
-    if ([args containsObject:@"--remote-debugging-port=8080"]) logDevToolsPages();   // -cef-enable-debugging (diagnostics)
     NSString *code = [gCode stringByAppendingPathComponent:@"Contents/MacOS/Steam Helper.helper"];
     // From a main run-loop block, not the main dispatch queue: Chromium's loop never returns, and while a main-queue
     // block runs the main queue drains nothing else, so every later hop to main (steam_osx hiding its bootstrapper
@@ -606,13 +457,13 @@ mach_port_t ShackSteamClientIPCPort(void) {
     return port;
 }
 
-void ShackSteamPlaySteamProbe(NSString *mode, NSDictionary<NSString *, NSString *> *query) {
+void ShackSteamPlaySteamProbe(NSDictionary<NSString *, NSString *> *query) {
     if (gWindows.state == 1) { say(@"Steam client test: something is out in MacShack Play already"); return; }
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
     say([@"Steam client test: " stringByAppendingString:ShackSteamPreparePlayFiles(group, [ShackPlayHostBundleID() stringByAppendingString:@".play"])]);
     gWindows.status = 0;
     gWindows.state = 1;   // Steam sees Play's steamclient as this pid: alive while it is out
-    ShackPlayStart(mode, query, ^(int status) {
+    ShackPlayStart(@"run", query, ^(int status) {
         gWindows.status = status;
         gWindows.state = 2;
         say([NSString stringWithFormat:@"Steam client test: MacShack Play ended (%d)", status]);
