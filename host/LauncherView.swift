@@ -8,6 +8,7 @@ import GameController
 struct LauncherView: View {
     @Environment(AppModel.self) private var app
     @Environment(ShellSettings.self) private var shell
+    @Environment(\.scenePhase) private var scenePhase
     @State private var page: Page?
     @State private var desk = LauncherView.newDesk()   // here, so the windows are still there when Steam or Heroic gives the screen back
     @State private var status = LauncherView.menuStatus()
@@ -101,6 +102,18 @@ struct LauncherView: View {
             app.openPage = nil
         }
         .onChange(of: app.scans) { _, n in desk.scans = n }
+        // The external drive: looked for while MacShack is in front; Files and the pins show what is found (DesktopState).
+        .task(id: scenePhase) { if scenePhase == .active { await app.watchDrive() } }
+        .onChange(of: DriveSight(app), initial: true) { _, now in
+            desk.fileRoots.drive = now.folder
+            desk.fileRoots.driveAway = now.away
+            desk.driveGames = now.games
+            desk.away = now.awayGames
+        }
+        .onChange(of: desk.pins.all, initial: true) { _, all in
+            app.pinsAre(Set(all.compactMap { $0.kind == .local ? $0.url(desk.fileRoots)?.path : nil }))
+        }
+        .onAppear { desk.addFromDrive = { [app] in app.addFromDrive($0, done: $1) } }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in status = Self.menuStatus() }

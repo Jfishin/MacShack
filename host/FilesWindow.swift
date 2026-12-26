@@ -101,8 +101,8 @@ struct FilesWindow: View {
         }
         .background { if active { keys } }
         .onAppear { if state.files[id] == nil { state.files[id] = model } }
-        .task(id: ListKey(folder: folder, hidden: model.showHidden)) { await load() }
-        .task { await findPlaces() }
+        .task(id: ListKey(folder: folder, hidden: model.showHidden, away: away)) { await load() }
+        .task(id: roots) { await findPlaces() }
         .task(id: SortKey(sort: model.sort, ascending: model.ascending, filter: filter)) {
             if !filter.isEmpty { try? await Task.sleep(for: .milliseconds(150)) }   // typing: once it pauses
             await refresh()
@@ -111,7 +111,8 @@ struct FilesWindow: View {
 
     private struct SortKey: Equatable { let sort: FileSort; let ascending: Bool; let filter: String }
 
-    private struct ListKey: Equatable { let folder: URL; let hidden: Bool }
+    private struct ListKey: Equatable { let folder: URL; let hidden: Bool; let away: Bool }
+    private var away: Bool { roots.driveAway && roots.onDrive(folder) != nil }   // on the external drive, which is unplugged
 
     // MARK: reading
 
@@ -120,6 +121,13 @@ struct FilesWindow: View {
     private func load() async {
         loading = true
         let folder = folder, roots = roots, hidden = model.showHidden
+        if away, let drive = roots.drive {   // not a word to it
+            (items, shown, selected, failed, loading) = ([], [], nil, "The external drive isn't plugged in.", false)
+            parts = [PathPart(title: drive.lastPathComponent, url: drive)]
+            folderReal = folder == drive ? placeReals[places.first { $0.url == drive }?.id ?? ""] ?? "" : ""
+            if model.title != drive.lastPathComponent { model.title = drive.lastPathComponent }
+            return
+        }
         let (result, path, real) = await Task.detached(priority: .userInitiated) {
             (Result { try FilesModel.list(folder, roots: roots, showHidden: hidden) },
              FilesModel.pathParts(folder, roots: roots).map { PathPart(title: $0.title, url: $0.url) },
@@ -260,9 +268,9 @@ struct FilesWindow: View {
     }
 
     private func placeRow(_ place: FilePlace) -> some View {
-        let here = placeReals[place.id] == folderReal
+        let here = placeReals[place.id] == folderReal, gone = roots.driveAway && place.url == roots.drive
         return Button { go(place.url) } label: {
-            Label(place.title, systemImage: place.symbol)
+            Label { Text(place.title) } icon: { if gone { Image(systemName: place.symbol).foregroundStyle(.yellow) } else { Image(systemName: place.symbol) } }
                 .lineLimit(1)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 8).padding(.vertical, 5)
@@ -271,6 +279,7 @@ struct FilesWindow: View {
         }
         .buttonStyle(.plain)
         .font(.callout)
+        .accessibilityLabel(gone ? "\(place.title), not plugged in" : place.title)
         .contextMenu { Button("Open in New Window", systemImage: "macwindow.badge.plus") { openInNewWindow(place.url) } }
     }
 
@@ -352,9 +361,9 @@ struct FilesWindow: View {
     @ViewBuilder private var content: some View {
         if let failed {
             VStack(spacing: 8) {
-                Image(systemName: "lock.fill").font(.largeTitle).foregroundStyle(.secondary)
+                Image(systemName: away ? "externaldrive.badge.exclamationmark" : "lock.fill").font(.largeTitle).foregroundStyle(away ? Color.yellow : .secondary)
                 Text(failed).font(.headline)
-                Text(folder.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                Text(away ? "Plug it back in to see this folder." : folder.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
             }
             .padding()
         } else if model.view == .list {
@@ -468,8 +477,8 @@ struct FilesWindow: View {
             Button("Show Original", systemImage: "arrow.turn.up.right") { showOriginal(item) }
         }
         Button("Get Info", systemImage: "info.circle") { selected = item; model.inspector = true }
-        if !isBroken(item), let kind = DeskPin.kind(of: target(item), item.kind) {
-            let pinned = state.pins.pin(at: target(item), kind, roots: roots) != nil
+        if !isBroken(item), let kind = DeskPin.kind(of: target(item), item.kind, roots: roots) {
+            let pinned = state.pin(at: target(item), kind) != nil
             Button(pinned ? "Remove from Desktop" : kind == .folder ? "Pin Folder to Desktop" : "Pin Game to Desktop",
                    systemImage: pinned ? "pin.slash" : "pin") { withAnimation(.snappy(duration: 0.2)) { state.togglePin(target(item), item.kind) } }
         }

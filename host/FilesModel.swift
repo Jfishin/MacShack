@@ -8,6 +8,16 @@ import Foundation
 struct FileRoots: Equatable {
     var container: URL
     var group: URL?
+    var drive: URL?          // the folder on the external drive (ShackDrive.h): where it is, or was before it was unplugged
+    var driveAway = false
+
+    // A path in that folder ("": the folder itself); nil: elsewhere. By the words alone: the drive may be slow, or gone.
+    func onDrive(_ url: URL) -> String? {
+        func plain(_ path: String) -> String { path.hasPrefix("/private/") ? String(path.dropFirst(8)) : path }
+        guard let drive else { return nil }
+        let start = plain(drive.path), path = plain(url.path)
+        return path == start ? "" : path.hasPrefix(start + "/") ? String(path.dropFirst(start.count + 1)) : nil
+    }
 }
 
 enum FileKind: Equatable { case folder, app, picture, text, plist, other }
@@ -93,7 +103,7 @@ enum FilesModel {
     // The root a path is under (the longest match), with its title.
     private static func root(of url: URL, roots: FileRoots) -> (title: String, path: String)? {
         let path = real(url)
-        let candidates = [("MacShack", roots.container), ("Shared", roots.group)].compactMap { t, u in u.map { (t, real($0)) } }
+        let candidates = [("MacShack", roots.container), ("Shared", roots.group), (roots.drive?.lastPathComponent ?? "", roots.drive)].compactMap { t, u in u.map { (t, real($0)) } }
         return candidates.filter { path == $0.1 || path.hasPrefix($0.1 + "/") }.max { $0.1.count < $1.1.count }
     }
 
@@ -187,7 +197,9 @@ enum FilesModel {
             // + makes this folder for a Mac game too, which only passes through its .incoming
             if title == "Local Games", (try? fm.contentsOfDirectory(atPath: url.path))?.contains(where: { !$0.hasPrefix(".") }) != true { return nil }
             return FilePlace(title: title, symbol: symbol, url: url, section: section)
-        }
+        } + (roots.drive.map {   // unplugged too: it says so
+            [FilePlace(title: $0.lastPathComponent, symbol: roots.driveAway ? "externaldrive.badge.exclamationmark" : "externaldrive", url: $0, section: .locations)]
+        } ?? [])
     }
 
     // Wine prefixes under the App Group: folders with both drive_c and system.reg, down to `depth`, links not followed,

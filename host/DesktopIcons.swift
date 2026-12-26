@@ -143,6 +143,7 @@ struct DesktopIcons: View {
             }
             .frame(width: side, height: side)
             .shadow(color: .black.opacity(0.35), radius: 4, y: 2)
+            .overlay(alignment: .topTrailing) { if state.isAway(pin) { DriveAwayBadge().offset(x: 5, y: -5) } }
             .overlay { if focused { shape.strokeBorder(.white, lineWidth: 2.5).padding(-4) } }
             Text(pin.title).font(.system(size: compact ? 11 : 12.5, weight: .medium)).lineLimit(2).multilineTextAlignment(.center)
                 .foregroundStyle(.white).shadow(color: .black.opacity(0.8), radius: 2, y: 1)
@@ -150,7 +151,7 @@ struct DesktopIcons: View {
         .padding(4)
         .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(pin.title)
+        .accessibilityLabel(state.isAway(pin) ? "\(pin.title), external drive not plugged in" : pin.title)
     }
 
     private func show(_ pin: DeskPin) {
@@ -166,6 +167,14 @@ struct DesktopIcons: View {
             guard !Task.isCancelled else { return }
             pictures[pin.id] = image
         }
+    }
+}
+
+// On a game whose external drive is not plugged in: a pin's and a tile's. What it says is in their labels.
+struct DriveAwayBadge: View {
+    var body: some View {
+        Image(systemName: "externaldrive.badge.exclamationmark").font(.system(size: 11, weight: .bold)).foregroundStyle(.black)
+            .padding(5).background(.yellow, in: .circle).shadow(color: .black.opacity(0.4), radius: 2, y: 1)
     }
 }
 

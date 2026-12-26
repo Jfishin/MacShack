@@ -21,6 +21,12 @@ final class DesktopState {
     var files: [Int: FilesWindowState] = [:]   // each Files window's folder, history and choices (FilesWindow.swift)
     var fileRoots = FileRoots(container: URL(fileURLWithPath: NSHomeDirectory()), group: nil)   // LauncherView adds the App Group
     let pins = DesktopPins()
+    // The external drive, as LauncherView has it from AppModel: which record in LocalGames a program there has, those whose drive is
+    // not plugged in, and making one.
+    @ObservationIgnored var driveGames: [String: String] = [:]
+    var away = Set<String>()
+    @ObservationIgnored var addFromDrive: (_ path: String, _ done: @escaping (URL) -> Void) -> Void = { _, _ in }
+    func isAway(_ pin: DeskPin) -> Bool { pin.kind == .local && away.contains(pin.path) }
     var scans = 0   // changes when Local Games was read again: a pin's game may have another picture now
     var problem: String?   // something Files could not do: shown as the notice card
     var pane: SettingsPane = .steam
@@ -60,13 +66,22 @@ final class DesktopState {
 
     // Files' menu: pins an item (Steam's manifests are read off the main thread) or takes its pin off again.
     func togglePin(_ url: URL, _ file: FileKind) {
-        guard let kind = DeskPin.kind(of: url, file) else { return }
-        if let pin = pins.pin(at: url, kind, roots: fileRoots) { pins.remove(pin); return }
+        guard let kind = DeskPin.kind(of: url, file, roots: fileRoots) else { return }
+        if let pin = pin(at: url, kind) { pins.remove(pin); return }
+        if let at = fileRoots.onDrive(url) { addFromDrive(at) { self.addPin($0, file == .app ? .app : .folder) }; return }   // its record there
+        addPin(url, file)
+    }
+    private func addPin(_ url: URL, _ file: FileKind) {
         let roots = fileRoots
         Task {
             do { pins.add(try await Task.detached(priority: .userInitiated) { try DeskPin.make(url, file, roots: roots) }.value) }
             catch { problem = error.localizedDescription }
         }
+    }
+
+    func pin(at url: URL, _ kind: DeskPin.Kind) -> DeskPin? {
+        guard let at = fileRoots.onDrive(url) else { return pins.pin(at: url, kind, roots: fileRoots) }
+        return driveGames[at].flatMap { game in pins.all.first { $0.kind == .local && $0.path == game } }
     }
 
     // A Files window's state, made on first use (it starts at FileRoots.start).

@@ -34,7 +34,13 @@ struct DeskPin: Codable, Identifiable, Hashable {
     // something to pin. A Steam game is its folder in steamapps/common, any Mac app or Windows .exe inside it, or its
     // appmanifest_<number>.acf: the same pin each way, for the game. Steam decides what it starts. A Windows game of Local
     // Games is its folder once its record is there (LocalGames.swift).
-    static func kind(of url: URL, _ file: FileKind) -> Kind? {
+    // On the external drive (roots) a Windows .exe or a Mac app is one of Local Games, which keeps its record on this device; not
+    // in a Steam library there, whose games need Steam, and no folder: an older MacShack could not read such a pin.
+    static func kind(of url: URL, _ file: FileKind, roots: FileRoots? = nil) -> Kind? {
+        if let roots, let at = roots.onDrive(url) {
+            let program = file == .app || file != .folder && url.pathExtension.lowercased() == "exe"
+            return program && !roots.driveAway && !at.lowercased().split(separator: "/").contains("steamapps") ? .local : nil
+        }
         if let (_, inside) = library(url) {
             let program = file == .app || file != .folder && url.pathExtension.lowercased() == "exe"
             if program || inside.count == 1 && file == .folder { return .steam }

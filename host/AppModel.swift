@@ -38,6 +38,12 @@ final class AppModel {
     var playing: URL?               // a Windows game that is out in MacShack Play
     var driveState = ShackDriveState.none    // the external drive (ExternalDrive.swift)
     var driveStatus = ""
+    var driveURL: URL?              // the folder, open; nil: not plugged in (or not looked for yet: driveSeen)
+    var driveSeen = false
+    var drivePath: URL?             // where it is, or was
+    var driveLibrary: String?
+    var scansDrive = UserDefaults.standard.bool(forKey: "drive.scan") { didSet { UserDefaults.standard.set(scansDrive, forKey: "drive.scan") } }
+    @ObservationIgnored var pinned = Set<String>()     // the pinned Local Games, by path
     var scans = 0                   // how often the games were read: the pins read their pictures again too
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for
     @ObservationIgnored private var starting: String?   // the game `preparing` is for, when it is a start
@@ -153,7 +159,7 @@ final class AppModel {
     // When it ends, its log may name a fix (auto-config).
     func launch(_ url: URL) {
         let name = displayName(url)
-        guard !mustWait(name), !mustStop(before: url) else { return }
+        guard !mustWait(name), !mustStop(before: url), !driveMissing(for: url) else { return }
         guard WindowsSetup.playInstalled else { error = ShackPlayMissing; return }
         starting = name
         guard url.pathExtension == "app" else { launchWindows(url); return }

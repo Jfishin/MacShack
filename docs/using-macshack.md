@@ -42,20 +42,23 @@ choose, and while it runs its menu has **Stop**; add a newer version with **Repl
 
 ### Games on an external drive
 
-Games can stay on a USB drive and run from there. Put them in one folder, each in a folder of its own (or as a Mac `.app`),
-then open **Settings > External Drive** (on the desktop: **Settings > Games**) and tap **Choose Folder…**.
+Games can stay on a USB drive and run from there. Open **Settings > External Drive** (on the desktop: **Settings > Games**)
+and tap **Choose Folder…**.
 
-1. Pick the folder in MacShack. It adds one small file there, `MacShack Library.plist`, to know the folder again.
+1. Pick the folder that holds your games. MacShack adds one small file there, `MacShack Library.plist`, to know it again.
 2. MacShack Play opens and asks for the same folder. Tap **Open**: iOS wants each app to be given it once.
 
-The games are then in Local Games, marked with a drive, and can be pinned like others. After you add a game to the folder,
-tap **Look for New Games**.
+The folder is then in **Files** on the desktop, under Locations. Hold a Windows `.exe` or a Mac `.app` there and choose
+**Pin Game to Desktop**. Pinned games are in Local Games too, where you find their settings. To have all of the folder's games
+listed there, also those in subfolders, turn on **Scan this folder for games**. Games in a Steam library on the drive are left
+out: they need Steam.
 
-- On your device are only the game's entry, its saves (a Windows game's C: drive too) and, for an Apple silicon Mac game,
-  its prepared code: about the size of the game's program files, without its data.
-- MacShack never moves, changes or deletes the games. **Remove** takes one out of Local Games only. A game itself may save
-  beside its program, as on a computer; that goes to the drive.
-- Keep the drive plugged in while you play. Without it, games and pins stay and tell you to plug it in.
+- On your device are only a pinned game's small entry, its saves (a Windows game's C: drive too) and, for an Apple silicon
+  Mac game, its prepared code: about the size of the game's program files, without its data.
+- MacShack never moves, changes or deletes the games. Taking a pin off or turning the scan off keeps your saves. A game
+  itself may save beside its program, as on a computer; that goes to the drive.
+- While the drive is unplugged, its games have a yellow badge and don't start. Plug it back in and the badge goes. If it
+  stays, choose the folder again in Settings. Keep the drive plugged in while you play.
 
 ## Per-game settings
 

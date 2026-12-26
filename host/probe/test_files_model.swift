@@ -98,6 +98,15 @@ import Foundation
         check(titles.contains("Home") && titles.contains("Games") && titles.contains("Logs"), "existing favorites: \(titles)")
         check(!titles.contains("Steam") && !titles.contains("Windows"), "missing ones left out: \(titles)")
         check(places.filter { $0.section == .locations }.map(\.title) == ["MacShack", "Shared"], "locations")
+        // The external drive's folder, there or not
+        var driven = roots
+        driven.drive = base.appendingPathComponent("Drive/Games")
+        driven.driveAway = true
+        check(FilesModel.places(driven).last.map { $0.title == "Games" && $0.symbol == "externaldrive.badge.exclamationmark" && $0.section == .locations } == true, "an unplugged drive stays, and says so")
+        try! fm.createDirectory(at: driven.drive!.appendingPathComponent("A/B"), withIntermediateDirectories: true)
+        driven.driveAway = false
+        check(FilesModel.places(driven).last?.symbol == "externaldrive", "a drive")
+        check(FilesModel.pathParts(driven.drive!.appendingPathComponent("A/B"), roots: driven).map(\.title) == ["Games", "A", "B"], "the path bar starts at the drive's folder")
         check(!FilesModel.places(FileRoots(container: viaLink, group: nil)).contains { $0.title == "Shared" }, "no group, no Shared")
 
         let windows = group.appendingPathComponent("SteamLibrary/steamapps/common", isDirectory: true)

@@ -135,10 +135,12 @@ struct GameTile: View {
             VStack(spacing: 6) {
                 ArtTile(title: name, focused: focused) { await Artwork.icon(forApp: url) }
                 .overlay(alignment: .topTrailing) { TypeBadge(url: url) }
+                .overlay(alignment: .topLeading) { if app.isAway(url) { DriveAwayBadge().padding(6) } }
                 Text(name).font(.caption).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.primary)
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(app.isAway(url) ? "\(name), external drive not plugged in" : name)
         .disabled(app.busy)
         .contextMenu {
             Picker("Frame cap", selection: $cap) {

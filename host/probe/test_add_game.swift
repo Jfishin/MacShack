@@ -437,6 +437,9 @@ import SwiftUI
     var ended = false
     var driveState = ShackDriveState.none
     var driveStatus = ""
+    var scansDrive = false
+    @ObservationIgnored var pinned = Set<String>()
+    func isAway(_ game: URL) -> Bool { false }
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?
     var windowsGames: [URL: WindowsGame] = [:]
     var picking = false

@@ -40,6 +40,17 @@ import Foundation
         check(DeskPin.kind(of: onDrive, .app) == nil, "an app without a record")
         file(onDrive.appendingPathComponent("game.json"), "{}")
         check(DeskPin.kind(of: onDrive, .app) == .local, "a Mac game on the external drive")
+        // The drive itself: programs only, by the path's words (nothing is there)
+        var there = roots
+        there.drive = URL(fileURLWithPath: "/private/var/Drive/Games", isDirectory: true)
+        func on(_ path: String, _ file: FileKind) -> DeskPin.Kind? { DeskPin.kind(of: URL(fileURLWithPath: path), file, roots: there) }
+        check(there.onDrive(URL(fileURLWithPath: "/var/Drive/Games/A/a.exe")) == "A/a.exe" && there.onDrive(there.drive!) == "" &&
+              there.onDrive(URL(fileURLWithPath: "/var/Drive/Games 2/a.exe")) == nil, "a path on the drive, spelled either way")
+        check(on("/var/Drive/Games/A/a.exe", .other) == .local && on("/private/var/Drive/Games/B/B.app", .app) == .local, "programs on the drive")
+        check(on("/var/Drive/Games/A", .folder) == nil && on("/var/Drive/Games/A/a.txt", .text) == nil, "a folder there, a file")
+        check(on("/var/Drive/Games/S/steamapps/common/T/t.exe", .other) == nil, "Steam's games there need Steam")
+        there.driveAway = true
+        check(on("/var/Drive/Games/A/a.exe", .other) == nil, "not while it is unplugged")
         check(DeskPin.kind(of: steam.appendingPathComponent("config/config.vdf"), .text) == nil, "a file is not pinned")
 
         // A Windows game: its folder, or any .exe in it.

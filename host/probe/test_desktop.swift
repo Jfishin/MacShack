@@ -9,7 +9,7 @@
 //   host/DesktopPins.swift host/DesktopIcons.swift host/VDFParser.swift \
 //   host/probe/test_desktop.swift -o $A/Desktop && cp host/probe/test_desktop.plist $A/Info.plist \
 //   && cp host/Assets.xcassets/ShackLogo.imageset/ShackLogo.png $A/ && codesign -fs - $A
-// xcrun simctl install booted $A && xcrun simctl launch booted com.example.desktop-preview [-open games,settings,files] [-filesDemo YES [-filesAt Home/Games/Mac] [-filesView icons] [-pinDemo YES]] [-silentDemo YES] \
+// xcrun simctl install booted $A && xcrun simctl launch booted com.example.desktop-preview [-open games,settings,files] [-filesDemo YES [-filesAt Home/Games/Mac] [-filesView icons] [-pinDemo YES] [-driveDemo here|away]] [-silentDemo YES] \
 //   [-starting YES] [-iconFile path [-iconFor steam…classic]] [-away N] [-notice words] [-desktop.ownPicture YES] [-dock.edge left|bottom|right] [-dock.size 36…84] [-dock.clear NO] [-menuBar.scale 0.8…1.5] [-menuBar.background YES]
 // xcrun simctl io booted screenshot /tmp/desktop.png
 import SwiftUI
@@ -133,6 +133,17 @@ struct DesktopPreview: App {
                         if let pin = try? DeskPin.make(url, .folder, roots: desk.fileRoots) { desk.pins.add(pin) }
                     }
                 }
+                if let drive = UserDefaults.standard.string(forKey: "driveDemo"), let group = desk.fileRoots.group {   // a folder of games on an external drive, one pinned
+                    let fm = FileManager.default, folder = group.deletingLastPathComponent().appendingPathComponent("DemoDrive/test", isDirectory: true)
+                    for (at, text) in [(folder.appendingPathComponent("Star Hopper/Star Hopper.exe"), "MZ"), (group.appendingPathComponent("LocalGames/Star Hopper/game.json"), "{}")] {
+                        try? fm.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
+                        try? Data(text.utf8).write(to: at)
+                    }
+                    (desk.fileRoots.drive, desk.fileRoots.driveAway) = (folder, drive == "away")
+                    desk.driveGames = ["Star Hopper/Star Hopper.exe": "LocalGames/Star Hopper"]
+                    if drive == "away" { desk.away = ["LocalGames/Star Hopper"] }
+                    if let pin = try? DeskPin.make(group.appendingPathComponent("LocalGames/Star Hopper"), .folder, roots: desk.fileRoots) { desk.pins.add(pin) }
+                }
                 pad.start()
                 desk.pane = .desktop
                 for name in (UserDefaults.standard.string(forKey: "open") ?? "").split(separator: ",") {
@@ -143,7 +154,7 @@ struct DesktopPreview: App {
                 guard let at = UserDefaults.standard.string(forKey: "filesAt"), let group = desk.fileRoots.group else { return }
                 try? await Task.sleep(for: .seconds(1))
                 guard let w = desk.stack.windows.first(where: { $0.app == .files }) else { return }
-                var s = FilesWindowState(history: FileHistory(current: group.appendingPathComponent(at)))
+                var s = FilesWindowState(history: FileHistory(current: at == "drive" ? desk.fileRoots.drive ?? group : group.appendingPathComponent(at)))
                 s.view = FilesView(rawValue: UserDefaults.standard.string(forKey: "filesView") ?? "") ?? .list
                 desk.files[w.id] = s
             }

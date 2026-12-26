@@ -322,6 +322,8 @@ extension AppModel {
     // MARK: the external drive (ShackDrive.h; its setup is in ExternalDrive.swift)
 
     func isOnDrive(_ game: URL) -> Bool { windowsGames[game]?.drive != nil }
+    // Local Games lists what is on this device, and of the external drive what is pinned, or all while its switch is on.
+    private func isListed(_ game: URL, _ record: WindowsGame) -> Bool { record.drive == nil || scansDrive || pinned.contains(game.path) }
     nonisolated static let playCannotOpenDrive = "MacShack Play can't open the external drive. Check that it is plugged in, then start the game again. "
         + "If it still can't, choose the folder again in Settings > External Drive."
     // The folder on it, open, for a game that is there; nil: the game is on this device. Blocks.
@@ -359,7 +361,7 @@ extension AppModel {
         windowsGames = found
         jitGames = jitGames.subtracting(before).union(drive.filter { $0.value.drive!.jit }.keys)
         intelGames = intelGames.subtracting(before).union(drive.filter { $0.value.drive!.intel }.keys)
-        games = (games.filter { $0.pathExtension == "app" && !before.contains($0) && found[$0] == nil } + found.keys)
+        games = (games.filter { $0.pathExtension == "app" && !before.contains($0) && found[$0] == nil } + found.filter(isListed).keys)
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 }
@@ -411,10 +413,12 @@ struct WindowsTile: View {
                 ArtTile(title: name, focused: focused) { await Self.icon(url, version) }
                     .id(version)
                     .overlay(alignment: .topTrailing) { TypeBadge(url: url) }
+                    .overlay(alignment: .topLeading) { if app.isAway(url) { DriveAwayBadge().padding(6) } }
                 Text(name).font(.caption).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.primary)
             }
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(app.isAway(url) ? "\(name), external drive not plugged in" : name)
         .disabled(app.busy)
         .contextMenu {
             // As Steam's and Heroic's Stop: Play has no menu with Quit for a Windows game, and one that waits for a program

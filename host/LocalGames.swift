@@ -30,7 +30,7 @@ struct WindowsGame: Codable, Equatable {
 
     struct Drive: Codable, Equatable {
         var library: String   // ShackDrive's id: which folder on which drive
-        var item: String      // the game's folder or .app right inside it
+        var item: String      // the game's folder or .app there; "": the chosen folder itself, for a program lying in it
         var jit = false, intel = false      // a Mac game's, for its badge
     }
 }
@@ -387,51 +387,91 @@ enum LocalGames {
         return place
     }
 
-    // The games right inside the folder on the external drive that are not in the list yet: a folder or an .app each. Only read
-    // there. games: MacShack's Mac games, whose names are taken. kind: what ShackInstaller says of an .app. left: what was not
-    // added, and why.
-    static func addNew(from drive: URL, library: String, engine: URL?, group: URL, games: URL,
-                       kind: (_ app: String) -> (jit: Bool, intel: Bool)) throws -> (added: [String], left: [String]) {
-        let known = Set(list(group).values.compactMap(\.drive).filter { $0.library == library }.map(\.item))
-        var added: [String] = [], left: [String] = []
-        for item in try FileManager.default.contentsOfDirectory(atPath: drive.path).sorted(using: .localizedStandard) where !item.hasPrefix(".") && !known.contains(item) {
-            let picked = drive.appendingPathComponent(item, isDirectory: true)
-            var info = stat()
-            guard stat(picked.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
-            do {
-                let one: GameChoice.Program
-                switch look(at: picked, engine: engine, tapped: nil) {
-                case .games(let all): one = all[0]          // Choose Program… has the others
-                case .needsFiles(let program, _): one = program
-                case .installer(let program): throw Failure("“\(program.path.parts.last!)” looks like an installer. MacShack can't run installers yet.")
-                case .nothing(let why): throw Failure(why == notOneGame ? "It holds many games, or none. Only folders right inside the one you chose count." : why)
-                }
-                let its = WindowsGame.Drive(library: library, item: item), base = isApp(item) ? drive : picked
-                added.append(try one.mac ? addMac(one.path, in: base, its, group, games, kind) : addWindows(one.path, in: base, its, group))
-            } catch { left.append("“\(item)”: \(error.localizedDescription)") }
+    // One program on the external drive, by its path in the chosen folder: its record, made now if there is none. Only read there.
+    // games: MacShack's Mac games, whose names are taken. kind: what ShackInstaller says of an .app.
+    struct Drive {
+        var folder: URL, library: String, engine: URL?, group: URL, games: URL
+        var kind: (_ app: String) -> (jit: Bool, intel: Bool)
+    }
+    static func add(_ path: String, on drive: Drive) throws -> URL {
+        if let known = list(drive.group).first(where: { $0.value.drive?.library == drive.library && place($0.value) == path }) { return known.key }
+        if isApp(path) { return try addMac(path, on: drive) }
+        // Its game's folder: the first from the top that holds this game and no others
+        let parts = path.parts
+        var folder: [String] = Array(parts.dropLast())
+        for n in 1..<max(parts.count, 1) {
+            let above = drive.folder.appendingPathComponent(parts[..<n].joined(separator: "/"), isDirectory: true)
+            if case .nothing = look(at: above, engine: nil, tapped: nil) { continue }
+            let source = try Source(above, briefly: true)
+            folder = Array(parts[..<(n + source.depth(of: Array(parts[n...]), among: source.programs.map(\.path.parts)))])
+            break
         }
+        let program = GameChoice.Program(path: parts[folder.count...].joined(separator: "/"), mac: false)
+        let base = drive.folder.appendingPathComponent(folder.joined(separator: "/"), isDirectory: true)
+        // One lying in the chosen folder itself is looked at alone: around it are other games.
+        switch folder.isEmpty ? look(at: drive.folder.appendingPathComponent(path), engine: nil, tapped: nil)
+                              : look(at: base, engine: drive.engine, tapped: nil, chosen: program) {
+        case .nothing(let why): throw Failure(why)
+        case .installer: throw Failure(isInstaller(program))
+        case .games, .needsFiles: return try addWindows(program.path, of: folder.joined(separator: "/"), on: drive)
+        }
+    }
+    private static func isInstaller(_ program: GameChoice.Program) -> String { "“\(program.path.parts.last!)” looks like an installer. MacShack can't run installers yet." }
+
+    // The games in the chosen folder and its subfolders that have no record yet. Not Steam's: they need Steam. left: what looked
+    // like a game and was not added, and why.
+    static func addAll(on drive: Drive) throws -> (added: [String], left: [String]) {
+        let fm = FileManager.default, known = list(drive.group).values.filter { $0.drive?.library == drive.library }
+        let items = Set(known.map(\.drive!.item)), places = Set(known.compactMap(place))
+        var added: [String] = [], left: [String] = []
+        func visit(_ folder: [String]) throws {
+            let at = drive.folder.appendingPathComponent(folder.joined(separator: "/"), isDirectory: true)
+            for name in try fm.contentsOfDirectory(atPath: at.path).sorted(using: .localizedStandard) where !name.hasPrefix(".") && name.lowercased() != "steamapps" {
+                let one = folder + [name], item = one.joined(separator: "/"), picked = drive.folder.appendingPathComponent(item, isDirectory: true)
+                var info = stat()
+                guard !items.contains(item), !places.contains(item), stat(picked.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+                      !exists(picked.appendingPathComponent("steamapps")) else { continue }
+                func add(_ work: () throws -> URL) { do { added.append(self.name(of: try work())) } catch { left.append("“\(name)”: \(error.localizedDescription)") } }
+                if isApp(name) { add { try addMac(item, on: drive) }; continue }
+                switch look(at: picked, engine: drive.engine, tapped: nil) {
+                case .games(let all):
+                    let source = try Source(picked, briefly: true), choice = source.programs.map(\.path.parts)
+                    var seen = Set<[String]>()
+                    for program in all {        // each game's likely one; Choose Program… has its others
+                        let path = program.path.parts, its = one + path.prefix(source.depth(of: path, among: choice)), whole = (one + path).joined(separator: "/")
+                        guard seen.insert(its).inserted, !items.contains(its.joined(separator: "/")), !places.contains(whole) else { continue }
+                        add { program.mac ? try addMac(whole, on: drive) : try addWindows((one + path)[its.count...].joined(separator: "/"), of: its.joined(separator: "/"), on: drive) }
+                    }
+                case .needsFiles(let program, _): add { try addWindows(program.path, of: item, on: drive) }
+                case .installer(let program): left.append("“\(name)”: \(isInstaller(program))")
+                case .nothing(notOneGame) where folder.count < 4: try? visit(one)
+                case .nothing: break
+                }
+            }
+        }
+        try visit([])
         return (added, left)
     }
-    private static func addWindows(_ exe: String, in base: URL, _ its: WindowsGame.Drive, _ group: URL) throws -> String {
+    private static func addWindows(_ exe: String, of item: String, on drive: Drive) throws -> URL {
         if exe.utf8.count > 460 { throw Failure("Its folders have too long names for MacShack's Windows engine.") }
-        // A name with a game is taken. What a removed one left there, its C: drive, is this one's again.
-        let title = GameChoice.name(its.item, program: exe)
-        var game = folder(title, group), number = 2
-        while exists(game.appendingPathComponent("game.json")) { (game, number) = (folder("\(title) \(number)", group), number + 1) }
+        // Another program of a game that is there already is called after itself. A name with a game is taken; what a removed one
+        // left there, its C: drive, is this one's again.
+        let isSecond = list(drive.group).values.contains { $0.drive?.library == drive.library && $0.drive?.item == item }
+        let title = GameChoice.name(isSecond ? "" : item.parts.last ?? "", program: exe)
+        var game = folder(title, drive.group), number = 2
+        while exists(game.appendingPathComponent("game.json")) { (game, number) = (folder("\(title) \(number)", drive.group), number + 1) }
         try FileManager.default.createDirectory(at: game, withIntermediateDirectories: true)
-        drawIcon(from: base.path + "/" + exe, at: game)
-        try write(WindowsGame(exe: "Game/" + exe, drive: its), at: game)
-        return name(of: game)
+        try write(WindowsGame(exe: "Game/" + exe, drive: .init(library: drive.library, item: item)), at: game)
+        drawIcon(from: program(of: game, drive: drive.folder), at: game)
+        return game
     }
-    private static func addMac(_ path: String, in base: URL, _ its: WindowsGame.Drive, _ group: URL, _ games: URL,
-                               _ kind: (String) -> (jit: Bool, intel: Bool)) throws -> String {
-        let fm = FileManager.default, picked = base.appendingPathComponent(path, isDirectory: true)
-        // GOG's app has the game's own in it
-        let inner = StagedFolder.gogGame(in: picked).map { "/Contents/Resources/game/" + $0.lastPathComponent } ?? ""
+    private static func addMac(_ path: String, on drive: Drive) throws -> URL {
+        let fm = FileManager.default, picked = drive.folder.appendingPathComponent(path, isDirectory: true)
+        let inner = StagedFolder.gogGame(in: picked).map { gogInside + $0.lastPathComponent } ?? ""
         let app = URL(fileURLWithPath: picked.path + inner, isDirectory: true), title = String(app.lastPathComponent.dropLast(4))
-        let game = folder(title + ".app", group)
+        let game = folder(title + ".app", drive.group)
         // Its name is also the key of its prepared code and settings
-        if exists(game.appendingPathComponent("game.json")) || exists(games.appendingPathComponent(title + ".app")) {
+        if exists(game.appendingPathComponent("game.json")) || exists(drive.games.appendingPathComponent(title + ".app")) {
             throw Failure("“\(title)” is already in Local Games.")
         }
         guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else { throw Failure("Its Info.plist can't be read.") }
@@ -445,10 +485,9 @@ enum LocalGames {
         }
         // By this folder a Unity game is told, for its default arguments (AutoConfig, ShackGuestArgs)
         if exists(app.appendingPathComponent("Contents/Resources/Data")) { try fm.createDirectory(at: resources.appendingPathComponent("Data"), withIntermediateDirectories: true) }
-        var its = its
-        (its.jit, its.intel) = kind(app.path)
-        try write(WindowsGame(exe: "Game/" + path + inner, drive: its), at: game)
-        return title
+        let (jit, intel) = drive.kind(app.path)
+        try write(WindowsGame(exe: "Game/" + picked.lastPathComponent + inner, drive: .init(library: drive.library, item: path, jit: jit, intel: intel)), at: game)
+        return game
     }
     private static func isApp(_ name: String) -> Bool { name.lowercased().hasSuffix(".app") }
     private static func folder(_ name: String, _ group: URL) -> URL {
@@ -476,8 +515,17 @@ enum LocalGames {
     // Where a game's Game is; drive: the folder on the external drive, for a game that is there.
     private static func files(of game: URL, _ drive: URL?) -> URL? {
         guard let its = windows(at: game)?.drive else { return game.appendingPathComponent("Game", isDirectory: true) }
-        return isApp(its.item) ? drive : drive?.appendingPathComponent(its.item, isDirectory: true)
+        let folder = isApp(its.item) ? (its.item as NSString).deletingLastPathComponent : its.item
+        return folder.isEmpty ? drive : drive?.appendingPathComponent(folder, isDirectory: true)
     }
+    // Of a game on the external drive: its program (.exe or .app, as Files shows it) in the chosen folder.
+    static func place(_ game: WindowsGame) -> String? {
+        guard let its = game.drive, let exe = game.exe?.dropFirst("Game/".count) else { return nil }
+        let folder = isApp(its.item) ? (its.item as NSString).deletingLastPathComponent : its.item
+        let path = folder.isEmpty ? String(exe) : folder + "/" + exe
+        return path.range(of: gogInside).map { String(path[..<$0.lowerBound]) } ?? path
+    }
+    private static let gogInside = "/Contents/Resources/game/"        // GOG's app has the game's own in it
     // The whole path of its program (a Mac game's .app), if that is there.
     static func program(of game: URL, drive: URL? = nil) -> String? {
         guard let record = windows(at: game), let exe = record.exe else { return nil }
