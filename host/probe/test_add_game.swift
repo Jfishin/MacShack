@@ -1,11 +1,11 @@
 // + in Local Games and a Windows game's tile (host/AddGame.swift, HomeView.swift) without the rest of MacShack, which has no
 // simulator build: the real LocalGames.swift underneath, a stand-in for AppModel on top.
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/AddGame.app; mkdir -p $A; T="-target arm64-apple-ios26.0-simulator"
-// for f in ShackArchive ShackSteamWeb; do clang -c -fobjc-arc $=T -isysroot $S host/$f.m -o /tmp/$f.o; done
+// for f in ShackArchive ShackSteamWeb ShackDrive; do clang -c -fobjc-arc $=T -isysroot $S host/$f.m -o /tmp/$f.o; done
 // swiftc -parse-as-library $=T -sdk $S -import-objc-header host/MacShack-Bridging-Header.h host/{AddGame,HomeView,LocalGames}.swift \
 //   host/{GameChoice,WindowsProgram,StagedFolder,AutoConfig,Artwork,Theme,Launcher,PadNav,FilesModel,FilesWindow,VDFParser}.swift \
 //   host/Desktop{Model,Screen,Dock,Window,SettingsLayout,Picture,Pins,Icons}.swift host/probe/test_add_game.swift \
-//   /tmp/Shack{Archive,SteamWeb}.o -larchive -o $A/AddGame
+//   /tmp/Shack{Archive,SteamWeb,Drive}.o -larchive -o $A/AddGame
 // The order of the questions and their words, on little games made here (any simulator, none is booted; expect `add game ok`):
 //   xcrun simctl spawn --standalone 'iPhone 17 Pro' $A/AddGame --check $PWD/host/steam-compat-panel.js
 // The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has. A tap on a Windows game
@@ -435,6 +435,8 @@ import SwiftUI
     var error: String? { didSet { said += 1 } }
     private(set) var said = 0
     var ended = false
+    var driveState = ShackDriveState.none
+    var driveStatus = ""
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?
     var windowsGames: [URL: WindowsGame] = [:]
     var picking = false

@@ -36,6 +36,8 @@ final class AppModel {
     var question: AddQuestion?
     var adding: Adding?
     var playing: URL?               // a Windows game that is out in MacShack Play
+    var driveState = ShackDriveState.none    // the external drive (ExternalDrive.swift)
+    var driveStatus = ""
     var scans = 0                   // how often the games were read: the pins read their pictures again too
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for
     @ObservationIgnored private var starting: String?   // the game `preparing` is for, when it is a start
@@ -160,8 +162,16 @@ final class AppModel {
         preparing = true
         preparationStatus = "Starting \(name) in MacShack Play…"
         DispatchQueue.global(qos: .userInitiated).async {
-            ShackPlayMacRun(name) { _ in DispatchQueue.main.async { self.checkConfig(url) } }
-            DispatchQueue.main.async { self.preparing = false; self.preparationStatus = "" }
+            var why: String?
+            do {
+                let (app, place) = try Self.onDrive(url)
+                ShackPlayMacRun(name, app, place) { status in
+                    DispatchQueue.main.async {
+                        if app != nil, status == ENODEV { self.error = Self.playCannotOpenDrive } else { self.checkConfig(url) }
+                    }
+                }
+            } catch { why = error.localizedDescription }
+            DispatchQueue.main.async { self.preparing = false; self.preparationStatus = ""; if let why { self.error = why } }
         }
     }
 
@@ -209,7 +219,7 @@ final class AppModel {
         let name = url.deletingPathExtension().lastPathComponent
         let games = Self.documents.appendingPathComponent("Games", isDirectory: true)
         let guests = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("Guests/\(name)")
-        for item in [url, guests, games.appendingPathComponent("\(name).args")]
+        for item in [url, guests, games.appendingPathComponent("\(name).args")] + (isOnDrive(url) ? [AutoConfig.argsURL(game: url)] : [])   // there: only its record
             where fm.fileExists(atPath: item.path) {
             do { try fm.removeItem(at: item) } catch { NSLog("[MacShack] delete %@: %@", item.path, "\(error)") }
         }

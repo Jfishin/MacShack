@@ -106,7 +106,7 @@ extension AppModel {
         }
     }
 
-    private func idle() {
+    func idle() {
         adding = nil
         preparing = false
         preparationStatus = ""
@@ -160,20 +160,24 @@ extension AppModel {
 
     // Everything that lists or changes Windows games on disk, one after the other.
     private static let disk = DispatchQueue(label: "macshack.local-games", qos: .userInitiated)
-    private static func onDisk<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
+    static func onDisk<T: Sendable>(_ work: @escaping @Sendable () -> T) async -> T {
         await withCheckedContinuation { done in disk.async { done.resume(returning: work()) } }
     }
 
     // Choose Program…: every .exe the game came with. A pin may lead to a folder that only has a deleted game's saves.
     func askProgram(_ game: URL) {
         Task {
-            let (record, exes) = await Self.onDisk { (LocalGames.windows(at: game), LocalGames.programs(of: game)) }
+            let (record, found) = await Self.onDisk { (LocalGames.windows(at: game), Result { LocalGames.programs(of: game, drive: try Self.drive(for: game)) }) }
+            guard case .success(let exes) = found else {
+                if case .failure(let why) = found { error = why.localizedDescription }
+                return
+            }
             if record == nil { error = "“\(displayName(game))” isn't there any more. Add it again, or remove it from the desktop." }
             else if exes.isEmpty { error = "There is no Windows program (.exe) or Mac app (.app) in “\(displayName(game))”." }
             else { await ask(.program(game, exes)) }
         }
     }
-    func choose(_ exe: String, for game: URL) { change { try LocalGames.choose(exe, at: game) } }
+    func choose(_ exe: String, for game: URL) { change { try LocalGames.choose(exe, at: game, drive: try Self.drive(for: game)) } }
 
     // A Windows game, by the tile's two buttons; Mac games have delete(_:). Its tile goes at once, the files after it.
     func delete(_ url: URL, saves: Bool) {
@@ -248,8 +252,12 @@ extension AppModel {
         preparing = true
         preparationStatus = "Starting \(name) in MacShack Play…"
         Task {
-            let query = await Self.onDisk { LocalGames.query(at: url, engine: engine, screen: screen, fps: fps) }
+            let found = await Self.onDisk { Result { LocalGames.query(at: url, drive: try Self.drive(for: url), engine: engine, screen: screen, fps: fps) } }
             idle()
+            guard case .success(let query) = found else {
+                if case .failure(let why) = found { error = why.localizedDescription }
+                return
+            }
             guard let query else { return askProgram(url) }
             let before = playing
             playing = url
@@ -277,6 +285,7 @@ extension AppModel {
                                                                           : "Start it again, then enable JIT for MacShack Play in StikDebug.")
         case ENOMEM: return "\(name) can't run on this device. It wants more address space in one piece than iOS gives an app here, as games made "
             + "with Unreal Engine 5.8 or later do."
+        case ENODEV: return playCannotOpenDrive
         case EBUSY: return "\(name) did not start: MacShack Play is still open from the last game. Close it in the app switcher and try again."
         // Or the game runs: MacShack was ended meanwhile and doesn't know of it, and Play doesn't listen to a second start.
         case ETIMEDOUT: return "MacShack Play did not answer. If a game is still running there, quit it first. If not, close MacShack Play in the app "
@@ -293,7 +302,7 @@ extension AppModel {
             // A program made for a console writes into one, and the engine gives it no window. But many games with a window of
             // their own are built so, too, and nothing tells them apart.
             let record = LocalGames.windows(at: game)
-            let program = (record?.exe).flatMap { try? WindowsProgram(Data(contentsOf: game.appendingPathComponent($0), options: .mappedIfSafe)) }
+            let program = LocalGames.program(of: game, drive: try? drive(for: game)).flatMap { try? WindowsProgram(Data(contentsOf: URL(fileURLWithPath: $0), options: .mappedIfSafe)) }
             return "\(name) ended without showing anything. View Log in its menu says more."
                 + (!own.contains("NO frame") ? "" : (record?.alone == true ? " It may need its other files: add the game's whole folder." : "")
                    + (program?.subsystem == 3 ? " If it is a text game, MacShack has no window for it." : ""))
@@ -310,11 +319,47 @@ extension AppModel {
             Self.cleaned
         }
     }
+    // MARK: the external drive (ShackDrive.h; its setup is in ExternalDrive.swift)
+
+    func isOnDrive(_ game: URL) -> Bool { windowsGames[game]?.drive != nil }
+    nonisolated static let playCannotOpenDrive = "MacShack Play can't open the external drive. Check that it is plugged in, then start the game again. "
+        + "If it still can't, choose the folder again in Settings > External Drive."
+    // The folder on it, open, for a game that is there; nil: the game is on this device. Blocks.
+    nonisolated static func drive(for game: URL) throws -> URL? {
+        guard let its = LocalGames.windows(at: game)?.drive else { return nil }
+        let name = "“\(LocalGames.name(of: game))”", settings = "Settings > External Drive"
+        guard let group = WindowsSetup.group, let library = ShackDrive.library(inGroup: group) else {
+            throw LocalGames.Failure("\(name) is on an external drive. Choose its folder in \(settings), then start it again.")
+        }
+        guard library == its.library else {
+            throw LocalGames.Failure("\(name) is in another folder than the one chosen now. Choose its folder in \(settings), then start it again.")
+        }
+        guard ShackDrive.state(inGroup: group) == .ready else {
+            throw LocalGames.Failure("The external drive's setup is not finished. Tap Finish Setup in \(settings), then start \(name) again.")
+        }
+        do { return try ShackDrive.open(inGroup: group, play: false) } catch {
+            throw LocalGames.Failure("\(name) is on the external drive, which MacShack can't open. Plug it in, then start the game again. "
+                + "If it is plugged in, choose its folder again in \(settings).")
+        }
+    }
+    // For ShackPlayMacRun: a Mac game's .app there, and which one it is wherever the drive appears; (nil, nil): on this device.
+    nonisolated static func onDrive(_ game: URL) throws -> (app: String?, place: String?) {
+        guard let drive = try drive(for: game), let record = LocalGames.windows(at: game), let its = record.drive else { return (nil, nil) }
+        guard let app = LocalGames.program(of: game, drive: drive) else {
+            throw LocalGames.Failure("“\(LocalGames.name(of: game))” isn't in the drive's folder any more. Put it back, or remove it from Local Games.")
+        }
+        return (app, "\(its.library)/\(its.item)/\(record.exe ?? "")")
+    }
+
     // Once per start, what an add that was cut off left behind goes; after the first list, as it can be many gigabytes.
     private static let cleaned: Void = { if let group = WindowsSetup.group { disk.async { LocalGames.cleanUp(group) } } }()
     private func show(_ found: [URL: WindowsGame]) {
+        // Mac games on the external drive are among them; the others' badges are scan()'s.
+        let before = Set(windowsGames.keys), drive = found.filter { $0.value.drive != nil && $0.key.pathExtension == "app" }
         windowsGames = found
-        games = (games.filter { $0.pathExtension == "app" } + found.keys)
+        jitGames = jitGames.subtracting(before).union(drive.filter { $0.value.drive!.jit }.keys)
+        intelGames = intelGames.subtracting(before).union(drive.filter { $0.value.drive!.intel }.keys)
+        games = (games.filter { $0.pathExtension == "app" && !before.contains($0) && found[$0] == nil } + found.keys)
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 }
@@ -359,7 +404,7 @@ struct WindowsTile: View {
     @State private var confirmDelete = false
 
     var body: some View {
-        let name = app.displayName(url), record = app.windowsGames[url]
+        let name = app.displayName(url), record = app.windowsGames[url], onDrive = app.isOnDrive(url)
         let version = "\(url.path) \(record?.exe ?? "") \(record?.added.timeIntervalSince1970 ?? 0)"   // another icon with other files or another program
         Button { app.launch(url) } label: {
             VStack(spacing: 6) {
@@ -379,14 +424,14 @@ struct WindowsTile: View {
             Group {
                 Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.busy || app.runs(url))
                 Button("View Log", systemImage: "doc.text") { showLog = true }
-                Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.busy || app.runs(url))
+                Button(onDrive ? "Remove…" : "Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.busy || app.runs(url))
             }
         }
-        .alert("Delete “\(name)”?", isPresented: $confirmDelete) {
-            Button("Delete, Keep Saves", role: .destructive) { app.delete(url, saves: false) }
-            Button("Delete With Saves", role: .destructive) { app.delete(url, saves: true) }
+        .alert(onDrive ? "Remove “\(name)”?" : "Delete “\(name)”?", isPresented: $confirmDelete) {
+            Button(onDrive ? "Remove, Keep Saves" : "Delete, Keep Saves", role: .destructive) { app.delete(url, saves: false) }
+            Button(onDrive ? "Remove With Saves" : "Delete With Saves", role: .destructive) { app.delete(url, saves: true) }
             Button("Cancel", role: .cancel) {}
-        }
+        } message: { if onDrive { Text("The game stays on the external drive, with anything it saved beside itself. The saves asked about are the ones on this device.") } }
         .sheet(isPresented: $showLog) { NavigationStack { LogView(file: app.logURL(for: url)) } }
     }
 

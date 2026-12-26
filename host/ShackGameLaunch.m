@@ -304,7 +304,8 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
         NSInteger appID = [NSString stringWithContentsOfFile:[appPath stringByAppendingPathComponent:file] encoding:NSUTF8StringEncoding error:nil].integerValue;
         if (appID <= 0) continue;
         NSString *text = [NSString stringWithFormat:@"%ld", (long)appID];
-        [text writeToFile:[appPath stringByAppendingPathComponent:@"Contents/MacOS/steam_appid.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
+        if (![launch[@"asIs"] boolValue])   // the player's own folder, on the external drive
+            [text writeToFile:[appPath stringByAppendingPathComponent:@"Contents/MacOS/steam_appid.txt"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         setenv("SteamAppId", text.UTF8String, 1);
         setenv("SteamGameId", text.UTF8String, 1);
         break;
@@ -341,7 +342,8 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
             [NSFileManager.defaultManager fileExistsAtPath:[ueRoot stringByAppendingFormat:@"/%@/Content", d]]) ueProject = d;
     NSString *ue4 = [ueRoot stringByAppendingPathComponent:ueProject ?: exeName];
     if (ueProject) {
-        [NSFileManager.defaultManager createDirectoryAtPath:[ue4 stringByAppendingString:@"/Binaries/Mac"] withIntermediateDirectories:YES attributes:nil error:nil];
+        if (![launch[@"asIs"] boolValue])
+            [NSFileManager.defaultManager createDirectoryAtPath:[ue4 stringByAppendingString:@"/Binaries/Mac"] withIntermediateDirectories:YES attributes:nil error:nil];
         // UE reads pads through GameController itself; its HID interface would get the same pad a second time from
         // the IOKit shim's virtual gamepad.
         setenv("SHACK_HID_GAMEPAD", "0", 0);

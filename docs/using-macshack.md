@@ -40,6 +40,23 @@ game in, and the original stays where it is.
 Hold a game's tile for its menu: its settings, its log and Delete. A Mac game's saves always stay. For a Windows game you
 choose, and while it runs its menu has **Stop**; add a newer version with **Replace Files** and its saves stay.
 
+### Games on an external drive
+
+Games can stay on a USB drive and run from there. Put them in one folder, each in a folder of its own (or as a Mac `.app`),
+then open **Settings > External Drive** (on the desktop: **Settings > Games**) and tap **Choose Folder…**.
+
+1. Pick the folder in MacShack. It adds one small file there, `MacShack Library.plist`, to know the folder again.
+2. MacShack Play opens and asks for the same folder. Tap **Open**: iOS wants each app to be given it once.
+
+The games are then in Local Games, marked with a drive, and can be pinned like others. After you add a game to the folder,
+tap **Look for New Games**.
+
+- On your device are only the game's entry, its saves (a Windows game's C: drive too) and, for an Apple silicon Mac game,
+  its prepared code: about the size of the game's program files, without its data.
+- MacShack never moves, changes or deletes the games. **Remove** takes one out of Local Games only. A game itself may save
+  beside its program, as on a computer; that goes to the drive.
+- Keep the drive plugged in while you play. Without it, games and pins stay and tell you to plug it in.
+
 ## Per-game settings
 
 Hold the Dynamic Island during a Mac game (on iPad, the middle of the screen's side edge) for MacShack's menu. Each game has

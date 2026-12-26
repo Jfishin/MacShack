@@ -45,6 +45,8 @@ The on-screen controller comes with a game's 3D picture. In a launcher or a game
 Each game has a Windows C: drive of its own. Add a newer version with **Replace Files** and its saves stay; after **Delete,
 Keep Saves** they wait until you add the game again.
 
+They can also stay on a USB drive: [Games on an external drive](using-macshack.md#games-on-an-external-drive).
+
 These don't run:
 
 - Installers (`.msi`, most `setup.exe`): install the game on a PC and add the installed folder.

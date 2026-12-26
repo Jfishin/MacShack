@@ -41,9 +41,9 @@ struct DeskPin: Codable, Identifiable, Hashable {
         }
         if manifestNumber(url) != nil { return .steam }
         let above = url.deletingLastPathComponent()
-        if file == .app { return above.pathComponents.suffix(2) == ["Documents", "Games"] ? .local : nil }
-        guard file == .folder else { return nil }
         let isGame = above.lastPathComponent == "LocalGames" && FileManager.default.fileExists(atPath: url.appendingPathComponent("game.json").path)
+        if file == .app { return isGame || above.pathComponents.suffix(2) == ["Documents", "Games"] ? .local : nil }   // isGame: on the external drive
+        guard file == .folder else { return nil }
         return isGame ? .local : .folder
     }
 

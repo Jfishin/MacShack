@@ -155,12 +155,12 @@ struct GameTile: View {
             }
             .pickerStyle(.menu)
             Toggle("Memory swap", systemImage: "memorychip", isOn: Binding { swapMB != 0 } set: { swapMB = $0 ? 6144 : 0 })
-            Button("Prepare again", systemImage: "arrow.triangle.2.circlepath") { app.prepare(url) }.disabled(app.busy)
+            if !app.isOnDrive(url) { Button("Prepare again", systemImage: "arrow.triangle.2.circlepath") { app.prepare(url) }.disabled(app.busy) }
             Button("View log", systemImage: "doc.text") { showLog = true }
-            Button("Archive", systemImage: "archivebox", role: .destructive) { app.archive(url) }
-            Button("Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }
+            if !app.isOnDrive(url) { Button("Archive", systemImage: "archivebox", role: .destructive) { app.archive(url) } }
+            Button(app.isOnDrive(url) ? "Remove…" : "Delete…", systemImage: "trash", role: .destructive) { confirmDelete = true }.disabled(app.isOnDrive(url) && app.busy)
         }
-        .deleteConfirmation($confirmDelete, name: name) { app.delete(url) }
+        .deleteConfirmation($confirmDelete, name: name, onDrive: app.isOnDrive(url)) { app.delete(url) }
         .sheet(isPresented: $showLog) { NavigationStack { LogView(file: app.logURL(for: url)) } }
     }
 }
@@ -235,7 +235,8 @@ struct TypeBadge: View {
     let url: URL
 
     var body: some View {
-        Group {
+        HStack(spacing: 4) {
+            if app.isOnDrive(url) { Image(systemName: "externaldrive").accessibilityLabel("On the external drive") }
             if url.pathExtension != "app" { Label("Windows", systemImage: "pc") }
             else if app.intelGames.contains(url) { Label("Intel", systemImage: "applelogo") }
             else if app.jitGames.contains(url) { Label("Arm+JIT", systemImage: "applelogo") }
@@ -266,10 +267,11 @@ struct StagedTile: View {
 
 extension View {
     // Deleting a game cannot be undone (Archive can): ask first.
-    func deleteConfirmation(_ shown: Binding<Bool>, name: String, delete: @escaping () -> Void) -> some View {
-        confirmationDialog("Delete \(name)?", isPresented: shown, titleVisibility: .visible) {
-            Button("Delete", role: .destructive, action: delete)
-        } message: { Text("Removes the game and its prepared code. Saves stay.") }
+    // onDrive: only MacShack's own record of it goes.
+    func deleteConfirmation(_ shown: Binding<Bool>, name: String, onDrive: Bool = false, delete: @escaping () -> Void) -> some View {
+        confirmationDialog(onDrive ? "Remove \(name)?" : "Delete \(name)?", isPresented: shown, titleVisibility: .visible) {
+            Button(onDrive ? "Remove" : "Delete", role: .destructive, action: delete)
+        } message: { Text(onDrive ? "The game stays on the external drive, and its saves stay too. Its prepared code goes." : "Removes the game and its prepared code. Saves stay.") }
     }
 }
 

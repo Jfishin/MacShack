@@ -1,6 +1,6 @@
 // Mac check of Local Games on disk (host/LocalGames.swift): what + takes (one .exe, a game's folder, a .zip, a Mac .app) and
 // what it says no to, copies that are stopped, don't fit or change meanwhile, the same game again, and what MacShack Play is
-// asked. Above all the saves: while a game is deleted, replaced, added again or cleaned up after, another program is ended at
+// asked; games on the external drive, whose files nothing here changes. Above all the saves: while a game is deleted, replaced, added again or cleaned up after, another program is ended at
 // every single change on the disk, and each change is made to fail. The saves are there every time, and half a game is never
 // listed.
 //   clang -fobjc-arc -c host/ShackArchive.m -o /tmp/a.o && swiftc -parse-as-library -import-objc-header host/ShackArchive.h \
@@ -33,7 +33,7 @@ import zlib
         if words.count == 2 { base = URL(fileURLWithPath: words[1], isDirectory: true) }
         base.appendPathComponent("local-games-\(UUID().uuidString)", isDirectory: true)
         (group, staging) = (url("Group"), url("Documents/Staging"))
-        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try secondDownloads(); try broughtAlong(); try chosen(); try queries()
+        try looking(); try adding(); try zips(); try macs(); try stops(); try again(); try secondDownloads(); try broughtAlong(); try chosen(); try queries(); try onDrive()
         #if os(macOS)
         try otherDisks(); try steps()
         #endif
@@ -665,6 +665,83 @@ import zlib
     static func ask(_ game: URL, engine: String = "", screen: String = "", fps: String = "") -> [String: String]? {
         LocalGames.query(at: game, engine: engine, screen: screen, fps: fps)
     }
+    // MARK: the external drive
+
+    static func onDrive() throws {
+        let kept = (group, staging)
+        defer { (group, staging) = kept }
+        (group, staging) = (url("DriveGroup"), url("DriveDocuments/Staging"))
+        let games = url("DriveDocuments/Games")
+        write("ssd/Shifter/bin/Shifter.exe", exe(icon: true)); write("ssd/Shifter/bin/other.exe", exe()); write("ssd/Shifter/data/a")
+        for file in ["Dash/Dash.app/Contents/MacOS/Dash", "Dash/Dash.app/Contents/Resources/Data/level0", "Dash/Dash.app/Contents/Resources/Icon.icns",
+                     "Taken.app/Contents/Info.plist", "Pictures/1.jpg", ".hidden/Hidden.exe", "Loose.exe"] { write("ssd/" + file) }
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.dash", "CFBundleIconFile": "Icon"], format: .xml, options: 0)
+        write("ssd/Dash/Dash.app/Contents/Info.plist", info)
+        write("ssd/Setup/Setup.exe", installer)
+        write("DriveDocuments/Games/Taken.app/Contents/Info.plist")
+        var drive = url("ssd")
+        let before = state(drive)
+        func look(_ library: String = "one") throws -> (added: [String], left: [String]) {
+            let found = try LocalGames.addNew(from: drive, library: library, engine: nil, group: group, games: games) { app in
+                check(app == drive.path + "/Dash/Dash.app", "asked about \(app)")
+                return (true, false)
+            }
+            check(state(drive) == before, "looking changes nothing on the drive")
+            return found
+        }
+
+        var found = try look()
+        check(found.added.sorted() == ["Dash", "Shifter"], "added: \(found)")
+        check(found.left.count == 3 && ["Pictures", "Setup", "Taken.app"].allSatisfy { name in found.left.contains { $0.hasPrefix("“\(name)”") } }, "left: \(found.left)")
+        let shifter = folder("Shifter"), dash = folder("Dash.app")
+        check(Set(LocalGames.list(group).keys.map(\.lastPathComponent)) == ["Shifter", "Dash.app"], "listed: \(LocalGames.list(group).keys)")
+        check(files(shifter, "") == ["game.json", "icon.png"], "nothing is copied: \(files(shifter, ""))")
+        check(files(dash, "") == ["Contents/Info.plist", "Contents/Resources/Data/", "Contents/Resources/Icon.icns", "game.json"], "a Mac game's record: \(files(dash, ""))")
+        check(LocalGames.windows(at: dash)?.drive == .init(library: "one", item: "Dash", jit: true, intel: false), "which game it is")
+        found = try look()
+        check(found.added.isEmpty, "known games are not added again: \(found.added)")
+        fails("already in Local Games", "+ on a Mac game of that name") { _ = try add(url("ssd/Dash/Dash.app"), mac("Dash.app")) { _, _ in true } }
+
+        // What Play is asked; its C: drive is on the device
+        func query() -> [String: String]? { LocalGames.query(at: shifter, drive: drive, engine: "", screen: "", fps: "") }
+        func isRight(_ what: String) {
+            let q = query(), at = drive.path + "/Shifter"
+            check(q?["exe"] == at + "/bin/Shifter.exe" && q?["install"] == at && q?["workdir"] == at + "/bin" && q?["compat"] == shifter.path && q?["drive"] == "1", "\(what): \(q ?? [:])")
+            check(LocalGames.program(of: dash, drive: drive) == drive.path + "/Dash/Dash.app", "\(what): \(LocalGames.program(of: dash, drive: drive) ?? "none")")
+        }
+        isRight("a game on the drive")
+        // The drive is back at another path
+        try fm.moveItem(at: drive, to: url("ssd 2"))
+        check(query() == nil && LocalGames.program(of: dash, drive: drive) == nil, "not there")
+        check(LocalGames.query(at: shifter, drive: nil, engine: "", screen: "", fps: "") == nil && LocalGames.programs(of: shifter).isEmpty, "no drive")
+        check(LocalGames.list(group).count == 2, "a missing drive's games stay in the list")
+        drive = url("ssd 2")
+        isRight("a moved drive")
+        found = try look()
+        check(found.added.isEmpty, "the same games at another path: \(found.added)")
+        // Another program
+        check(LocalGames.programs(of: shifter, drive: drive) == ["Game/bin/Shifter.exe", "Game/bin/other.exe"], "programs: \(LocalGames.programs(of: shifter, drive: drive))")
+        try LocalGames.choose("Game/bin/other.exe", at: shifter, drive: drive)
+        check(query()?["exe"] == drive.path + "/Shifter/bin/other.exe" && LocalGames.windows(at: shifter)?.drive?.item == "Shifter", "another program")
+
+        // Removed: the drive stays as it is, also where the C: drive has links to it
+        func play() {
+            write(at: shifter.path + "/pfx/drive_c/users/steamuser/save", Data("save".utf8), date: nil)
+            try? fm.createDirectory(at: shifter.appendingPathComponent("pfx/dosdevices"), withIntermediateDirectories: true)
+            for (name, to) in ["dosdevices/s:": drive.path, "drive_c/Game": drive.path + "/Shifter"] { symlink(to, shifter.path + "/pfx/" + name) }
+        }
+        play()
+        try LocalGames.delete(shifter, saves: false)
+        check(LocalGames.list(group)[shifter] == nil && read(shifter, "pfx/drive_c/users/steamuser/save") != nil && state(drive) == before, "removed, saves kept")
+        LocalGames.cleanUp(group)
+        check(read(shifter, "pfx/drive_c/users/steamuser/save") != nil && state(drive) == before && LocalGames.list(group).count == 1, "cleaned up")
+        check(try look().added == ["Shifter"] && read(shifter, "pfx/drive_c/users/steamuser/save") != nil, "back, with its saves")
+        try LocalGames.delete(shifter, saves: true)
+        check(!fm.fileExists(atPath: shifter.path) && state(drive) == before, "removed with its saves, and the drive is as it was")
+        try fm.removeItem(at: dash)     // as AppModel.delete does
+        check(LocalGames.list(group).isEmpty && state(drive) == before, "a Mac game's record")
+    }
+
     static func queries() throws {
         let words = "MADEIRA_GAME_WINDOWS=1 MADEIRA_WAIT_CHILDREN=1 MADEIRA_WAIT_SYSTEM_END=1"
         for (folder, program) in ["Mr. Shifty 2": "Mr. Shifty.exe", "A & B #1 100% + \"C\"": "a & b #1 100% + \"c\".exe", "東方": "東方.exe",

@@ -21,11 +21,11 @@ static void say(NSString *line) {   // Documents/Logs/play-mac-runs.txt, appende
 
 static void refuse(NSString *why, NSString *line) { say(line); ShackGameNotStarted(why); }
 
-void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
+void ShackPlayMacRun(NSString *name, NSString *driveApp, NSString *place, void (^ended)(int status)) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     NSString *group = [fm containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())].path;
-    NSString *app = [docs stringByAppendingFormat:@"/Games/%@.app", name];
+    NSString *app = driveApp ?: [docs stringByAppendingFormat:@"/Games/%@.app", name];
     if (!group) { refuse(@"MacShack has no App Group container: reinstall MacShack and MacShack Play.", @"no App Group container"); return; }
     if (![fm fileExistsAtPath:app]) { refuse([name stringByAppendingString:@" is not in Local Games."], [@"no installed game at " stringByAppendingString:app]); return; }
     // The last run's report (MacShack's lines, then Play's) stays as play-mac-prev.txt.
@@ -36,18 +36,24 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
     NSString *args = [app.stringByDeletingPathExtension stringByAppendingPathExtension:@"args"];
     NSString *sharedArgs = [shared.stringByDeletingPathExtension stringByAppendingPathExtension:@"args"];
     NSError *error = nil;
-    [fm createDirectoryAtPath:games withIntermediateDirectories:YES attributes:nil error:NULL];
-    NSString *dataReport = ShackShareGameData([docs stringByAppendingPathComponent:@"Games"], games);   // BMAAData beside Batman
-    if (dataReport.length) say(dataReport);
-    if (![fm fileExistsAtPath:shared] && ![fm copyItemAtPath:app toPath:shared error:&error]) {
-        refuse([NSString stringWithFormat:@"%@ could not be copied for MacShack Play: %@", name, error.localizedDescription],
-               [@"copy into the App Group failed: " stringByAppendingString:error.localizedDescription]);
-        return;
+    if (driveApp) {   // it runs from the drive: nothing is copied
+        shared = driveApp;
+        sharedArgs = [group stringByAppendingFormat:@"/LocalGames/%@.args", name];
+    } else {
+        [fm createDirectoryAtPath:games withIntermediateDirectories:YES attributes:nil error:NULL];
+        NSString *dataReport = ShackShareGameData([docs stringByAppendingPathComponent:@"Games"], games);   // BMAAData beside Batman
+        if (dataReport.length) say(dataReport);
+        if (![fm fileExistsAtPath:shared] && ![fm copyItemAtPath:app toPath:shared error:&error]) {
+            refuse([NSString stringWithFormat:@"%@ could not be copied for MacShack Play: %@", name, error.localizedDescription],
+                   [@"copy into the App Group failed: " stringByAppendingString:error.localizedDescription]);
+            return;
+        }
+        if ([fm fileExistsAtPath:args]) { [fm removeItemAtPath:sharedArgs error:NULL]; [fm copyItemAtPath:args toPath:sharedArgs error:NULL]; }
     }
-    if ([fm fileExistsAtPath:args]) { [fm removeItemAtPath:sharedArgs error:NULL]; [fm copyItemAtPath:args toPath:sharedArgs error:NULL]; }
     NSString *arch = [ShackInstaller translationForAppPath:shared];   // x86_64 or i386: AArchX in Play, nothing prepared
-    NSString *code = [ShackInstaller playCodeRootForAppPath:shared guests:[group stringByAppendingPathComponent:@"Guests"]
-                                                identifier:ShackPlayBundleID(ShackPlayHostBundleID()) steam:NO error:&error];
+    NSString *guests = [group stringByAppendingPathComponent:@"Guests"], *play = ShackPlayBundleID(ShackPlayHostBundleID());
+    NSString *code = driveApp ? [ShackInstaller playCodeRootForDriveAppPath:shared place:place ?: driveApp guests:guests identifier:play error:&error]
+                              : [ShackInstaller playCodeRootForAppPath:shared guests:guests identifier:play steam:NO error:&error];
     if (!code) {
         refuse([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, error.localizedDescription],
                [@"not prepared for Play: " stringByAppendingString:error.localizedDescription]);
@@ -63,6 +69,7 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
         @"swapMB": @([swap integerValue])} mutableCopy];
     NSString *displaySize = [defaults stringForKey:[@"displaySize." stringByAppendingString:name]];
     if (displaySize.length) launch[@"displaySize"] = displaySize;
+    if (driveApp) launch[@"asIs"] = @YES;   // ShackGamePrepareProcess writes nothing into it
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
     [fm createDirectoryAtPath:notes withIntermediateDirectories:YES attributes:nil error:NULL];
     if (![launch writeToFile:[notes stringByAppendingPathComponent:@"current.plist"] atomically:YES]) {
@@ -70,8 +77,11 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
         return;
     }
     NSString *exe = [NSDictionary dictionaryWithContentsOfFile:[shared stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleExecutable"];
-    say([NSString stringWithFormat:@"%@: code %@, starting MacShack Play", name, code]);
-    ShackPlayStart(@"mac", @{@"name": name}, ^(int status) {
+    unsigned long long size = 0;   // what a game on the drive takes on the device
+    if (driveApp && !arch) for (NSString *file in [fm enumeratorAtPath:code]) size += [fm attributesOfItemAtPath:[code stringByAppendingPathComponent:file] error:NULL].fileSize;
+    say([NSString stringWithFormat:@"%@: code %@%@, starting MacShack Play", name, code, !driveApp ? @"" : arch ? @" (on the drive, nothing prepared)"
+        : [NSString stringWithFormat:@" (%.1f MB here, the game on the drive)", size / 1e6]]);
+    ShackPlayStart(@"mac", driveApp ? @{@"name": name, @"drive": @"1"} : @{@"name": name}, ^(int status) {
         ShackHomeKeepGameLog(exe);   // the game's log into MacShack's Documents/Logs, where AutoConfig and devicectl read it
         say([NSString stringWithFormat:@"%@ ended (%d)", name, status]);
         if (ended) ended(status);

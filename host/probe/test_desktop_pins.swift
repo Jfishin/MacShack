@@ -35,6 +35,11 @@ import Foundation
         check(DeskPin.kind(of: common, .folder) == .folder && DeskPin.kind(of: steam, .folder) == .folder, "Steam's own folders")
         check(DeskPin.kind(of: apps.appendingPathComponent("appmanifest_367520.acf"), .text) == .steam, "a manifest")
         check(DeskPin.kind(of: container.appendingPathComponent("Documents/Games/Lantern.app"), .app) == .local, "Local Games")
+        // On the external drive: its record in LocalGames
+        let onDrive = group.appendingPathComponent("LocalGames/Lantern.app")
+        check(DeskPin.kind(of: onDrive, .app) == nil, "an app without a record")
+        file(onDrive.appendingPathComponent("game.json"), "{}")
+        check(DeskPin.kind(of: onDrive, .app) == .local, "a Mac game on the external drive")
         check(DeskPin.kind(of: steam.appendingPathComponent("config/config.vdf"), .text) == nil, "a file is not pinned")
 
         // A Windows game: its folder, or any .exe in it.

@@ -488,6 +488,16 @@ static int ci_rename(const char *a, const char *b) {
     return o_rename(fa ? ra : a, fb ? rb : b);
 }
 
+// realpath, also where it can't look at the folders above (the external drive's may be closed to an app): the open file tells.
+static char *realPath(const char *path, char out[PATH_MAX]) {
+    if (realpath(path, out)) return out;
+    int e = errno, fd = o_open(path, O_RDONLY);
+    BOOL ok = fd >= 0 && fcntl(fd, F_GETPATH, out) == 0;
+    if (fd >= 0) close(fd);
+    errno = e;
+    return ok ? out : NULL;
+}
+
 // Unity dlopens Mono, Burst and native plugins from its own bundle, i.e. Documents; load the prepared signed copy.
 static char gGuestCode[PATH_MAX];
 static CFURLRef (*orig_CFBundleCopyExecutableURL)(CFBundleRef);
@@ -496,7 +506,7 @@ static CFURLRef shack_CFBundleCopyExecutableURL(CFBundleRef bundle) {
     if (native || !bundle) return native;
     NSURL *url = CFBridgingRelease(CFBundleCopyBundleURL(bundle));
     char root[PATH_MAX], executable[PATH_MAX];
-    if (!url.isFileURL || !realpath(url.fileSystemRepresentation, root)) return NULL;
+    if (!url.isFileURL || !realPath(url.fileSystemRepresentation, root)) return NULL;
     size_t guestLength = strlen(gGuestRoot);
     if (strncmp(root, gGuestRoot, guestLength) || (root[guestLength] && root[guestLength] != '/')) return NULL;
     NSString *path = @(root);
@@ -509,7 +519,7 @@ static CFURLRef shack_CFBundleCopyExecutableURL(CFBundleRef bundle) {
     NSString *candidate = [path stringByAppendingFormat:@"/Contents/MacOS/%@", name];
     struct stat st;
     size_t rootLength = strlen(root);
-    if (!realpath(candidate.fileSystemRepresentation, executable) ||
+    if (!realPath(candidate.fileSystemRepresentation, executable) ||
         strncmp(executable, root, rootLength) || executable[rootLength] != '/' ||
         stat(executable, &st) || !S_ISREG(st.st_mode)) return NULL;
     // Keep the data path here; shack_dlopen redirects it to the signed private copy.
@@ -644,7 +654,7 @@ void *ShackDlopen(const char *p, int mode, void *caller) {
     char real[PATH_MAX], alt[PATH_MAX], cased[PATH_MAX]; struct stat st; size_t n = strlen(gGuestRoot);
     // Stray asks for libAPEXFramework.dylib and ships libApexFramework.dylib: same case fallback as file opens.
     if (p && o_stat(p, &st) != 0 && ShackResolveCase(p, cased, sizeof cased)) p = cased;
-    if (p && realpath(p, real) && !strncmp(real, gGuestRoot, n) && real[n] == '/'
+    if (p && realPath(p, real) && !strncmp(real, gGuestRoot, n) && real[n] == '/'
         && (size_t)snprintf(alt, sizeof alt, "%s%s", gGuestCode, real + n) < sizeof alt && o_stat(alt, &st) == 0) {
         fprintf(stderr, "[MacShack] dlopen %s -> prepared code\n", real + n + 1);
         p = alt;
@@ -740,7 +750,7 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
         gGuestBundle = [NSBundle bundleWithPath:bundlePath];
         gGuestCFBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:bundlePath]);
         strlcpy(gGuestExec, execPath.fileSystemRepresentation, sizeof gGuestExec);
-        realpath(bundlePath.fileSystemRepresentation, gGuestRoot);
+        if (!realPath(bundlePath.fileSystemRepresentation, gGuestRoot)) strlcpy(gGuestRoot, bundlePath.fileSystemRepresentation, sizeof gGuestRoot);
         strlcpy(gHome, NSHomeDirectory().fileSystemRepresentation, sizeof gHome);   // /var/mobile/...; realpath: /private/var/...
         realpath(gHome, gHomeReal);
         realpath(codePath.fileSystemRepresentation, gGuestCode);

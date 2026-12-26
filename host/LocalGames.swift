@@ -9,6 +9,8 @@ import Foundation
 //   LocalGames/<Name>/game.json   written last: a folder without one is not a game
 //   LocalGames/.incoming/<id>/    a game on its way in, a Mac game too (Staging lists what is in it at once), or on its way out
 // One rule for kinds: a URL ending in .app is a Mac game, any other a Windows game's folder. Everything here blocks.
+// A game on the external drive (ShackDrive.h) has only its record here, a Mac game's in LocalGames/<Name>.app with its Info.plist
+// and icon: Game is on the drive. Nothing here writes there, and Delete has no path to it.
 //
 // Saves. Beside a program lie two kinds, which never mix. Written: by the game here; it wins over a file of that name in a new
 // version. Brought along: it came with the game (from a PC, say), says by its name that it is a save, and was not changed
@@ -24,6 +26,13 @@ struct WindowsGame: Codable, Equatable {
     var added = Date()        // no file that came with the game is newer
     var alone = false         // one .exe, nothing beside it
     var installer: Bool?      // for then, never set yet: its next start installs
+    var drive: Drive?         // on the external drive; exe is as if Game were here
+
+    struct Drive: Codable, Equatable {
+        var library: String   // ShackDrive's id: which folder on which drive
+        var item: String      // the game's folder or .app right inside it
+        var jit = false, intel = false      // a Mac game's, for its badge
+    }
 }
 
 enum LocalGames {
@@ -302,7 +311,6 @@ enum LocalGames {
         // What comes along: not the folders around the game. Of a Mac game with only notes beside it, the .app; another .app never.
         let path = program.path.parts, depth = program.mac ? path.count - 1 : source.depth(of: path, among: choice.map(\.path.parts))
         let above = path[..<depth], top = path[depth], all = source.files.map { ($0, $0.path.parts) }.filter { $1.starts(with: above) }
-        func isApp(_ name: String) -> Bool { name.lowercased().hasSuffix(".app") }
         let isAlone = program.mac && all.allSatisfy { isApp($1[depth]) || $1.count == depth + 1 && isNote($0) }
         func isWanted(_ path: [String]) -> Bool {
             path.count > depth && path.starts(with: above) && (!program.mac || path[depth] == top || !isAlone && !isApp(path[depth]))
@@ -320,7 +328,7 @@ enum LocalGames {
             let gog = above + [top, "Contents", "Resources", "game"]        // GOG's app has the game's own in it
             let app = all.first { $1.count > gog.count && $1.starts(with: gog) && isApp($1[gog.count]) }?.1[gog.count] ?? top
             title = String(app.dropLast(4))
-            if exists(staging.deletingLastPathComponent().appendingPathComponent("Games/" + app)) {
+            if exists(staging.deletingLastPathComponent().appendingPathComponent("Games/" + app)) || windows(at: root(group).appendingPathComponent(app)) != nil {
                 throw Failure("“\(title)” is already in Local Games. Delete it there to add it again; its saves stay.")
             }
             if exists(place) { throw Failure("“\(title)” is already in MacShack's Staging folder. Prepare it or delete it there.") }
@@ -367,7 +375,7 @@ enum LocalGames {
         try FileManager.default.createDirectory(at: ready, withIntermediateDirectories: true)
         leaveOutOfBackups(new)
         try FileManager.default.moveItem(at: new, to: ready.appendingPathComponent("Game"))
-        drawIcon(from: "Game/" + start, at: ready)
+        drawIcon(from: ready.path + "/Game/" + start, at: ready)
         try JSONEncoder().encode(came.filter { !written.contains($0) } + brought).write(to: ready.appendingPathComponent("files.json"), options: .atomic)
         try write(WindowsGame(exe: "Game/" + start, alone: came.count == 1), at: ready)
         try takeOut(place, to: ready.appendingPathComponent("old"))
@@ -379,14 +387,79 @@ enum LocalGames {
         return place
     }
 
+    // The games right inside the folder on the external drive that are not in the list yet: a folder or an .app each. Only read
+    // there. games: MacShack's Mac games, whose names are taken. kind: what ShackInstaller says of an .app. left: what was not
+    // added, and why.
+    static func addNew(from drive: URL, library: String, engine: URL?, group: URL, games: URL,
+                       kind: (_ app: String) -> (jit: Bool, intel: Bool)) throws -> (added: [String], left: [String]) {
+        let known = Set(list(group).values.compactMap(\.drive).filter { $0.library == library }.map(\.item))
+        var added: [String] = [], left: [String] = []
+        for item in try FileManager.default.contentsOfDirectory(atPath: drive.path).sorted(using: .localizedStandard) where !item.hasPrefix(".") && !known.contains(item) {
+            let picked = drive.appendingPathComponent(item, isDirectory: true)
+            var info = stat()
+            guard stat(picked.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { continue }
+            do {
+                let one: GameChoice.Program
+                switch look(at: picked, engine: engine, tapped: nil) {
+                case .games(let all): one = all[0]          // Choose Program… has the others
+                case .needsFiles(let program, _): one = program
+                case .installer(let program): throw Failure("“\(program.path.parts.last!)” looks like an installer. MacShack can't run installers yet.")
+                case .nothing(let why): throw Failure(why == notOneGame ? "It holds many games, or none. Only folders right inside the one you chose count." : why)
+                }
+                let its = WindowsGame.Drive(library: library, item: item), base = isApp(item) ? drive : picked
+                added.append(try one.mac ? addMac(one.path, in: base, its, group, games, kind) : addWindows(one.path, in: base, its, group))
+            } catch { left.append("“\(item)”: \(error.localizedDescription)") }
+        }
+        return (added, left)
+    }
+    private static func addWindows(_ exe: String, in base: URL, _ its: WindowsGame.Drive, _ group: URL) throws -> String {
+        if exe.utf8.count > 460 { throw Failure("Its folders have too long names for MacShack's Windows engine.") }
+        // A name with a game is taken. What a removed one left there, its C: drive, is this one's again.
+        let title = GameChoice.name(its.item, program: exe)
+        var game = folder(title, group), number = 2
+        while exists(game.appendingPathComponent("game.json")) { (game, number) = (folder("\(title) \(number)", group), number + 1) }
+        try FileManager.default.createDirectory(at: game, withIntermediateDirectories: true)
+        drawIcon(from: base.path + "/" + exe, at: game)
+        try write(WindowsGame(exe: "Game/" + exe, drive: its), at: game)
+        return name(of: game)
+    }
+    private static func addMac(_ path: String, in base: URL, _ its: WindowsGame.Drive, _ group: URL, _ games: URL,
+                               _ kind: (String) -> (jit: Bool, intel: Bool)) throws -> String {
+        let fm = FileManager.default, picked = base.appendingPathComponent(path, isDirectory: true)
+        // GOG's app has the game's own in it
+        let inner = StagedFolder.gogGame(in: picked).map { "/Contents/Resources/game/" + $0.lastPathComponent } ?? ""
+        let app = URL(fileURLWithPath: picked.path + inner, isDirectory: true), title = String(app.lastPathComponent.dropLast(4))
+        let game = folder(title + ".app", group)
+        // Its name is also the key of its prepared code and settings
+        if exists(game.appendingPathComponent("game.json")) || exists(games.appendingPathComponent(title + ".app")) {
+            throw Failure("“\(title)” is already in Local Games.")
+        }
+        guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else { throw Failure("Its Info.plist can't be read.") }
+        let resources = game.appendingPathComponent("Contents/Resources", isDirectory: true)
+        try remove(game.appendingPathComponent("Contents"))
+        try fm.createDirectory(at: resources, withIntermediateDirectories: true)
+        try copy(app.path + "/Contents/Info.plist", to: game.path + "/Contents/Info.plist")
+        if var icon = info["CFBundleIconFile"] as? String, !icon.isEmpty, !icon.contains("/") {
+            if (icon as NSString).pathExtension.isEmpty { icon += ".icns" }
+            try? copy(app.path + "/Contents/Resources/" + icon, to: resources.path + "/" + icon)
+        }
+        // By this folder a Unity game is told, for its default arguments (AutoConfig, ShackGuestArgs)
+        if exists(app.appendingPathComponent("Contents/Resources/Data")) { try fm.createDirectory(at: resources.appendingPathComponent("Data"), withIntermediateDirectories: true) }
+        var its = its
+        (its.jit, its.intel) = kind(app.path)
+        try write(WindowsGame(exe: "Game/" + path + inner, drive: its), at: game)
+        return title
+    }
+    private static func isApp(_ name: String) -> Bool { name.lowercased().hasSuffix(".app") }
+    private static func folder(_ name: String, _ group: URL) -> URL {
+        root(group).appendingPathComponent(names(in: root(group)).first { $0.compare(name, options: .caseInsensitive) == .orderedSame } ?? name, isDirectory: true)
+    }
+
     // The folder for a name. .replace: also one with only a deleted game's saves in it. Names are the same in any case and
     // Unicode form, as some disks have it. first: the name before a second download got its number. The game there is asked
     // about when it has this program too (exe; nil: a lone .exe, which has the number itself): a new version of it, or a sequel.
     private static func place(_ title: String, first: String, _ exe: String?, _ clash: Clash, _ group: URL) throws -> URL {
-        let all = names(in: root(group))
-        func folder(_ name: String) -> URL {
-            root(group).appendingPathComponent(all.first { $0.compare(name, options: .caseInsensitive) == .orderedSame } ?? name, isDirectory: true)
-        }
+        func folder(_ name: String) -> URL { self.folder(name, group) }
         func there(_ game: URL) -> String? { ["game.json", "pfx", "Kept"].first { exists(game.appendingPathComponent($0)) } }
         var game = folder(title), number = 2
         if clash != .keepBoth, there(game) == nil, let its = there(folder(first)),
@@ -400,30 +473,42 @@ enum LocalGames {
 
     // MARK: a game that is there
 
-    static func programs(of game: URL) -> [String] {       // for Choose Program…, as WindowsGame.exe spells them
-        guard let source = try? Source(game.appendingPathComponent("Game", isDirectory: true)) else { return [] }
+    // Where a game's Game is; drive: the folder on the external drive, for a game that is there.
+    private static func files(of game: URL, _ drive: URL?) -> URL? {
+        guard let its = windows(at: game)?.drive else { return game.appendingPathComponent("Game", isDirectory: true) }
+        return isApp(its.item) ? drive : drive?.appendingPathComponent(its.item, isDirectory: true)
+    }
+    // The whole path of its program (a Mac game's .app), if that is there.
+    static func program(of game: URL, drive: URL? = nil) -> String? {
+        guard let record = windows(at: game), let exe = record.exe else { return nil }
+        let path = record.drive == nil ? game.path + "/" + exe : files(of: game, drive).map { $0.path + exe.dropFirst("Game".count) }
+        return path.flatMap { exists(URL(fileURLWithPath: $0)) ? $0 : nil }
+    }
+
+    static func programs(of game: URL, drive: URL? = nil) -> [String] {       // for Choose Program…, as WindowsGame.exe spells them
+        guard let top = files(of: game, drive), let source = try? Source(top) else { return [] }
         let likely = GameChoice.programs(source.files, named: name(of: game)).filter { !$0.mac }.map(\.path)
         let all = source.files.map(\.path).filter { $0.lowercased().hasSuffix(".exe") && !likely.contains($0) }
-        return (likely + all.sorted { ($0.parts.count, $0) < ($1.parts.count, $1) }).map { "Game/" + $0 }.filter { canRun(game.path + "/" + $0) }
+        return (likely + all.sorted { ($0.parts.count, $0) < ($1.parts.count, $1) }).filter { canRun(top.path + "/" + $0) }.map { "Game/" + $0 }
     }
     private static func canRun(_ program: String) -> Bool {
         if case .no? = verdict(program) { return false }
         return true
     }
-    static func choose(_ exe: String, at game: URL) throws {
+    static func choose(_ exe: String, at game: URL, drive: URL? = nil) throws {
         guard var record = windows(at: game) else { return }
         record.exe = exe
         try write(record, at: game)
-        drawIcon(from: exe, at: game)
+        drawIcon(from: program(of: game, drive: drive), at: game)
     }
     private static func write(_ record: WindowsGame, at game: URL) throws {
         try JSONEncoder().encode(record).write(to: game.appendingPathComponent("game.json"), options: .atomic)
     }
     // The tile's picture. Without one it shows the game's name.
-    private static func drawIcon(from exe: String, at game: URL) {
+    private static func drawIcon(from program: String?, at game: URL) {
         let icon = game.appendingPathComponent("icon.png")
         try? remove(icon)
-        try? read(game.path + "/" + exe)?.icon()?.write(to: icon, options: .atomic)
+        if let program { try? read(program)?.icon()?.write(to: icon, options: .atomic) }
     }
 
     static func delete(_ game: URL, saves: Bool) throws {      // saves: they go too
@@ -500,13 +585,13 @@ enum LocalGames {
     }()
 
     // What MacShack Play is asked (ShackPlayStart "run"); nil: its program is gone.
-    static func query(at game: URL, engine: String, screen: String, fps: String) -> [String: String]? {
-        guard let exe = windows(at: game)?.exe, exists(game.appendingPathComponent(exe)) else { return nil }
+    static func query(at game: URL, drive: URL? = nil, engine: String, screen: String, fps: String) -> [String: String]? {
+        guard let record = windows(at: game), let exe = record.exe, let program = program(of: game, drive: drive) else { return nil }
         // Play links one folder into the C: drive it starts: the files as picked, or an installed game's own folder.
         let parts = exe.parts, shared = ["program files", "program files (x86)", "games", "gog games"]
         let deep = parts[0] != "pfx" ? 1 : parts.count > 3 && shared.contains(parts[2].lowercased()) ? 4 : 3
-        let program = game.path + "/" + exe, folder = (program as NSString).deletingLastPathComponent
-        let install = game.path + "/" + parts.prefix(min(deep, parts.count - 1)).joined(separator: "/")
+        let folder = (program as NSString).deletingLastPathComponent
+        let install = record.drive != nil ? files(of: game, drive)!.path : game.path + "/" + parts.prefix(min(deep, parts.count - 1)).joined(separator: "/")
         // Split at spaces by Play. The first three: windows without 3D show too (but none that fills the screen); the game
         // isn't over while a program that it started runs, nor before its C: drive is written.
         let options = ["MADEIRA_GAME_WINDOWS=1", "MADEIRA_WAIT_CHILDREN=1", "MADEIRA_WAIT_SYSTEM_END=1"]
@@ -514,6 +599,7 @@ enum LocalGames {
         var query = ["exe": program, "install": install, "compat": game.path, "engine": engine, "options": options.joined(separator: " "),
                      "args": isGodot4(folder, parts.last!) ? "--rendering-driver opengl3" : ""]     // its default, Vulkan, isn't here
         if folder != install { query["workdir"] = folder }
+        if record.drive != nil { query["drive"] = "1" }     // Play opens it first
         return query
     }
     private static func isGodot4(_ folder: String, _ file: String) -> Bool {
