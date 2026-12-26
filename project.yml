@@ -420,10 +420,15 @@ targets:
           set -e
           source "$SRCROOT/vendor/Python.xcframework/build/utils.sh"
           install_python vendor/Python.xcframework
-          # Python's test suite, IDLE, Tk and pip's bootstrap are of no use here: 190 MB of the standard library's 240.
+          # Python's test suite with its C modules, IDLE, Tk and pip's bootstrap are of no use here, nor is the .opt-1 and
+          # .opt-2 bytecode, which only `python -O` reads: 215 MB of the standard library's 240.
           for d in "$CODESIGNING_FOLDER_PATH"/python/lib/python3.*/; do
             rm -rf "$d"test "$d"idlelib "$d"tkinter "$d"turtledemo "$d"ensurepip
+            rm -rf "$d"lib-dynload/_test* "$d"lib-dynload/_ctypes_test* "$d"lib-dynload/_xxtestfuzz* "$d"lib-dynload/xx*
+            find "$d" -name '*.opt-[12].pyc' -delete
           done
+          FW="$CODESIGNING_FOLDER_PATH/Frameworks"
+          rm -rf "$FW"/_test*.framework "$FW"/_ctypes_test.framework "$FW"/_xxtestfuzz.framework "$FW"/xx*.framework
           # pycryptodomex (prep/python/fetch_pycryptodomex.sh), whose AES legendary needs, is native code signed with
           # the app: into the Python home's site-packages, where site finds it, its libraries made frameworks as the
           # standard library's are. It is built for devices only.
