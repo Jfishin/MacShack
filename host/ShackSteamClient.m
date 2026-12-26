@@ -125,21 +125,6 @@ static void *helperCreateWindowWithProperties(uint32_t props) {
     return window;
 }
 
-// A program's private steamclient (steamclient_<letter>, prepared beside steam_osx's) loaded with load, its imports
-// rebound to the program's own answers (pid; a game's environment too). NULL when it is not prepared.
-static void *loadPrivateSteamclient(void *(*load)(const char *, int), int mode, char letter, struct rebinding *r, size_t n) {
-    NSString *name = [NSString stringWithFormat:@"steamclient_%c.dylib", letter];
-    void *handle = load([gCode stringByAppendingPathComponent:[@"Contents/MacOS" stringByAppendingPathComponent:name]].fileSystemRepresentation, mode);
-    for (uint32_t i = 0; handle && n && i < _dyld_image_count(); i++)
-        if ([@(_dyld_get_image_name(i)).lastPathComponent isEqualToString:name])
-            rebind_symbols_image((void *)_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i), r, n);
-    return handle;
-}
-static BOOL isSteamclientPath(const char *path) {
-    const char *base = path ? strrchr(path, '/') : NULL;
-    return base && !strcmp(base, "/steamclient.dylib");
-}
-
 // Steam Helper's own Steam API (linked into it) loads steamclient as a separate process would. steam_osx's steamclient,
 // the same globals, failed its init (IPC names collide, one pid) and its cleanup's BShutdownIfAllPipesClosed shut down
 // steam_osx's file writer (the sign-in in local.vdf was never saved again). It gets a private copy, steamclient_h,
@@ -150,14 +135,16 @@ static BOOL isSteamclientPath(const char *path) {
 static void *(*helperOrigDlopen)(const char *, int);
 static pid_t helperPid(void) { return kHelperPid; }
 static void *helperDlopen(const char *path, int mode) {
-    if (isSteamclientPath(path)) {
-        void *handle = loadPrivateSteamclient(helperOrigDlopen, mode, 'h',
-            (struct rebinding[]){{"getpid", helperPid, NULL}, {"ThreadGetCurrentProcessId", helperPid, NULL}}, 2);
-        static dispatch_once_t once;   // it retries every second when refused: said once
-        dispatch_once(&once, ^{ say(handle ? @"Steam Helper's Steam API: its own steamclient_h" : @"Steam Helper's Steam API: no steamclient_h, refused"); });
-        return handle;
-    }
-    return helperOrigDlopen(path, mode);
+    const char *base = path ? strrchr(path, '/') : NULL;
+    if (!base || strcmp(base, "/steamclient.dylib")) return helperOrigDlopen(path, mode);
+    void *handle = helperOrigDlopen([gCode stringByAppendingPathComponent:@"Contents/MacOS/steamclient_h.dylib"].fileSystemRepresentation, mode);
+    for (uint32_t i = 0; handle && i < _dyld_image_count(); i++)
+        if ([@(_dyld_get_image_name(i)).lastPathComponent isEqualToString:@"steamclient_h.dylib"])
+            rebind_symbols_image((void *)_dyld_get_image_header(i), _dyld_get_image_vmaddr_slide(i),
+                                 (struct rebinding[]){{"getpid", helperPid, NULL}, {"ThreadGetCurrentProcessId", helperPid, NULL}}, 2);
+    static dispatch_once_t once;   // it retries every second when refused: said once
+    dispatch_once(&once, ^{ say(handle ? @"Steam Helper's Steam API: its own steamclient_h" : @"Steam Helper's Steam API: no steamclient_h, refused"); });
+    return handle;
 }
 // The helper finds CEF's functions with dlsym (CEF's library loader); its browsers are learned for touch (ShackSteamTouch.m).
 static void *(*helperOrigDlsym)(void *, const char *);
