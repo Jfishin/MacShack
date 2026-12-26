@@ -1,11 +1,12 @@
 #import "ShackDrive.h"
-#import <stdatomic.h>
+#import <time.h>
 
 NSString *const ShackDriveMarker = @"MacShack Library.plist";
 NSErrorDomain const ShackDriveErrorDomain = @"ShackDrive";
 
 static NSURL *gOpen;           // the folder, access held
-static _Atomic bool gStuck;   // an earlier look at the drive has not come back
+static uint64_t gLooking;      // since when a look at the drive has been out (it may hang); 0: none. Under @synchronized(gLock)
+static NSObject *gLock;
 
 static BOOL fail(NSError **error, ShackDriveError code, NSString *words) {
     if (error) *error = [NSError errorWithDomain:ShackDriveErrorDomain code:code userInfo:@{NSLocalizedDescriptionKey: words}];
@@ -48,6 +49,7 @@ static NSURL *resolve(id saved, NSString *library, BOOL *stale) {
 }
 
 @implementation ShackDrive
++ (void)initialize { if (self == ShackDrive.class) gLock = [NSObject new]; }
 + (ShackDriveState)stateInGroup:(NSURL *)group {
     NSDictionary *r = record(group);
     return !r ? ShackDriveStateNone : r[@"play"] ? ShackDriveStateReady : ShackDriveStateHalf;
@@ -107,15 +109,20 @@ static NSURL *resolve(id saved, NSString *library, BOOL *stale) {
         __block NSURL *found = nil;
         __block BOOL stale = NO, over = NO;
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
-        NSObject *lock = [NSObject new];
-        if (!atomic_exchange(&gStuck, true)) {
+        uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+        BOOL look;
+        @synchronized (gLock) {   // one that has hung for 30 s is given up: the drive may be back
+            look = !gLooking || now - gLooking > 30 * NSEC_PER_SEC;
+            if (look) gLooking = now;
+        }
+        if (look) {
             dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{   // iOS may hang here when the drive is gone
                 BOOL old = NO;
                 NSURL *url = held && [markerID(held) isEqual:library] ? held : nil;
                 // Once both apps have been given the folder, either one's bookmark opens it in both.
                 url = url ?: resolve(r[play ? @"play" : @"mac"], library, &old) ?: resolve(r[play ? @"mac" : @"play"], library, &old);
-                @synchronized (lock) {
-                    atomic_store(&gStuck, false);
+                @synchronized (gLock) {
+                    if (gLooking == now) gLooking = 0;
                     if (!over) { found = url; stale = old; }
                     else if (url && url != held) [url stopAccessingSecurityScopedResource];   // nobody waits for it any more
                 }
@@ -123,7 +130,7 @@ static NSURL *resolve(id saved, NSString *library, BOOL *stale) {
             });
             dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC));
         }
-        @synchronized (lock) { over = YES; }
+        @synchronized (gLock) { over = YES; }
         if (!found) { fail(error, ShackDriveErrorCannotOpen, @"The external drive can't be opened."); return nil; }
         if (found != held) { [self close]; gOpen = found; }
         if (stale) {   // iOS asks for new ones; they work without, so a failure says nothing
