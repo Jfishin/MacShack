@@ -93,8 +93,8 @@ static NSString *busiestThreads(double secs) {
     return s;
 }
 
-// What decides the phone's power and heat besides the load line: the OS's power state, the display links the guests
-// drive (Chromium draws one frame per tick) and whether the Steam client sleeps behind a game.
+// What decides the phone's power and heat besides the load line: the OS's power state and the display links the guests
+// drive (Chromium draws one frame per tick).
 static _Atomic float gBattery = -1; static _Atomic int gBatteryState;
 static NSString *powerState(int secs) {
     static const char *thermal[] = {"nominal", "fair", "serious", "critical"};   // serious/critical: iOS throttles
@@ -102,14 +102,14 @@ static NSString *powerState(int secs) {
         UIDevice.currentDevice.batteryMonitoringEnabled = YES;
         gBattery = UIDevice.currentDevice.batteryLevel; gBatteryState = (int)UIDevice.currentDevice.batteryState;
     });
-    static uint64_t (*cvStats)(unsigned *, unsigned *); static dispatch_once_t once;
-    dispatch_once(&once, ^{ cvStats = (uint64_t (*)(unsigned *, unsigned *))dlsym(RTLD_DEFAULT, "ShackCVTakeStats"); });
-    unsigned running = 0, sleeping = 0; uint64_t ticks = cvStats ? cvStats(&running, &sleeping) : 0;
+    static uint64_t (*cvStats)(unsigned *); static dispatch_once_t once;
+    dispatch_once(&once, ^{ cvStats = (uint64_t (*)(unsigned *))dlsym(RTLD_DEFAULT, "ShackCVTakeStats"); });
+    unsigned running = 0; uint64_t ticks = cvStats ? cvStats(&running) : 0;
     int cap = ShackMetalFrameCap();
-    return [NSString stringWithFormat:@"thermal %s, low power %s, battery %.0f%%%s, cap %@, display links %u (%u asleep) %.0f ticks/s",
+    return [NSString stringWithFormat:@"thermal %s, low power %s, battery %.0f%%%s, cap %@, display links %u, %.0f ticks/s",
             thermal[NSProcessInfo.processInfo.thermalState & 3], NSProcessInfo.processInfo.isLowPowerModeEnabled ? "on" : "off",
             gBattery < 0 ? 0 : 100 * gBattery, gBatteryState == UIDeviceBatteryStateUnplugged ? " unplugged" : gBatteryState > 1 ? " charging" : "",
-            cap ? [NSString stringWithFormat:@"%d", cap] : @"off", running, sleeping, (double)ticks / secs];
+            cap ? [NSString stringWithFormat:@"%d", cap] : @"off", running, (double)ticks / secs];
 }
 
 void ShackWatchStart(BOOL fullWatch) {

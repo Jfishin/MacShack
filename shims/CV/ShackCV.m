@@ -4,7 +4,6 @@
 #import <UIKit/UIKit.h>
 #import <mach/mach_time.h>
 #import <stdatomic.h>
-#import <dlfcn.h>
 
 typedef uint32_t CGDirectDisplayID;
 typedef struct __CVDisplayLink *CVDisplayLinkRef;
@@ -51,9 +50,6 @@ __attribute__((visibility("default"))) double ShackCVRefreshRate(void) {
 static uint64_t TicksToNs(uint64_t t) { mach_timebase_info_data_t tb = Timebase(); return (uint64_t)((__uint128_t)t * tb.numer / tb.denom); }
 static uint64_t NsToTicks(uint64_t ns) { mach_timebase_info_data_t tb = Timebase(); return (uint64_t)((__uint128_t)ns * tb.denom / tb.numer); }
 
-// Sleeping: links made by code from an image whose path contains gSleeper (the Steam client's, while a game it started
-// has the screen) pause their CADisplayLink, so Chromium gets no frames to draw and its thread no wakeups.
-static char *gSleeper;   // guarded by @synchronized(gLinks)
 static NSHashTable *gLinks;   // every link, weak
 static _Atomic uint64_t gTickCount;   // callbacks made, for the host's power line
 
@@ -63,16 +59,12 @@ static _Atomic uint64_t gTickCount;   // callbacks made, for the host's power li
 @public
     CVDisplayLinkOutputCallback _callback; void *_context; CGDirectDisplayID _display;
     id _handler;   // CVDisplayLinkSetOutputHandler's block
-    atomic_bool _running; NSThread *_thread;
-    char _creator[512];   // image of the code that made the link
+    atomic_bool _running; NSThread *_thread;   // _thread and the running->thread decision guarded by @synchronized(self)
     CFRunLoopRef _runLoop;   // the link thread's, while it runs; guarded by @synchronized(self)
-    float _rate; BOOL _paused; CADisplayLink *_link;   // tick-thread only   // _thread and the running->thread decision guarded by @synchronized(self)
+    float _rate; CADisplayLink *_link;   // tick-thread only
 }
-// The rate and pause state the link should have now; on the link's thread.
+// The rate the link should have now; on the link's thread.
 - (void)apply {
-    BOOL sleep;
-    @synchronized (gLinks) { sleep = gSleeper && strstr(_creator, gSleeper); }
-    if (sleep != _paused) { _paused = sleep; _link.paused = sleep; }
     float want = (float)MaxFPS();
     if (want != _rate) { _rate = want; _link.preferredFrameRateRange = CAFrameRateRangeMake(want, want, want); }
 }
@@ -86,7 +78,7 @@ static _Atomic uint64_t gTickCount;   // callbacks made, for the host's power li
 - (void)tick:(CADisplayLink *)link {
     [self apply];
     CVDisplayLinkOutputCallback cb = _callback;
-    if (!atomic_load(&_running) || !cb || _paused) return;
+    if (!atomic_load(&_running) || !cb) return;
     double period = link.targetTimestamp - link.timestamp;
     if (period > 0 && CapFPS() == 0) gMeasuredFPS = round(1 / period);
     if (period <= 0) period = 1.0 / ShackCVRefreshRate();
@@ -121,38 +113,28 @@ static _Atomic uint64_t gTickCount;   // callbacks made, for the host's power li
         [_thread start];
     }
 }
-// A paused (sleeping) link never ticks, so its run loop is stopped to notice. A ticking one notices at its next tick and
-// stays reusable until then (Chromium stops and starts its link often).
-- (void)stop { @synchronized (self) { atomic_store(&_running, false); if (_runLoop && _paused) CFRunLoopStop(_runLoop); } }
+// Noticed at the next tick; the link stays reusable until then (Chromium stops and starts its link often).
+- (void)stop { atomic_store(&_running, false); }
 @end
 
-static void KickAll(void) {
+// The host's frame cap, live (0 = the panel's maximum).
+__attribute__((visibility("default"))) void ShackCVSetFrameRate(double fps) {
+    gCap = fps > 0 ? fps : 0;
     NSArray *links;
     @synchronized (gLinks) { links = gLinks.allObjects; }
     for (ShackDisplayLink *l in links) [l kick];
 }
-// The host's frame cap, live (0 = the panel's maximum).
-__attribute__((visibility("default"))) void ShackCVSetFrameRate(double fps) { gCap = fps > 0 ? fps : 0; KickAll(); }
-// Pauses the links made by code from images whose path contains `image` (NULL wakes them).
-__attribute__((visibility("default"))) void ShackCVSleepLinksOf(const char *image) {
-    @synchronized (gLinks) { free(gSleeper); gSleeper = image ? strdup(image) : NULL; }
-    KickAll();
-}
-// Callbacks since the last call; links running and sleeping now.
-__attribute__((visibility("default"))) uint64_t ShackCVTakeStats(unsigned *running, unsigned *sleeping) {
+// Callbacks since the last call; links running now.
+__attribute__((visibility("default"))) uint64_t ShackCVTakeStats(unsigned *running) {
     NSArray *links;
     @synchronized (gLinks) { links = gLinks.allObjects; }
-    unsigned r = 0, s = 0;
-    for (ShackDisplayLink *l in links) if (atomic_load(&l->_running)) { r++; s += l->_paused; }
-    if (running) *running = r;
-    if (sleeping) *sleeping = s;
+    *running = 0;
+    for (ShackDisplayLink *l in links) *running += atomic_load(&l->_running);
     return atomic_exchange(&gTickCount, 0);
 }
 
-static CVReturn Create(CGDirectDisplayID display, CVDisplayLinkRef *displayLinkOut, void *caller) {
+static CVReturn Create(CGDirectDisplayID display, CVDisplayLinkRef *displayLinkOut) {
     ShackDisplayLink *l = [ShackDisplayLink new]; l->_display = display;
-    Dl_info info;
-    if (dladdr(caller, &info) && info.dli_fname) strlcpy(l->_creator, info.dli_fname, sizeof l->_creator);
     static dispatch_once_t once; dispatch_once(&once, ^{ gLinks = [NSHashTable weakObjectsHashTable]; });
     @synchronized (gLinks) { [gLinks addObject:l]; }
     *displayLinkOut = (CVDisplayLinkRef)CFBridgingRetain(l);
@@ -161,7 +143,7 @@ static CVReturn Create(CGDirectDisplayID display, CVDisplayLinkRef *displayLinkO
 #define LINK(l) ((__bridge ShackDisplayLink *)(void *)(l))
 
 CVReturn CVDisplayLinkCreateWithActiveCGDisplays(CVDisplayLinkRef *displayLinkOut) {
-    return Create(1, displayLinkOut, __builtin_return_address(0));
+    return Create(1, displayLinkOut);
 }
 CVReturn CVDisplayLinkSetOutputCallback(CVDisplayLinkRef l, CVDisplayLinkOutputCallback callback, void *userInfo) {
     LINK(l)->_context = userInfo; LINK(l)->_callback = callback; return kCVReturnSuccess;
@@ -184,7 +166,7 @@ double CVDisplayLinkGetActualOutputVideoRefreshPeriod(CVDisplayLinkRef l) { retu
 CGDirectDisplayID CVDisplayLinkGetCurrentCGDisplay(CVDisplayLinkRef l) { return LINK(l)->_display; }
 CVReturn CVDisplayLinkSetCurrentCGDisplay(CVDisplayLinkRef l, CGDirectDisplayID displayID) { LINK(l)->_display = displayID; return kCVReturnSuccess; }
 CVReturn CVDisplayLinkCreateWithCGDisplay(CGDirectDisplayID displayID, CVDisplayLinkRef *displayLinkOut) {
-    return Create(displayID, displayLinkOut, __builtin_return_address(0));
+    return Create(displayID, displayLinkOut);
 }
 // Now, in the timestamps the link's callback gets (Chromium reads it between ticks).
 CVReturn CVDisplayLinkGetCurrentTime(CVDisplayLinkRef l, CVTimeStamp *outTime) {
