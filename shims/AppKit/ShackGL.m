@@ -6,7 +6,6 @@
 // depth calls, the RGBA swizzle, FBO 0); add translations when another guest's GL log shows errors.
 #define GLES_SILENCE_DEPRECATION 1
 #import "ShackAppKit.h"
-#import <ImageIO/ImageIO.h>
 #import <OpenGLES/EAGL.h>
 #import <OpenGLES/ES3/gl.h>
 #import <dlfcn.h>
@@ -22,7 +21,6 @@ SHACK_SAFETY_NET
 - (instancetype)initWithAttributes:(const uint32_t *)attribs { return enabled() ? [super init] : nil; }
 @end
 
-static void traceFrame(void);   // SHACK_GL_DRAWTRACE (below), at each present
 @interface NSOpenGLContext : NSObject @end
 @implementation NSOpenGLContext { EAGLContext *_ctx; CAEAGLLayer *_layer; NSView *_view; GLuint _fbo, _color, _depth; CGSize _size; GLint _interval; NSOpenGLPixelFormat *_format;
     GLuint _surface[3]; GLint _surfaceSize[2], _backing[2]; BOOL _backingOn; }
@@ -105,7 +103,6 @@ void ShackGLPresented(void) {   // every present, on the ES layer or on metalgld
     });
 }
 - (void)flushBuffer {
-    traceFrame();
     if (_size.width) {
         if (tLayerFBO == _surface[0] && _surface[0]) ShackGLSurfaceBlit(_surface, _surfaceSize, _fbo, (GLint)_size.width, (GLint)_size.height);
         GLint rb; glGetIntegerv(GL_RENDERBUFFER_BINDING, &rb);
@@ -267,18 +264,6 @@ static GLint renderable(GLint f) {   // 16-bit normalized formats ES lacks becom
     GLenum fmt = 0, type = 0; ShackGLTexAlloc(&f, &fmt, &type, (const void *)1);
     return f == GL_R32F ? GL_R16F : f == GL_RG32F ? GL_RG16F : f;
 }
-// SHACK_GL_TEXLOG=1: each 2D upload and the unpack state, written before the call (a bad guest buffer faults inside it).
-static void texLog(const char *what, GLenum t, GLint l, GLint f, GLsizei w, GLsizei h, GLenum fmt, GLenum type, const void *d) {
-    static int on = -1;
-    if (on < 0) on = getenv("SHACK_GL_TEXLOG") != NULL;
-    if (!on) return;
-    GLint align = 0, row = 0, skipP = 0, skipR = 0, pbo = 0;
-    glGetIntegerv(GL_UNPACK_ALIGNMENT, &align); glGetIntegerv(GL_UNPACK_ROW_LENGTH, &row);
-    glGetIntegerv(GL_UNPACK_SKIP_PIXELS, &skipP); glGetIntegerv(GL_UNPACK_SKIP_ROWS, &skipR);
-    glGetIntegerv(GL_PIXEL_UNPACK_BUFFER_BINDING, &pbo);
-    fprintf(stderr, "[ShackGL] %s t=%#x l=%d f=%#x %dx%d fmt=%#x type=%#x d=%p align=%d row=%d skip=%d,%d pbo=%d\n",
-            what, t, l, f, w, h, fmt, type, d, align, row, skipP, skipR, pbo);
-}
 // Bytes per pixel of a client-memory upload, 0 when unknown.
 static size_t pixelBytes(GLenum fmt, GLenum type) {
     size_t comps = fmt == GL_RGBA || fmt == 0x80E1 || fmt == 0x8D99 ? 4 : fmt == GL_RGB || fmt == 0x80E0 || fmt == 0x8D98 ? 3 : fmt == GL_RG || fmt == GL_LUMINANCE_ALPHA || fmt == 0x8228 ? 2
@@ -330,7 +315,6 @@ static void shack_glTexSubImage2D(GLenum t, GLint l, GLint x, GLint y, GLsizei w
     free(conv); free(pad);
 }
 static void shack_glTexImage2D(GLenum t, GLint l, GLint f, GLsizei w, GLsizei h, GLint b, GLenum fmt, GLenum type, const void *d) {
-    texLog("TexImage2D", t, l, f, w, h, fmt, type, d);
     void *pad = guardedSource(w, h, fmt, type, &d);
     void *conv = ShackGLRepack(w, h, &fmt, &type, &d);
     const void *data = d;   // an empty allocation (no pixels, no unpack buffer) gets ES's format and type for f
@@ -417,146 +401,11 @@ static void BaseVertexDraw(GLint baseVertex, void (^draw)(void)) {
         if (!pass) draw();
     }
 }
-// SHACK_GL_DRAWTRACE=<seconds>: one frame, the first presented that many seconds after the first: after each draw,
-// clear and blit, the draw framebuffer's first color attachment and its format, the viewport, the program, depth test,
-// blend, write mask and the pixel at the viewport's centre; with SHACK_GL_DRAWTRACE_DIR=<dir>, a 320-wide PNG of the
-// target after each call (trace-NNN.png, NNN as in the log). ponytail: slow (read-backs per call), one frame.
-extern void (*ShackGLTraceHook)(const char *what);   // ShackGLLegacy.m's draws call it too
-static double gTraceAt; static atomic_int gTraceState;   // 0 waiting, 1 tracing, 2 done
-static GLint tTraceVertex;   // the first vertex the traced draw reads (start + base vertex), set by the draw wrappers
-static void traceCall(const char *what) {
-    if (atomic_load(&gTraceState) != 1) return;
-    GLint fb = 0, rf = 0, vp[4] = {0}, prog = 0, type = 0, name = 0;
-    glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING, &fb); glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rf);
-    glGetIntegerv(GL_VIEWPORT, vp); glGetIntegerv(GL_CURRENT_PROGRAM, &prog);
-    glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE, &type);
-    if (type != GL_NONE) glGetFramebufferAttachmentParameteriv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_FRAMEBUFFER_ATTACHMENT_OBJECT_NAME, &name);
-    GLenum f = name > 0 && name < 8192 ? (type == GL_TEXTURE ? gTexFormat[name] : gRBFormat[name]) : 0;
-    BOOL fl = f == GL_RGBA16F || f == GL_RGB16F || f == GL_RG16F || f == GL_R16F || f == GL_RGBA32F || f == GL_RG32F || f == GL_R32F || f == GL_R11F_G11F_B10F;
-    float c[4] = {-1, -1, -1, -1};
-    GLint cx = vp[0] + vp[2] / 2, cy = vp[1] + vp[3] / 2;
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)fb);
-    if (type == GL_NONE) {}
-    else if (fl) glReadPixels(cx, cy, 1, 1, GL_RGBA, GL_FLOAT, c);
-    else { uint8_t b[4] = {0}; glReadPixels(cx, cy, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, b); for (int i = 0; i < 4; i++) c[i] = b[i] / 255.0f; }
-    GLenum err = glGetError();
-    static int nthumb; const char *dir = getenv("SHACK_GL_DRAWTRACE_DIR");   // a 320-wide PNG of the target after each call
-    if (dir && type != GL_NONE && vp[2] > 0 && vp[3] > 0 && vp[2] <= 4096 && vp[3] <= 4096) {
-        size_t w = (size_t)vp[2], h = (size_t)vp[3], tw = w < 320 ? w : 320, th = h * tw / w ? h * tw / w : 1;
-        void *px = malloc(w * h * (fl ? 16 : 4)); uint8_t *out = malloc(tw * th * 4);
-        if (px && out) {
-            glReadPixels(vp[0], vp[1], (GLsizei)w, (GLsizei)h, GL_RGBA, fl ? GL_FLOAT : GL_UNSIGNED_BYTE, px);
-            for (size_t y = 0; y < th; y++) for (size_t x = 0; x < tw; x++) {
-                size_t sx = x * w / tw, sy = (th - 1 - y) * h / th, o = (y * tw + x) * 4;   // GL rows are bottom-up
-                for (int k = 0; k < 3; k++) {
-                    float v = fl ? ((float *)px)[(sy * w + sx) * 4 + k] : ((uint8_t *)px)[(sy * w + sx) * 4 + k] / 255.0f;
-                    out[o + k] = (uint8_t)(255.0f * sqrtf(v < 0 ? 0 : v > 1 ? 1 : v));   // sqrt: dark HDR values become visible
-                }
-                out[o + 3] = 255;
-            }
-            CGColorSpaceRef cs = CGColorSpaceCreateDeviceRGB();
-            CGContextRef bc = CGBitmapContextCreate(out, tw, th, 8, tw * 4, cs, kCGImageAlphaNoneSkipLast);
-            CGImageRef img = bc ? CGBitmapContextCreateImage(bc) : NULL;
-            NSString *path = [NSString stringWithFormat:@"%s/trace-%03d.png", dir, nthumb];
-            CGImageDestinationRef dst = img ? CGImageDestinationCreateWithURL((__bridge CFURLRef)[NSURL fileURLWithPath:path], CFSTR("public.png"), 1, NULL) : NULL;
-            if (dst) { CGImageDestinationAddImage(dst, img, NULL); CGImageDestinationFinalize(dst); CFRelease(dst); }
-            if (img) CGImageRelease(img); if (bc) CGContextRelease(bc); CGColorSpaceRelease(cs);
-        }
-        free(px); free(out); glGetError();
-    }
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, (GLuint)rf);
-    GLboolean m[4] = {0}; glGetBooleanv(GL_COLOR_WRITEMASK, m);
-    GLint dfunc = 0; glGetIntegerv(GL_DEPTH_FUNC, &dfunc);
-    char units[200] = "", *u = units;   // what units 0-3 sample: 2D texture, its format, the sampler object and its min filter
-    GLint active = 0; glGetIntegerv(GL_ACTIVE_TEXTURE, &active);
-    for (GLuint i = 0; i < 4; i++) {
-        glActiveTexture(GL_TEXTURE0 + i);
-        GLint t = 0, smp = 0, minf = 0; glGetIntegerv(GL_TEXTURE_BINDING_2D, &t); glGetIntegerv(GL_SAMPLER_BINDING, &smp);
-        if (smp) glGetSamplerParameteriv((GLuint)smp, GL_TEXTURE_MIN_FILTER, &minf); else if (t) glGetTexParameteriv(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, &minf);
-        if (t || smp) u += snprintf(u, (size_t)(units + sizeof units - u), " u%u=%d/%#x/s%d/%#x", i, t, t > 0 && t < 8192 ? gTexFormat[t] : 0, smp, minf);
-    }
-    glActiveTexture((GLenum)active);
-    char attrs[600] = "", *a = attrs;   // enabled vertex attributes: buffer, size x type, stride, offset
-    for (GLuint i = 0; i < 8; i++) {
-        GLint on = 0, b = 0, sz = 0, ty = 0, st = 0; void *off = NULL;
-        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_ENABLED, &on); if (!on) continue;
-        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_BUFFER_BINDING, &b); glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_SIZE, &sz);
-        glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_TYPE, &ty); glGetVertexAttribiv(i, GL_VERTEX_ATTRIB_ARRAY_STRIDE, &st);
-        glGetVertexAttribPointerv(i, GL_VERTEX_ATTRIB_ARRAY_POINTER, &off);
-        a += snprintf(a, (size_t)(attrs + sizeof attrs - a), " a%u=b%d/%dx%#x/%d/%p", i, b, sz, ty, st, off);
-        if (i == 0 && b && ty == GL_FLOAT) {   // attribute 0's first vertex as stored in its buffer
-            GLint was = 0, bsize = 0; glGetIntegerv(GL_ARRAY_BUFFER_BINDING, &was);
-            glBindBuffer(GL_ARRAY_BUFFER, (GLuint)b); glGetBufferParameteriv(GL_ARRAY_BUFFER, GL_BUFFER_SIZE, &bsize);
-            intptr_t at = (intptr_t)off + (intptr_t)tTraceVertex * (st ? st : sz * 4);
-            const float *v = at >= 0 && at + 16 <= bsize ? glMapBufferRange(GL_ARRAY_BUFFER, (GLintptr)at, 16, GL_MAP_READ_BIT) : NULL;
-            if (v) { a += snprintf(a, (size_t)(attrs + sizeof attrs - a), "{v%d: %g %g %g %g of %d}", tTraceVertex, v[0], v[1], v[2], v[3], bsize); glUnmapBuffer(GL_ARRAY_BUFFER); }
-            glBindBuffer(GL_ARRAY_BUFFER, (GLuint)was); glGetError();
-        }
-    }
-    static uint8_t named[8192];   // each program's shaders, by the class name in their first "// X" comment line, once
-    if (prog > 0 && prog < 8192 && !named[prog]) {
-        named[prog] = 1;
-        GLuint sh[4]; GLsizei n = 0; glGetAttachedShaders((GLuint)prog, 4, &n, sh);
-        NSMutableString *names = [NSMutableString string];
-        for (GLsizei i = 0; i < n; i++) {
-            GLint len = 0; glGetShaderiv(sh[i], GL_SHADER_SOURCE_LENGTH, &len);
-            char *src = calloc((size_t)len + 1, 1); glGetShaderSource(sh[i], len + 1, NULL, src);
-            for (char *l = src; l && *l; l = strchr(l, '\n') ? strchr(l, '\n') + 1 : NULL)
-                if (!strncmp(l, "// ", 3) && l[3] >= 'A' && l[3] <= 'Z' && strncmp(l, "// Parameters", 13)) {
-                    char *e = strchr(l, '\n'); [names appendFormat:@" %.*s", (int)(e ? e - l - 3 : (long)strlen(l + 3)), l + 3]; break;
-                }
-            free(src);
-        }
-        fprintf(stderr, "[ShackGL] trace program %d:%s\n", prog, names.UTF8String);
-    }
-    if (prog > 0 && prog < 8192 && named[prog] < 2) {   // its vec4 uniforms' values, the first time it draws
-        named[prog] = 2;
-        GLint nu = 0; glGetProgramiv((GLuint)prog, GL_ACTIVE_UNIFORMS, &nu);
-        for (GLint u = 0; u < nu && u < 32; u++) {
-            char nm[64] = ""; GLint size = 0; GLenum ty = 0;
-            glGetActiveUniform((GLuint)prog, (GLuint)u, sizeof nm, NULL, &size, &ty, nm);
-            if (ty != GL_FLOAT_VEC4) continue;
-            char *br = strchr(nm, '['); if (br) *br = 0;
-            NSMutableString *v = [NSMutableString string];
-            for (GLint e = 0; e < size && e < 12; e++) {
-                char en[80]; snprintf(en, sizeof en, size > 1 ? "%s[%d]" : "%s", nm, e);
-                GLint loc = glGetUniformLocation((GLuint)prog, en); GLfloat f[4] = {0};
-                if (loc >= 0) glGetUniformfv((GLuint)prog, loc, f);
-                [v appendFormat:@" [%d]@%d=(%g %g %g %g)", e, loc, f[0], f[1], f[2], f[3]];
-            }
-            fprintf(stderr, "[ShackGL] trace program %d uniform %s[%d]:%s\n", prog, nm, size, v.UTF8String);
-        }
-    }
-    fprintf(stderr, "[ShackGL] trace %03d %s fb %d color0 %s %d fmt %#x vp %d,%d %dx%d prog %d depth %d/%#x blend %d mask %d%d%d%d centre %.3f %.3f %.3f %.3f%s%s%s\n",
-            nthumb++, what, fb, type == GL_TEXTURE ? "tex" : type == GL_RENDERBUFFER ? "rb" : "none", name, f, vp[0], vp[1], vp[2], vp[3], prog,
-            glIsEnabled(GL_DEPTH_TEST), dfunc, glIsEnabled(GL_BLEND), m[0], m[1], m[2], m[3], c[0], c[1], c[2], c[3], err ? " (read failed)" : "", units, attrs);
-}
-static void traceFrame(void) {   // at each present
-    static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        const char *e = getenv("SHACK_GL_DRAWTRACE");
-        if (e) { gTraceAt = CACurrentMediaTime() + atof(e); ShackGLTraceHook = traceCall; }
-    });
-    if (!gTraceAt) return;
-    int st = atomic_load(&gTraceState);
-    if (st == 1) { atomic_store(&gTraceState, 2); fprintf(stderr, "[ShackGL] drawtrace end\n"); }
-    else if (st == 0 && CACurrentMediaTime() >= gTraceAt) { atomic_store(&gTraceState, 1); fprintf(stderr, "[ShackGL] drawtrace begin\n"); }
-}
-static void shack_glBlitFramebuffer(GLint sx0, GLint sy0, GLint sx1, GLint sy1, GLint dx0, GLint dy0, GLint dx1, GLint dy1, GLbitfield mask, GLenum filter) {
-    glBlitFramebuffer(sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1, mask, filter);
-    if (ShackGLTraceHook) {
-        GLint rf = 0; glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &rf);
-        char what[96]; snprintf(what, sizeof what, "glBlitFramebuffer from fb %d %d,%d-%d,%d to %d,%d-%d,%d", rf, sx0, sy0, sx1, sy1, dx0, dy0, dx1, dy1);
-        ShackGLTraceHook(what);
-    }
-}
 static void shack_glDrawElementsBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLint baseVertex) {
     BaseVertexDraw(baseVertex, ^{ glDrawElements(mode, count, type, indices); });
-    if (ShackGLTraceHook) { tTraceVertex = baseVertex; ShackGLTraceHook("glDrawElementsBaseVertex"); }
 }
 static void shack_glDrawRangeElementsBaseVertex(GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void *indices, GLint baseVertex) {
     BaseVertexDraw(baseVertex, ^{ glDrawRangeElements(mode, start, end, count, type, indices); });
-    if (ShackGLTraceHook) { tTraceVertex = (GLint)start + baseVertex; ShackGLTraceHook("glDrawRangeElementsBaseVertex"); }
 }
 static void shack_glDrawElementsInstancedBaseVertex(GLenum mode, GLsizei count, GLenum type, const void *indices, GLsizei instances, GLint baseVertex) {
     BaseVertexDraw(baseVertex, ^{ glDrawElementsInstanced(mode, count, type, indices, instances); });
@@ -586,7 +435,6 @@ static void shack_glClear(GLbitfield mask) {
     static atomic_int checks;
     if (atomic_fetch_add(&checks, 1) < 2000) shack_glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER);
     glClear(mask);
-    if (ShackGLTraceHook) { char what[32]; snprintf(what, sizeof what, "glClear %#x", mask); ShackGLTraceHook(what); }
 }
 
 // Desktop entry points ES does not have resolve to a stub that returns 0 and logs its name when first called, not
@@ -625,7 +473,7 @@ void *ShackGLGetProcAddress(const char *name) {
         {"glTexStorage2D", shack_glTexStorage2D}, {"glTexStorage3D", shack_glTexStorage3D}, {"glRenderbufferStorage", shack_glRenderbufferStorage},
         {"glCompressedTexImage2D", shack_glCompressedTexImage2D}, {"glCompressedTexSubImage2D", shack_glCompressedTexSubImage2D},
         {"glCompressedTexImage3D", shack_glCompressedTexImage3D}, {"glCompressedTexSubImage3D", shack_glCompressedTexSubImage3D},
-        {"glCheckFramebufferStatus", shack_glCheckFramebufferStatus}, {"glClear", shack_glClear}, {"glBlitFramebuffer", shack_glBlitFramebuffer}, {"glGetBufferSubData", shack_glGetBufferSubData},
+        {"glCheckFramebufferStatus", shack_glCheckFramebufferStatus}, {"glClear", shack_glClear}, {"glGetBufferSubData", shack_glGetBufferSubData},
         {"glDrawElementsBaseVertex", shack_glDrawElementsBaseVertex}, {"glDrawRangeElementsBaseVertex", shack_glDrawRangeElementsBaseVertex},
         {"glDrawElementsInstancedBaseVertex", shack_glDrawElementsInstancedBaseVertex},
     };

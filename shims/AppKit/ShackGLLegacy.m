@@ -330,16 +330,13 @@ static void beginClientDraw(GLint *restoreProg) {
     glUseProgram(S.ffProg);
     glUniform1i(S.ffTexOn, S.tex2D[0]);
 }
-void (*ShackGLTraceHook)(const char *what);   // ShackGL.m's frame tracer (SHACK_GL_DRAWTRACE), after each draw
 static void shack_glDrawArrays(GLenum mode, GLint first, GLsizei count) {
     if (!S.anyClient) glDrawArrays(mode, first, count);
     else { GLint prog; beginClientDraw(&prog); glDrawArrays(mode, first, count); if (!prog) glUseProgram(0); }
-    if (ShackGLTraceHook) ShackGLTraceHook("glDrawArrays");
 }
 static void shack_glDrawElements(GLenum mode, GLsizei count, GLenum type, const void *idx) {
     if (!S.anyClient) glDrawElements(mode, count, type, idx);
     else { GLint prog; beginClientDraw(&prog); glDrawElements(mode, count, type, idx); if (!prog) glUseProgram(0); }
-    if (ShackGLTraceHook) ShackGLTraceHook("glDrawElements");
 }
 
 // ---- ARB shader objects (GLhandleARB is a pointer on macOS) ----

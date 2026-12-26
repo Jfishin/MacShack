@@ -332,7 +332,7 @@ static void DropSuperseded(SHQueue *q, SHValue *next) {
 // A new report: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
 static void Deliver(SHDevice *d, const uint8_t *next) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
-    uint64_t now = GuestTime(), sent = mach_absolute_time();
+    uint64_t now = GuestTime();
     SHClient *c = &d->c;
     if ((c->reportCB || c->reportTimeCB) && c->reportBuf) {
         CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
@@ -340,15 +340,6 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
         CFIndex n = MIN(c->reportLen, REPORT_LEN); NSData *copy = [NSData dataWithBytes:next length:REPORT_LEN]; NSUInteger gen = c->reportGen;
         Post(rl, mode, ^{
             if (!CopyIfCurrent(d, gen, buf, copy, n)) return;
-            static uint8_t seen[5];   // diagnostic: hat/button changes a client's report callback really got, when, how late
-            static int changes;
-            if (n >= 18 && memcmp(seen, buf + 13, 5) && changes++ < 400) {
-                memcpy(seen, buf + 13, 5);
-                time_t t = time(NULL); char hms[16]; strftime(hms, sizeof hms, "%H:%M:%S", localtime(&t));
-                mach_timebase_info_data_t tb; mach_timebase_info(&tb);
-                fprintf(stderr, "[ShackHID] %s report to %p after %.1f ms: hat %u buttons %02x %02x %02x %02x\n", hms, d,
-                        (double)(mach_absolute_time() - sent) * tb.numer / tb.denom / 1e6, buf[13], buf[14], buf[15], buf[16], buf[17]);
-            }
             if (cb) cb(ctx, kSuccess, (__bridge void *)d, 0 /* input */, 1, buf, n); else tcb(ctx, kSuccess, (__bridge void *)d, 0, 1, buf, n, now);
         });
     }
@@ -443,7 +434,6 @@ static void Detach(GCController *gc) {
     [gLock unlock];
 }
 static BOOL gPadsOff;   // SHACK_HID_GAMEPAD=0 (Unreal reads GameController itself)
-static BOOL gTap;       // SHACK_HID_TAP=1 (diagnostics): every pad taps D-pad right for 0.3 s every 3 s, a padless phone gets one
 static void Start(void) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{
@@ -469,7 +459,6 @@ static void Start(void) {
         }
         const char *pad = getenv("SHACK_HID_PAD");
         gPad = PadNamed(pad);
-        gTap = getenv("SHACK_HID_TAP") != NULL;
         const char *env = getenv("SHACK_HID_GAMEPAD");
         if (env && !strcmp(env, "0")) { gPadsOff = YES; fprintf(stderr, "[ShackHID] virtual gamepads off (SHACK_HID_GAMEPAD=0)\n"); return; }
 #ifdef SHACK_HID_TEST
@@ -479,22 +468,14 @@ static void Start(void) {
         [nc addObserverForName:GCControllerDidConnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { Attach(n.object); }];
         [nc addObserverForName:GCControllerDidDisconnectNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) { Detach(n.object); }];
         dispatch_async(dispatch_get_main_queue(), ^{ for (GCController *c in GCController.controllers) Attach(c); });
-        if (gTap) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-            [gLock lock];
-            if (!gDevices.count) { SHDevice *d = NewDevice(nil, 99); [gDevices addObject:d]; for (SHManager *m in gManagers) Announce(m); NotifyWatchers(d, NO); }
-            PollWhilePads();
-            fprintf(stderr, "[ShackHID] SHACK_HID_TAP: tapping D-pad right on %lu pad(s)\n", (unsigned long)gDevices.count);
-            [gLock unlock];
-        });
         // Poll at the Xbox pad's own 125 Hz report rate. Polling, not valueChangedHandler: a guest that also uses
         // GameController would replace (or have replaced) a handler on the same GCController object.
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_queue_create("shack.hid", DISPATCH_QUEUE_SERIAL));
         dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC, NSEC_PER_MSEC);
         dispatch_source_set_event_handler(timer, ^{
             [gLock lock];
-            BOOL tap = gTap && fmod(CFAbsoluteTimeGetCurrent(), 3) < 0.3;
             for (SHDevice *d in gDevices) {
-                PadInput in; Read(d->gc.extendedGamepad, &in); in.right |= tap;
+                PadInput in; Read(d->gc.extendedGamepad, &in);
                 uint8_t r[REPORT_LEN]; Encode(&in, r);
                 if (memcmp(r, d->report, REPORT_LEN)) Deliver(d, r);
             }
@@ -823,15 +804,6 @@ void IOHIDQueueScheduleWithRunLoop(void *q, CFRunLoopRef rl, CFStringRef mode) {
 void IOHIDQueueUnscheduleFromRunLoop(void *q, CFRunLoopRef rl, CFStringRef mode) { [gLock lock]; SetLoop(&Q(q)->rl, &Q(q)->mode, NULL, NULL); [gLock unlock]; }
 
 #ifdef SHACK_HID_TEST
-// SHACK_HID_FAKE=1 (Mac repro builds): a pad appears after 15 s and presses A for 0.3 s every 3 s.
-__attribute__((constructor)) static void FakePresses(void) {
-    if (!getenv("SHACK_HID_FAKE")) return;
-    [NSThread detachNewThreadWithBlock:^{
-        sleep(15); extern void *ShackHIDTestAddPad(void); extern void ShackHIDTestSet(void *, float, float, float, BOOL, BOOL, uint32_t);
-        void *d = ShackHIDTestAddPad(); fprintf(stderr, "[ShackHID] fake pad added\n");
-        for (;;) { sleep(3); fprintf(stderr, "[ShackHID] fake A down\n"); ShackHIDTestSet(d, 0, 0, 0, NO, NO, kA); usleep(300000); ShackHIDTestSet(d, 0, 0, 0, NO, NO, 0); }
-    }];
-}
 // The loader calls this on the main thread just before the game starts: pads that are already connected are registered
 // now, so the game's first HID scan sees them (a later pad reaches SDL2 only through NotifyWatchers); Attach from Start
 // is asynchronous and the main thread is busy loading the game's libraries at that moment.

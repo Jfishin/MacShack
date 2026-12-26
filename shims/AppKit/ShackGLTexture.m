@@ -76,22 +76,11 @@ static void bc4(const uint8_t *b, uint8_t out[16], int sign) {
     for (int i = 0; i < 16; i++) out[i] = (uint8_t)(int8_t)v[(idx >> (3 * i)) & 7];
 }
 
-// What the layer has converted, logged every 256 MB of output: decoded pixels are 4-8x the BC size, ASTC is 1-2x.
-static void countConverted(int astc, size_t in, size_t out) {
-    static _Atomic size_t decodedIn, decodedOut, astcIn, astcOut, total;
-    if (astc) { atomic_fetch_add(&astcIn, in); atomic_fetch_add(&astcOut, out); } else { atomic_fetch_add(&decodedIn, in); atomic_fetch_add(&decodedOut, out); }
-    size_t before = atomic_fetch_add(&total, out);
-    if ((before >> 28) != ((before + out) >> 28))
-        NSLog(@"[ShackGL] textures converted so far: ASTC %zu MB (from %zu MB of BC), RGBA8/R8/RG8 %zu MB (from %zu MB)",
-              atomic_load(&astcOut) >> 20, atomic_load(&astcIn) >> 20, atomic_load(&decodedOut) >> 20, atomic_load(&decodedIn) >> 20);
-}
-
 // Decodes a w x h region of blocks into tightly packed pixels of d->channels bytes each; returns malloc'd memory.
 void *ShackBCDecode(const ShackBCDecoded *d, const uint8_t *src, int w, int h) {
     int bw = (w + 3) / 4, bh = (h + 3) / 4, bs = d->bc == 1 || d->bc == 4 ? 8 : 16, ch = d->channels;
     uint8_t *px = malloc((size_t)w * (size_t)h * (size_t)ch);
     if (!px) return NULL;
-    countConverted(0, (size_t)((w + 3) / 4) * (size_t)((h + 3) / 4) * (size_t)bs, (size_t)w * (size_t)h * (size_t)ch);
     for (int by = 0; by < bh; by++)
         for (int bx = 0; bx < bw; bx++) {
             const uint8_t *b = src + ((size_t)by * (size_t)bw + (size_t)bx) * (size_t)bs;
@@ -149,7 +138,6 @@ static uint8_t *transcode(const ShackBCDecoded *d, const uint8_t *src, size_t bl
     };
     if (chunks > 2) dispatch_apply(chunks, DISPATCH_APPLY_AUTO, run);
     else for (size_t c = 0; c < chunks; c++) run(c);
-    countConverted(1, blocks * bs, blocks * 16);
     return out;
 }
 

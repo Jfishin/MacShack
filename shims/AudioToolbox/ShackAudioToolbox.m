@@ -88,19 +88,6 @@ static OSStatus Counted(void *ref, AudioUnitRenderActionFlags *flags, const Audi
     float peak = 0;
     if (io && io->mNumberBuffers) for (UInt32 i = 0; i < io->mBuffers[0].mDataByteSize / 4; i++) peak = fmaxf(peak, fabsf(((const float *)io->mBuffers[0].mData)[i]));
     if (peak > peakSince) peakSince = peak;   // ponytail: racy max, fine for a diagnostic
-    // SHACK_AUDIO_DUMP=1: the first 500 rendered buffers, raw, to Documents/Logs/audio-dump.raw (what the game wrote).
-    static FILE *dump; static int dumped = -1;
-    if (dumped < 0) {
-        dumped = 0;
-        if (getenv("SHACK_AUDIO_DUMP")) {
-            NSString *p = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs/audio-dump.raw"];
-            dump = fopen(p.fileSystemRepresentation, "wb");
-        }
-    }
-    if (dump && dumped < 500 && io && io->mNumberBuffers) {
-        fwrite(io->mBuffers[0].mData, 1, io->mBuffers[0].mDataByteSize, dump);
-        if (++dumped == 500) { fclose(dump); dump = NULL; }
-    }
     uint64_t now = clock_gettime_nsec_np(CLOCK_UPTIME_RAW), last = lastLog;
     // ponytail: NSLog on the render thread, once per 60 s.
     if (now - last >= 60000000000ull && atomic_compare_exchange_strong(&lastLog, &last, now)) {

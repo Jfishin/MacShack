@@ -117,8 +117,8 @@ static bool HasMarker(const NativeAPI *api, SecCertificateRef certificate, CFStr
     return present;
 }
 
-static bool ValidateSlice(const NativeAPI *api, CFURLRef path, Slice slice, unsigned index, bool wrongTeam) {
-    bool accepted = false, leafMarker = false, issuerMarker = false, teamMatch = false, wrongRejected = false;
+static bool ValidateSlice(const NativeAPI *api, CFURLRef path, Slice slice, unsigned index) {
+    bool accepted = false, leafMarker = false, issuerMarker = false, teamMatch = false;
     int offset = (int)slice.offset;
     CFNumberRef number = CFNumberCreate(NULL, kCFNumberIntType, &offset);
     CFDictionaryRef attributes = number ? CFDictionaryCreate(NULL, (const void **)&api->offsetKey,
@@ -149,11 +149,6 @@ static bool ValidateSlice(const NativeAPI *api, CFURLRef path, Slice slice, unsi
         !ReadTeam(CFArrayGetValueAtIndex(units, 0), ou)) goto done;
     teamMatch = strcmp(team, ou) == 0;
     if (!teamMatch) goto done;
-    if (wrongTeam) {
-        char wrong[11]; memcpy(wrong, team, sizeof wrong); wrong[0] = team[0] == 'A' ? 'B' : 'A';
-        wrongRejected = strcmp(wrong, ou) != 0;
-        if (!wrongRejected) goto done;
-    }
     leafMarker = HasMarker(api, leaf, CFSTR("1.2.840.113635.100.6.1.13"));
     issuerMarker = HasMarker(api, issuer, CFSTR("1.2.840.113635.100.6.2.6"));
     if (!leafMarker || !issuerMarker) goto done;
@@ -183,9 +178,9 @@ static bool ValidateSlice(const NativeAPI *api, CFURLRef path, Slice slice, unsi
     accepted = true;
 done:
     fprintf(stderr, "[ShackMacCodeTrust] slice=%u offset=0x%llx native=%d leafMarker=%d issuerMarker=%d "
-        "team=%s ou=%s teamMatch=%d wrongTeamRejected=%d probe=%d trust=%d accepted=%d\n",
+        "team=%s ou=%s teamMatch=%d trust=%d accepted=%d\n",
         index, (unsigned long long)slice.offset, (int)native, leafMarker, issuerMarker,
-        team, ou, teamMatch, wrongRejected, wrongTeam, (int)trustStatus, accepted);
+        team, ou, teamMatch, (int)trustStatus, accepted);
     if (evaluatedChain) CFRelease(evaluatedChain);
     if (error) CFRelease(error);
     if (now) CFRelease(now);
@@ -207,7 +202,7 @@ static bool SameFile(const struct stat *a, const struct stat *b) {
         a->st_ctimespec.tv_sec == b->st_ctimespec.tv_sec && a->st_ctimespec.tv_nsec == b->st_ctimespec.tv_nsec;
 }
 
-OSStatus ShackMacCodeTrustValidate(CFTypeRef originalCode, bool probeWrongTeam) {
+OSStatus ShackMacCodeTrustValidate(CFTypeRef originalCode) {
     const NativeAPI *api = Native();
     CFDictionaryRef info = NULL;
     int fd = -1;
@@ -228,12 +223,12 @@ OSStatus ShackMacCodeTrustValidate(CFTypeRef originalCode, bool probeWrongTeam) 
     if (fd < 0 || fstat(fd, &before) != 0 || !S_ISREG(before.st_mode) || before.st_size < 8 ||
         !ReadSlices(fd, (uint64_t)before.st_size, slices, &count)) goto done;
     for (unsigned i = 0; i < count; i++)
-        if (!ValidateSlice(api, url, slices[i], i, probeWrongTeam)) goto done;
+        if (!ValidateSlice(api, url, slices[i], i)) goto done;
     if (fstat(fd, &after) != 0 || stat(path, &named) != 0 || !SameFile(&before, &after) || !SameFile(&before, &named)) goto done;
     result = 0;
 done:
     if (fd >= 0) close(fd);
     if (info) CFRelease(info);
-    fprintf(stderr, "[ShackMacCodeTrust] result=%d wrongTeamProbe=%d\n", (int)result, probeWrongTeam);
+    fprintf(stderr, "[ShackMacCodeTrust] result=%d\n", (int)result);
     return result;
 }
