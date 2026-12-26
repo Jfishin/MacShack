@@ -640,7 +640,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     }); }
     if (query[@"steam"].length) note(@"%@", steamForWine());
     if (query[@"winedebug"].length) setenv("WINEDEBUG", query[@"winedebug"].UTF8String, 1);   // Wine's debug channels, for a diagnosis
-    note(@"%@", ShackVAReport(NO));
+    note(@"%@", ShackVAReport());
     NSString *install = query[@"install"], *compat = query[@"compat"];
     NSString *test = [MadeiraEngineDirectory() stringByAppendingPathComponent:exe];   // nil without the App Group
     BOOL testIsDirectory = NO,
@@ -954,7 +954,7 @@ static void runCore(NSUInteger seconds) {   // g_queue
     note(@"before giving back Madeira's hold: %@", addressSpace());
     MadeiraEngineReleasePoolSpace();
     note(@"after: %@", addressSpace());
-    note(@"%@", ShackVAReport(NO));
+    note(@"%@", ShackVAReport());
     BOOL met = meetMacShack();
     note(@"%@", homeLookups());
     note(@"%@", playLinks());
@@ -1043,7 +1043,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         backToMacShack();
         return;
     }
-    note(@"%@", ShackVAReport(NO));
+    note(@"%@", ShackVAReport());
     // The note's environment: MacShack's SHACK_* variables from a store's launch (Steam's or Heroic's), and Steam's own.
     NSDictionary<NSString *, NSString *> *env = [launch[@"env"] isKindOfClass:NSDictionary.class] ? launch[@"env"] : @{};
     for (NSString *key in env) if ([env[key] isKindOfClass:NSString.class]) setenv(key.UTF8String, env[key].UTF8String, 1);

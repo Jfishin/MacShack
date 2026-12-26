@@ -1,5 +1,4 @@
 #import "ShackLoader.h"
-#import "ShackJIT.h"
 #import "ShackSteamProbe.h"
 #import "ShackSteamSetup.h"
 #import "ShackArchive.h"

@@ -134,7 +134,7 @@ game thread without an autorelease pool leaks everything.
 | Check | Command |
 |---|---|
 | JIT script (Node standard library only) | `node host/probe/test_jit_script.js` |
-| Objective-C JIT compile check | `xcrun --sdk iphoneos clang -target arm64-apple-ios26.0 -fobjc-arc -fsyntax-only -Wall -Wextra host/ShackJIT.m` |
+| Objective-C JIT compile check | `xcrun --sdk iphoneos clang -target arm64-apple-ios26.0 -fobjc-arc -fsyntax-only -Wall -Wextra play/ShackJIT.m` |
 
 The built-in JIT: with `Documents/StikJIT/pairingFile.plist` on the device, a game that needs JIT starts the
 `MacShackJIT` extension (`jithelper/`, StikJIT framework in `vendor/StikJIT`), which runs `host/probe/macshack-jit.js`

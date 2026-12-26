@@ -1,14 +1,13 @@
 #import "ShackVAReport.h"
 #import <os/proc.h>
 #import <mach/mach.h>
-#import <sys/mman.h>
 
 extern int csops(pid_t pid, unsigned int ops, void *useraddr, size_t usersize);
 
 static NSString *gb(uint64_t v) { return [NSString stringWithFormat:@"%.1f GB", v / 1073741824.0]; }
 
 // Numbers to compare across devices and builds (usable band 448-512 GB on iOS 27 with increased-memory-limit).
-NSString *ShackVAReport(BOOL reserve) {
+NSString *ShackVAReport(void) {
     NSMutableString *o = [NSMutableString string];
     const uint64_t GB = 1ull << 30;
     mach_port_t task = mach_task_self();
@@ -53,26 +52,5 @@ NSString *ShackVAReport(BOOL reserve) {
         [o appendFormat:@"  0x%010lx-0x%010llx %9@  free (to max)\n", prevEnd, vi.max_address, gb(vi.max_address - prevEnd)];
     }
     [o appendFormat:@"free inside [min,max): %@\n", gb(freeTotal)];
-    if (!reserve) return o;
-
-    [o appendString:@"fixed 1 GB scan, 4 GB - 1 TB (vm_allocate FIXED, freed at once):"];
-    long run = -1;
-    for (uint64_t g = 4; g <= 1024; g++) {
-        vm_address_t a = (vm_address_t)(g * GB);
-        BOOL ok = g < 1024 && vm_allocate(task, &a, GB, VM_FLAGS_FIXED) == KERN_SUCCESS;
-        if (ok) vm_deallocate(task, a, GB);
-        if (ok && run < 0) run = (long)g;
-        if (!ok && run >= 0) { [o appendFormat:@" free %ld-%llu GB;", run, g]; run = -1; }
-    }
-    uint64_t lo = 0, hi = 1024;   // largest single reservation, in whole GB
-    while (lo < hi) {
-        uint64_t mid = (lo + hi + 1) / 2;
-        void *p = mmap(NULL, mid * GB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0);
-        if (p != MAP_FAILED) { munmap(p, mid * GB); lo = mid; } else hi = mid - 1;
-    }
-    static void *chunks[1024]; int k = 0;   // Apple's jumbo test: entitled processes reach >= 51 here
-    while (k < 1024 && (chunks[k] = mmap(NULL, GB, PROT_NONE, MAP_PRIVATE | MAP_ANON, -1, 0)) != MAP_FAILED) k++;
-    [o appendFormat:@"\nlargest single PROT_NONE mmap %llu GB; cumulative 1 GB mmaps %d\n", lo, k];
-    while (k) munmap(chunks[--k], GB);
     return o;
 }

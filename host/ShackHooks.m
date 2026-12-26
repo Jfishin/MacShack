@@ -1,4 +1,3 @@
-#import "ShackCFXML.h"
 #import "ShackHooks.h"
 #import "vendor/fishhook.h"
 #import "ShackSwap.h"
@@ -368,11 +367,6 @@ static CFTypeRef shack_IORegistryEntryCreateCFProperty(io_registry_entry_t e, CF
     if (isFake(e)) { id v = fakeProps(e)[k]; return v ? CFBridgingRetain(v) : NULL; }
     return orig_IORegistryEntryCreateCFProperty ? orig_IORegistryEntryCreateCFProperty(e, key, a, o) : NULL;
 }
-// An IOKit plug-in is a table of arm64 function pointers an x86 guest cannot call. Refused, a caller falls back or skips
-// the device: Feral's IndirectX (BioShock) skips each HID pad here and uses the IOHIDManager one (ShackHID.m).
-static kern_return_t shack_guest_IOCreatePlugInInterfaceForService(io_service_t s, CFUUIDRef type, CFUUIDRef iface, void ***out, SInt32 *score) {
-    return kIOReturnUnsupported;
-}
 static kern_return_t shack_IOObjectRelease(io_object_t o) { return isFake(o) ? KERN_SUCCESS : orig_IOObjectRelease(o); }
 static kern_return_t shack_IOObjectRetain(io_object_t o) { return isFake(o) ? KERN_SUCCESS : orig_IOObjectRetain(o); }
 
@@ -677,80 +671,6 @@ static void *shack_mmap(void *addr, size_t len, int prot, int flags, int fd, off
 static int (*orig_munmap)(void *, size_t);
 static int shack_munmap(void *addr, size_t len) { return ShackTrapJITOwns(addr) ? 0 : ShackSwapMunmap(addr, len, __builtin_return_address(0), orig_munmap); }
 
-// kCFURLHFSPathStyle: iOS's CoreFoundation answers NULL, macOS a colon path ("Macintosh HD:Users:me:Game:"). Feral's launcher
-// asks for one of its data folder and then takes the parent of the result, so NULL crashed it in CFURLCreateCopy....
-static CFStringRef shack_CFURLCopyFileSystemPath(CFURLRef url, CFURLPathStyle style) {
-    if (style != kCFURLHFSPathStyle) return CFURLCopyFileSystemPath(url, style);
-    CFStringRef posix = url ? CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle) : NULL;
-    if (!posix) return NULL;
-    NSMutableString *hfs = [NSMutableString stringWithString:@"Macintosh HD"];
-    for (NSString *part in [(__bridge NSString *)posix componentsSeparatedByString:@"/"]) if (part.length) [hfs appendFormat:@":%@", part];
-    if (CFURLHasDirectoryPath(url)) [hfs appendString:@":"];
-    CFRelease(posix);
-    return (CFStringRef)CFBridgingRetain(hfs);
-}
-
-// The other direction: an HFS path names the volume first ("Macintosh HD:Users:me:Game:"), and iOS's CoreFoundation would turn its
-// colons into slashes and keep the volume name (/Macintosh HD/Users/...), a path nothing has. A leading colon means relative.
-// An empty HFS path names nothing, not the root (FMOD's CD-audio probe builds one for a sound loaded from memory, asks CFURLGetFSRef
-// whether "<name>:.TOC.plist" exists, took our "/" for an audio CD and read a table that was never there).
-static NSString *PosixFromHFS(CFStringRef hfs) {
-    if (![(__bridge NSString *)hfs length]) return @"";
-    NSArray *parts = [(__bridge NSString *)hfs componentsSeparatedByString:@":"];
-    BOOL relative = [(__bridge NSString *)hfs hasPrefix:@":"];
-    NSMutableArray *kept = [NSMutableArray array];
-    for (NSUInteger i = relative ? 0 : 1; i < parts.count; i++) if ([parts[i] length]) [kept addObject:parts[i]];   // parts[0] is the volume
-    NSString *joined = [kept componentsJoinedByString:@"/"];
-    return relative ? joined : [@"/" stringByAppendingString:joined];
-}
-static CFURLRef shack_CFURLCreateWithFileSystemPath(CFAllocatorRef alloc, CFStringRef path, CFURLPathStyle style, Boolean dir) {
-    if (style != kCFURLHFSPathStyle || !path) return CFURLCreateWithFileSystemPath(alloc, path, style, dir);
-    return CFURLCreateWithFileSystemPath(alloc, (__bridge CFStringRef)PosixFromHFS(path), kCFURLPOSIXPathStyle, dir);
-}
-static CFURLRef shack_CFURLCreateWithFileSystemPathRelativeToBase(CFAllocatorRef alloc, CFStringRef path, CFURLPathStyle style, Boolean dir, CFURLRef base) {
-    if (style != kCFURLHFSPathStyle || !path) return CFURLCreateWithFileSystemPathRelativeToBase(alloc, path, style, dir, base);
-    return CFURLCreateWithFileSystemPathRelativeToBase(alloc, (__bridge CFStringRef)PosixFromHFS(path), kCFURLPOSIXPathStyle, dir, base);
-}
-
-// FSRefs are the Carbon shim's (ShackLegacy.m): the two CoreFoundation calls that convert between a ref and a URL live here.
-static CFURLRef shack_CFURLCreateFromFSRef(CFAllocatorRef alloc, const void *ref) {
-    NSString *(*path)(const void *) = dlsym(RTLD_DEFAULT, "ShackFSRefPath");
-    NSString *p = path ? path(ref) : nil;
-    if (!p) return NULL;
-    BOOL dir = NO; [NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir];
-    return CFURLCreateWithFileSystemPath(alloc, (__bridge CFStringRef)p, kCFURLPOSIXPathStyle, dir);
-}
-static Boolean shack_CFURLGetFSRef(CFURLRef url, void *ref) {
-    void (*make)(NSString *, void *) = dlsym(RTLD_DEFAULT, "ShackFSRefMake");
-    NSString *p = url ? CFBridgingRelease(CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle)) : nil;
-    if (!p || !make || ![NSFileManager.defaultManager fileExistsAtPath:p]) return false;
-    make(p, ref);
-    return true;
-}
-
-// OpenAL's GetProcAddress answers host arm64 addresses, and the guest jumps to them as x86 (Feral's alcASASetListener call faulted inside
-// OpenAL). Answer a thunk that crosses the bridge for the functions Feral looks up, and NULL for any other name.
-static void *AudioProcThunk(void *fn, const char *name) {
-    static uint64_t (*thunk)(const void *, const char *, const char *);   // libOcerz's; MacShack Play loads it for an Intel game
-    if (!thunk) thunk = (uint64_t (*)(const void *, const char *, const char *))dlsym(RTLD_DEFAULT, "ocerz_bridge_native_thunk");
-    static const struct { const char *name, *notation; } sigs[] = {
-        {"alcASASetListener", "i(upu)"}, {"alcASASetSource", "i(uupu)"}, {"alBufferDataStatic", "v(iipii)"},
-        {"alcMacOSXMixerMaxiumumBusses", "v(i)"},
-        {"alSourceAddNotification", "i(uuc{v(uup)}p)"}, {"alSourceRemoveNotification", "i(uuc{v(uup)}p)"}};
-    if (!fn || !name || !thunk) return NULL;
-    for (size_t i = 0; i < sizeof sigs / sizeof *sigs; i++)
-        if (!strcmp(name, sigs[i].name)) return (void *)thunk(fn, name, sigs[i].notation);
-    return NULL;
-}
-static void *shack_alcGetProcAddress(void *dev, const char *name) {
-    void *(*f)(void *, const char *) = dlsym(RTLD_DEFAULT, "alcGetProcAddress");
-    return f ? AudioProcThunk(f(dev, name), name) : NULL;
-}
-static void *shack_alGetProcAddress(const char *name) {
-    void *(*f)(const char *) = dlsym(RTLD_DEFAULT, "alGetProcAddress");
-    return f ? AudioProcThunk(f(name), name) : NULL;
-}
-
 static void *(*gGuestSymbolAnswer)(const char *name);
 void ShackHooksSetGuestSymbolAnswer(void *(*answer)(const char *name)) { gGuestSymbolAnswer = answer; }
 
@@ -778,14 +698,6 @@ void *ShackHookForGuestSymbol(const char *name) {
         {"IORegistryEntryCreateCFProperty", shack_IORegistryEntryCreateCFProperty},
         {"IORegistryEntryGetRegistryEntryID", shack_IORegistryEntryGetRegistryEntryID},
         {"IOObjectRelease", shack_IOObjectRelease}, {"IOObjectRetain", shack_IOObjectRetain},
-        {"IOCreatePlugInInterfaceForService", shack_guest_IOCreatePlugInInterfaceForService},
-        {"CFURLCopyFileSystemPath", shack_CFURLCopyFileSystemPath}, {"CFURLCreateWithFileSystemPath", shack_CFURLCreateWithFileSystemPath},
-        {"CFURLCreateWithFileSystemPathRelativeToBase", shack_CFURLCreateWithFileSystemPathRelativeToBase},
-        {"CFURLCreateFromFSRef", shack_CFURLCreateFromFSRef}, {"CFURLGetFSRef", shack_CFURLGetFSRef},
-        {"alcGetProcAddress", shack_alcGetProcAddress}, {"alGetProcAddress", shack_alGetProcAddress},
-        {"CFXMLTreeCreateFromData", CFXMLTreeCreateFromData}, {"CFXMLTreeGetNode", CFXMLTreeGetNode},   // iOS CoreFoundation has no CFXMLParser
-        {"CFXMLNodeGetString", CFXMLNodeGetString}, {"CFXMLNodeGetTypeCode", CFXMLNodeGetTypeCode},
-        {"CFXMLNodeGetInfoPtr", CFXMLNodeGetInfoPtr}, {"CFXMLNodeGetVersion", CFXMLNodeGetVersion},
     };
     if (!gGuestCFBundle) return NULL;   // before ShackHooksInstall the originals are not set yet
     // Desktop GL (SHACK_OPENGL=1): the same translations and ES functions an arm64 game gets through dlsym

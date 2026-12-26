@@ -5,7 +5,7 @@
 //   sim() { xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -w -fobjc-arc "$@"; }
 //   sim -dynamiclib shims/OpenGL/ShackOpenGL.c -o /tmp/libShackOpenGL.dylib &&
 //   sim -dynamiclib -DDRIVER host/probe/test_gl_framework.m -o /tmp/libmetalgldrv.dylib &&
-//   sim -Ihost shims/AppKit/*.m shims/AppKit/ShackASTC.c host/ShackHooks.m host/ShackCFXML.m host/ShackPrep.m host/ShackSwap.c \
+//   sim -Ihost shims/AppKit/*.m shims/AppKit/ShackASTC.c host/ShackHooks.m host/ShackPrep.m host/ShackSwap.c \
 //     host/ShackTrapJIT.c host/vendor/fishhook.c host/probe/test_gl_framework.m -framework UIKit -framework GameController \
 //     -framework IOKit -framework OpenGLES -framework ImageIO -framework CoreGraphics -framework QuartzCore \
 //     -framework Accelerate -Wl,-rpath,/tmp -o /tmp/t &&

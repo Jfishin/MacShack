@@ -274,9 +274,7 @@ targets:
     platform: iOS
     sources:
       - path: play
-      - path: host/ShackJIT.m
       - path: host/ShackPlayMach.m
-      - path: host/ShackVAReport.m
       - path: host/ShackSilence.m   # keeps an app running behind another one
       - path: host/vendor/fishhook.c
       - path: host/ShackTouchPad.m   # MacShack's on-screen pad (a GCController), polled like any pad
@@ -287,14 +285,12 @@ targets:
       # A Mac game's runtime: the game start MacShack uses for Local Games, and what it installs
       - path: host/ShackGameLaunch.m
       - path: host/ShackHooks.m
-      - path: host/ShackCFXML.m
       - path: host/ShackSwap.c
       - path: host/ShackTrapJIT.c
       - path: host/ShackMetal.m
       - path: host/ShackWatch.m
       - path: host/GuestArguments.swift
       - path: host/ShackHome.m   # the shared home: Library folders linked into the App Group
-      - path: host/ShackTranslated.m   # Intel games under AArchX
       - path: host/ShackPrep.m   # the host libraries AArchX's bridged calls open
     entitlements:
       path: play/MacShackPlay.entitlements
@@ -474,9 +470,6 @@ targets:
       - target: ShackCarbon
         link: true
         embed: false
-      - target: Ocerz
-        link: true
-        embed: false
       - target: ShackCG
         link: true
         embed: false
@@ -527,41 +520,17 @@ targets:
           bash "$SRCROOT/host/probe/build_probe_fixtures.sh"
         outputFiles:
           - $(SRCROOT)/host/probe/out/signing-fixture.dylib
-      - name: Build metalgldrv
-        script: |
-          bash "$SRCROOT/prep/metalgldrv/build.sh" "$PLATFORM_NAME" "$TARGET_TEMP_DIR/metalgldrv"
-        basedOnDependencyAnalysis: false
     postCompileScripts:
       - name: Embed Shack shim dylibs
         script: |
           FW="$TARGET_BUILD_DIR/$FRAMEWORKS_FOLDER_PATH"
           mkdir -p "$FW"
-          for d in "$BUILT_PRODUCTS_DIR"/libShack*.dylib "$BUILT_PRODUCTS_DIR"/libOcerz.dylib; do
+          for d in "$BUILT_PRODUCTS_DIR"/libShack*.dylib; do
             cp -f "$d" "$FW/" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$FW/$(basename "$d")" || exit 1
           done
-          # metalgldrv (prep/metalgldrv/README.md), when it was built: the OpenGL of SHACK_GL=metalgldrv games
-          if [ -f "$TARGET_TEMP_DIR/metalgldrv/libmetalgldrv.dylib" ]; then
-            cp -f "$TARGET_TEMP_DIR/metalgldrv/libmetalgldrv.dylib" "$FW/" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$FW/libmetalgldrv.dylib" || exit 1
-          fi
           # Prep outputs (the Mono catalog) live in build/, which a git worktree does not share: use the main checkout's.
           ART="$SRCROOT/build"
           [ -d "$ART/mono-catalog" ] || ART="$(git -C "$SRCROOT" rev-parse --path-format=absolute --git-common-dir)/../build"
-          # AArchX's API databases and x86 guest C++ runtime (built on the Mac: prep/aarchx/README.md). Data to
-          # AArchX's own loader, never loaded by dyld.
-          rm -rf "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX"
-          if [ -d "$SRCROOT/vendor/AArchX/runtime/apis/macos" ]; then
-            mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX"
-            cp -R "$SRCROOT/vendor/AArchX/runtime/apis" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/apis"
-            cp -R "$SRCROOT/vendor/AArchX/runtime/guest" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/guest"
-            # i386 games (m32): the i386 API databases (found as OCERZ_APIDB + "32") and the guest GNU C++ runtime
-            # (OCERZ_GUEST32_ROOT, set by ShackLoader)
-            if [ -d "$SRCROOT/vendor/AArchX/runtime/apis32/macos" ]; then
-              cp -R "$SRCROOT/vendor/AArchX/runtime/apis32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/apis32"
-              cp -R "$SRCROOT/vendor/AArchX/runtime/guest32" "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX/guest32"
-            fi
-          else
-            echo "warning: vendor/AArchX/runtime is missing (prep/aarchx/README.md): Intel Mac games will not start"
-          fi
           python3 "$SRCROOT/prep/unity-mono/prepare_catalog.py" "$ART/mono-catalog" "$FW/MonoRuntimes" "$EXPANDED_CODE_SIGN_IDENTITY" || exit 1
           # Guest Mach-Os (shackprep.py embed) ride in the host bundle, signed standalone; data stays in Documents.
           rm -rf "$FW/Guests"

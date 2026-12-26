@@ -1,8 +1,9 @@
 #import "ShackTranslated.h"
+#import "ShackCFXML.h"
 #import "ShackHooks.h"
-#import "ShackLoader.h"
 #import "ShackPrep.h"
 #import "vendor/fishhook.h"
+#import <IOKit/IOKitLib.h>
 #import <dlfcn.h>
 #import <mach-o/dyld.h>
 #import <pthread.h>
@@ -10,7 +11,7 @@
 
 // Intel games: AArchX (vendor/AArchX, libOcerz.dylib; prep/aarchx/README.md) translates the original x86_64
 // executable from Documents/Games. Its bridged calls open the same libraries prep maps arm64 games to.
-// libOcerz: linked by MacShack; MacShack Play loads it only for an Intel game, as its 86 MB of data would otherwise sit
+// libOcerz: MacShack Play loads it only for an Intel game, as its 86 MB of data would otherwise sit
 // in the address space Play keeps for a Windows program's JIT pool (MadeiraEngine.m).
 static void *ocerzSymbol(const char *name) {
     static void *lib;
@@ -23,12 +24,109 @@ static void *ocerzHostOpen(const char *installName) {
     return lib ? dlopen(lib.fileSystemRepresentation, RTLD_LAZY | RTLD_GLOBAL) : NULL;   // @rpath: this image's rpaths
 }
 
-static NSString *gHostBundlePath;   // MacShack.app, before ShackHooksInstall makes mainBundle the game
+static NSString *gHostBundlePath;   // MacShackPlay.app, before ShackHooksInstall makes mainBundle the game
 __attribute__((constructor)) static void captureHostBundlePath(void) { gHostBundlePath = NSBundle.mainBundle.bundlePath; }
+
+// An IOKit plug-in is a table of arm64 function pointers an x86 guest cannot call. Refused, a caller falls back or skips
+// the device: Feral's IndirectX (BioShock) skips each HID pad here and uses the IOHIDManager one (ShackHID.m).
+static kern_return_t shack_guest_IOCreatePlugInInterfaceForService(io_service_t s, CFUUIDRef type, CFUUIDRef iface, void ***out, SInt32 *score) {
+    return kIOReturnUnsupported;
+}
+
+// kCFURLHFSPathStyle: iOS's CoreFoundation answers NULL, macOS a colon path ("Macintosh HD:Users:me:Game:"). Feral's launcher
+// asks for one of its data folder and then takes the parent of the result, so NULL crashed it in CFURLCreateCopy....
+static CFStringRef shack_CFURLCopyFileSystemPath(CFURLRef url, CFURLPathStyle style) {
+    if (style != kCFURLHFSPathStyle) return CFURLCopyFileSystemPath(url, style);
+    CFStringRef posix = url ? CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle) : NULL;
+    if (!posix) return NULL;
+    NSMutableString *hfs = [NSMutableString stringWithString:@"Macintosh HD"];
+    for (NSString *part in [(__bridge NSString *)posix componentsSeparatedByString:@"/"]) if (part.length) [hfs appendFormat:@":%@", part];
+    if (CFURLHasDirectoryPath(url)) [hfs appendString:@":"];
+    CFRelease(posix);
+    return (CFStringRef)CFBridgingRetain(hfs);
+}
+
+// The other direction: an HFS path names the volume first ("Macintosh HD:Users:me:Game:"), and iOS's CoreFoundation would turn its
+// colons into slashes and keep the volume name (/Macintosh HD/Users/...), a path nothing has. A leading colon means relative.
+// An empty HFS path names nothing, not the root (FMOD's CD-audio probe builds one for a sound loaded from memory, asks CFURLGetFSRef
+// whether "<name>:.TOC.plist" exists, took our "/" for an audio CD and read a table that was never there).
+static NSString *PosixFromHFS(CFStringRef hfs) {
+    if (![(__bridge NSString *)hfs length]) return @"";
+    NSArray *parts = [(__bridge NSString *)hfs componentsSeparatedByString:@":"];
+    BOOL relative = [(__bridge NSString *)hfs hasPrefix:@":"];
+    NSMutableArray *kept = [NSMutableArray array];
+    for (NSUInteger i = relative ? 0 : 1; i < parts.count; i++) if ([parts[i] length]) [kept addObject:parts[i]];   // parts[0] is the volume
+    NSString *joined = [kept componentsJoinedByString:@"/"];
+    return relative ? joined : [@"/" stringByAppendingString:joined];
+}
+static CFURLRef shack_CFURLCreateWithFileSystemPath(CFAllocatorRef alloc, CFStringRef path, CFURLPathStyle style, Boolean dir) {
+    if (style != kCFURLHFSPathStyle || !path) return CFURLCreateWithFileSystemPath(alloc, path, style, dir);
+    return CFURLCreateWithFileSystemPath(alloc, (__bridge CFStringRef)PosixFromHFS(path), kCFURLPOSIXPathStyle, dir);
+}
+static CFURLRef shack_CFURLCreateWithFileSystemPathRelativeToBase(CFAllocatorRef alloc, CFStringRef path, CFURLPathStyle style, Boolean dir, CFURLRef base) {
+    if (style != kCFURLHFSPathStyle || !path) return CFURLCreateWithFileSystemPathRelativeToBase(alloc, path, style, dir, base);
+    return CFURLCreateWithFileSystemPathRelativeToBase(alloc, (__bridge CFStringRef)PosixFromHFS(path), kCFURLPOSIXPathStyle, dir, base);
+}
+
+// FSRefs are the Carbon shim's (ShackLegacy.m): the two CoreFoundation calls that convert between a ref and a URL live here.
+static CFURLRef shack_CFURLCreateFromFSRef(CFAllocatorRef alloc, const void *ref) {
+    NSString *(*path)(const void *) = dlsym(RTLD_DEFAULT, "ShackFSRefPath");
+    NSString *p = path ? path(ref) : nil;
+    if (!p) return NULL;
+    BOOL dir = NO; [NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir];
+    return CFURLCreateWithFileSystemPath(alloc, (__bridge CFStringRef)p, kCFURLPOSIXPathStyle, dir);
+}
+static Boolean shack_CFURLGetFSRef(CFURLRef url, void *ref) {
+    void (*make)(NSString *, void *) = dlsym(RTLD_DEFAULT, "ShackFSRefMake");
+    NSString *p = url ? CFBridgingRelease(CFURLCopyFileSystemPath(url, kCFURLPOSIXPathStyle)) : nil;
+    if (!p || !make || ![NSFileManager.defaultManager fileExistsAtPath:p]) return false;
+    make(p, ref);
+    return true;
+}
+
+// OpenAL's GetProcAddress answers host arm64 addresses, and the guest jumps to them as x86 (Feral's alcASASetListener call faulted inside
+// OpenAL). Answer a thunk that crosses the bridge for the functions Feral looks up, and NULL for any other name.
+static void *AudioProcThunk(void *fn, const char *name) {
+    static uint64_t (*thunk)(const void *, const char *, const char *);   // libOcerz's; MacShack Play loads it for an Intel game
+    if (!thunk) thunk = (uint64_t (*)(const void *, const char *, const char *))dlsym(RTLD_DEFAULT, "ocerz_bridge_native_thunk");
+    static const struct { const char *name, *notation; } sigs[] = {
+        {"alcASASetListener", "i(upu)"}, {"alcASASetSource", "i(uupu)"}, {"alBufferDataStatic", "v(iipii)"},
+        {"alcMacOSXMixerMaxiumumBusses", "v(i)"},
+        {"alSourceAddNotification", "i(uuc{v(uup)}p)"}, {"alSourceRemoveNotification", "i(uuc{v(uup)}p)"}};
+    if (!fn || !name || !thunk) return NULL;
+    for (size_t i = 0; i < sizeof sigs / sizeof *sigs; i++)
+        if (!strcmp(name, sigs[i].name)) return (void *)thunk(fn, name, sigs[i].notation);
+    return NULL;
+}
+static void *shack_alcGetProcAddress(void *dev, const char *name) {
+    void *(*f)(void *, const char *) = dlsym(RTLD_DEFAULT, "alcGetProcAddress");
+    return f ? AudioProcThunk(f(dev, name), name) : NULL;
+}
+static void *shack_alGetProcAddress(const char *name) {
+    void *(*f)(const char *) = dlsym(RTLD_DEFAULT, "alGetProcAddress");
+    return f ? AudioProcThunk(f(name), name) : NULL;
+}
+
+// What only an Intel game asks for; every other name: ShackHooks.m's replacements.
+static void *hostSymbol(const char *name) {
+    static const struct { const char *name; void *fn; } own[] = {
+        {"IOCreatePlugInInterfaceForService", shack_guest_IOCreatePlugInInterfaceForService},
+        {"CFURLCopyFileSystemPath", shack_CFURLCopyFileSystemPath}, {"CFURLCreateWithFileSystemPath", shack_CFURLCreateWithFileSystemPath},
+        {"CFURLCreateWithFileSystemPathRelativeToBase", shack_CFURLCreateWithFileSystemPathRelativeToBase},
+        {"CFURLCreateFromFSRef", shack_CFURLCreateFromFSRef}, {"CFURLGetFSRef", shack_CFURLGetFSRef},
+        {"alcGetProcAddress", shack_alcGetProcAddress}, {"alGetProcAddress", shack_alGetProcAddress},
+        {"CFXMLTreeCreateFromData", CFXMLTreeCreateFromData}, {"CFXMLTreeGetNode", CFXMLTreeGetNode},   // iOS CoreFoundation has no CFXMLParser
+        {"CFXMLNodeGetString", CFXMLNodeGetString}, {"CFXMLNodeGetTypeCode", CFXMLNodeGetTypeCode},
+        {"CFXMLNodeGetInfoPtr", CFXMLNodeGetInfoPtr}, {"CFXMLNodeGetVersion", CFXMLNodeGetVersion},
+    };
+    for (size_t i = 0; i < sizeof own / sizeof *own; i++)
+        if (!strcmp(name, own[i].name)) return own[i].fn;
+    return ShackHookForGuestSymbol(name);
+}
 
 // Runs an Intel game's main on this thread under AArchX and returns its status. Needs SHACK_JIT_POOL
 // (ShackJITPoolSetup): AArchX's interpreter alone is >10x too slow for a game.
-int ShackRunTranslated(NSString *exePath, NSArray<NSString *> *args) {
+static int ShackRunTranslated(NSString *exePath, NSArray<NSString *> *args) {
     const char *pool = getenv("SHACK_JIT_POOL");
     if (!pool) { NSLog(@"[MacShack] x86_64 translation needs the JIT pool, and none was prepared"); return 126; }
     setenv("OCERZ_JIT_POOL", pool, 1);
@@ -63,7 +161,7 @@ int ShackRunTranslated(NSString *exePath, NSArray<NSString *> *args) {
     void (*setHostSymbol)(void *(*)(const char *)) = (void (*)(void *(*)(const char *)))ocerzSymbol("ocerz_bridge_set_host_symbol");
     if (!ocerzMain || !setHostOpen || !setHostSymbol) { NSLog(@"[MacShack] AArchX (libOcerz) did not load: %s", dlerror()); return 127; }
     setHostOpen(ocerzHostOpen);
-    setHostSymbol(ShackHookForGuestSymbol);   // game bundle identity, case-insensitive paths
+    setHostSymbol(hostSymbol);   // game bundle identity, case-insensitive paths
     int argc = 3 + (int)args.count;
     char **argv = calloc((size_t)argc + 1, sizeof *argv);   // lives for the process
     argv[0] = strdup("ocerz"); argv[1] = strdup("-native"); argv[2] = strdup(exePath.fileSystemRepresentation);
