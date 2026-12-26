@@ -722,6 +722,15 @@ import zlib
         for name in ["One", "Two"] { check(LocalGames.windows(at: folder(name))?.drive?.item == "Few/Deep/" + name, "one of several in a folder") }
         fails("already in Local Games", "+ on a Mac game of that name") { _ = try add(url("ssd/Dash/Dash.app"), mac("Dash.app")) { _, _ in true } }
 
+        // The first build's record of a Mac game named only the folder around it: still the same game, for a pin and for a scan
+        let record = dash.appendingPathComponent("game.json"), now = try Data(contentsOf: record)
+        var old = LocalGames.windows(at: dash)!
+        old.drive!.item = "Dash"
+        try JSONEncoder().encode(old).write(to: record)
+        check(LocalGames.program(of: dash, drive: drive) == drive.path + "/Dash/Dash.app", "an older record's app")
+        check(try LocalGames.add("Dash/Dash.app", on: on()) == dash && look().added.isEmpty, "an older record is not made again")
+        try now.write(to: record)
+
         // What Play is asked; its C: drive is on the device
         func query() -> [String: String]? { LocalGames.query(at: shifter, drive: drive, engine: "", screen: "", fps: "") }
         func isRight(_ what: String) {
