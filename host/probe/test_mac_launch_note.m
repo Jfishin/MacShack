@@ -9,7 +9,7 @@
 
 // What ShackMacLaunchNote.m reaches of the iOS host (ShackLoader.h, AutoConfig.swift).
 int ShackGameFrameCap(NSString *name, BOOL translate) { return [name isEqual:@"DREDGE"] ? (translate ? 30 : 45) : 60; }
-double ShackGameRenderScale(NSString *name, BOOL translate) { (void)name; return translate ? 0.75 : 0; }
+double ShackGameRenderScale(NSString *name) { return [name isEqual:@"DREDGE"] ? 0.75 : 2; }
 NSArray *ShackAutoConfigKnownArgs(NSString *app) { return [app.lastPathComponent isEqual:@"DREDGE.app"] ? @[@"-screen-fullscreen", @"1"] : nil; }
 
 static void check(BOOL ok, NSString *what) {
@@ -32,7 +32,7 @@ int main(void) {
         check([note[@"fpsCap"] isEqual:@40] && [note[@"renderScale"] isEqual:@1.5] && [note[@"displaySize"] isEqual:@"1280x720"], @"SHACK_FPS, SHACK_SCALE, SHACK_RES win");
         check([note[@"env"] isEqual:(@{@"SHACK_FPS": @"40", @"SHACK_RES": @"1280x720", @"SHACK_SCALE": @"1.5"})], @"env holds the SHACK_* variables only");
         check([note[@"fixArgs"] isEqual:(@[@"-screen-fullscreen", @"1"])], @"AutoConfig.known's fix");
-        check(!note[@"steam"] && !note[@"steamPid"] && [note[@"swapMB"] isEqual:@0] && note[@"metalHUD"], @"no Steam key; swap off; metalHUD");
+        check(!note[@"steam"] && !note[@"steamPid"] && [note[@"swapMB"] isEqual:@0], @"no Steam key; swap off");
         check([note[@"translate"] isEqual:@NO] && [note[@"requiresJIT"] isEqual:@NO], @"an arm64 game needs no JIT");
         note = ShackMacLaunchNote(app, code, group, @[@"/old"], @{@"SHACK_X": @"/old/y"}, YES, NO, ^NSString *(NSString *v) { return [v stringByReplacingOccurrencesOfString:@"/old" withString:@"/new"]; });
         check([note[@"args"] isEqual:@[@"/new"]] && [note[@"env"][@"SHACK_X"] isEqual:@"/new/y"], @"map rewrites arguments and env");

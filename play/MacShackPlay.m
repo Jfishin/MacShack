@@ -404,7 +404,6 @@ static BOOL plainName(NSString *name) {
     return name.length > 0 && ![name containsString:@"/"] && ![name isEqualToString:@"."] && ![name isEqualToString:@".."];
 }
 
-// A Windows program with Madeira's engine, in front with Game Mode.
 static void setOption(const char *name, const char *value) { setenv(name, value, 1); }
 
 // A GPU trace on request, for a Windows game that draws wrong: with MTL_CAPTURE_ENABLED=1 in its launch options, an empty
@@ -415,7 +414,8 @@ static void setOption(const char *name, const char *value) { setenv(name, value,
 static void watchGPUTrace(CAMetalLayer *layer) {
     if (!getenv("MTL_CAPTURE_ENABLED")) return;
     NSString *logs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"];
-    dispatch_source_t t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    static dispatch_source_t t;
+    t = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(t, DISPATCH_TIME_NOW, NSEC_PER_SEC / 2, NSEC_PER_SEC / 10);
     // Also one every 60 s (GPUTRACE_EVERY=<seconds>, 0 for none): devicectl cannot reach the
     // device while some games run (12-04, Waltz and Jam), so the request file cannot be sent mid-game.
@@ -448,7 +448,6 @@ static void watchGPUTrace(CAMetalLayer *layer) {
         kept = path;
     });
     dispatch_resume(t);
-    static dispatch_source_t keep; keep = t;
 }
 
 // A developer's copy into the App Group, which devicectl cannot reach: each file under Play's Documents/<folder>
@@ -501,7 +500,7 @@ static NSArray<NSDictionary *> *stageSetup(NSString *setupPath, NSMutableDiction
     NSArray *links = @[@[driveC, @"C:"], @[install, gameDir], @[home ?: @"/nonexistent", @"C:\\macshack\\home"]];
     NSArray<NSDictionary *> *steps = PlaySetupRequests(setupPath, request[@"prefix"], links);
     NSUInteger runnable = 0;
-    for (NSDictionary *step in steps) if (!step[@"error"] && !step[@"skip"]) runnable++;
+    for (NSDictionary *step in steps) if (!step[@"error"]) runnable++;
     note(@"setup: %lu step%@ from %@ (%lu runnable)", (unsigned long)steps.count, steps.count == 1 ? @"" : @"s", setupPath, (unsigned long)runnable);
     // The engine takes a launch's Windows programs from one folder, chosen by the first program's architecture: Play's
     // launcher is x86_64, so arm64ec-windows. Madeira 0.3.4 ships cmd.exe (and regedit.exe) in aarch64-windows only,
@@ -514,7 +513,7 @@ static NSArray<NSDictionary *> *stageSetup(NSString *setupPath, NSMutableDiction
         NSMutableArray<NSDictionary *> *failed = [NSMutableArray array];
         for (NSDictionary *step in steps) {
             NSMutableDictionary *f = [step mutableCopy];
-            if (!step[@"error"] && !step[@"skip"]) f[@"error"] = @"this engine has no cmd.exe for x86_64 programs (arm64ec-windows) to run it";
+            if (!step[@"error"]) f[@"error"] = @"this engine has no cmd.exe for x86_64 programs (arm64ec-windows) to run it";
             [failed addObject:f];
         }
         steps = failed;
@@ -634,8 +633,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     BOOL testIsDirectory = NO,
          testIsFile = [NSFileManager.defaultManager fileExistsAtPath:test isDirectory:&testIsDirectory] && !testIsDirectory;
     NSMutableDictionary *request = [@{@"run": exe, @"hud": @(query[@"hud"] != nil)} mutableCopy];
-    for (NSString *key in @[@"args", @"screen"]) if (query[key].length) request[key] = query[key];
-    for (NSString *key in @[@"jitMB", @"seconds", @"fpsMode"]) if (query[key].length) request[key] = @(query[key].doubleValue);
+    if (query[@"args"].length) request[@"args"] = query[@"args"];
+    for (NSString *key in @[@"jitMB", @"seconds"]) if (query[key].length) request[key] = @(query[key].doubleValue);
     if (compat.length && install.length && [exe hasPrefix:[install stringByAppendingString:@"/"]]) {
         // A Steam game (Steam Play): its own prefix in its compatdata, its folder linked in, its Steam identity.
         request[@"game"] = install.lastPathComponent;
@@ -752,7 +751,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     dispatch_sync(dispatch_get_main_queue(), ^{
         layer = (CAMetalLayer *)g_view.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
         startPads();
-        if (![request[@"input"] isEqual:@"off"]) ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
+        ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
         if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
             CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal);
             request[@"screen"] = [NSString stringWithFormat:@"%dx%d", (int)size.width, (int)size.height];
@@ -887,9 +886,8 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     MadeiraEngineReleasePoolSpace();   // no Madeira pool will come: the space is the game's
     BOOL met = meetMacShack();
     if (met) watchForQuit(^{ askGameToQuit(@"Steam's Stop"); });
-    NSString *refused = !launch ? @"no launch note" : nil;
-    if (refused) {
-        note(@"refused: %@", refused);
+    if (!launch) {
+        note(@"refused: no launch note");
         if (met) reportExit(EINVAL);
         backToMacShack();
         return;
@@ -1079,7 +1077,6 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     g_status.numberOfLines = 0;
     g_status.textColor = UIColor.whiteColor;
     g_status.font = [UIFont monospacedSystemFontOfSize:15 weight:UIFontWeightRegular];
-    g_status.text = @"MacShack Play\nopened by MacShack to run Windows programs";
     [g_view addSubview:g_status];
     self.window.rootViewController = controller;
     [self.window makeKeyAndVisible];

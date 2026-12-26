@@ -4,7 +4,6 @@ Run: python3 host/probe/test_native_prep.py [--binary /path/to/real/game/binary]
 """
 import argparse
 import hashlib
-import json
 import pathlib
 import shutil
 import struct
@@ -173,7 +172,6 @@ class NativePrepTests(unittest.TestCase):
             actual = self.out.read_bytes()
             after = max(32 + struct.unpack_from('<I', x, 20)[0] for x in (thin, actual))
             self.assertEqual(actual[after:], thin[after:])
-            self.assertTrue(json.loads(run(self.cli, '--inspect', self.exe))['arm64'])
 
     def test_fat_real_universal_matches_python(self):
         intel = self.tmp / 'intel'
@@ -284,10 +282,6 @@ class NativePrepTests(unittest.TestCase):
         self.clear_read_only(lib)
         actual = self.assertEquivalent(lib, main=False)
         self.assertEqual(self.segment_flags(actual, b'__DATA_CONST') & 0x10, 0x10)
-
-    def test_mono_marker(self):
-        self.exe.write_bytes(b'padding explicit/43035fcf more')
-        self.assertEqual(json.loads(run(self.cli, '--inspect', self.exe))['monoRevision'], '43035fcf')
 
     def test_redengine_pool_reservations_quartered(self):
         # Cyberpunk 2077's two reservation helpers (ShackPrep.m PatchREDPoolReservations), as words in a test program.

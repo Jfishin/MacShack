@@ -189,14 +189,6 @@ NSArray<NSDictionary *> *PlaySetupRequests(NSString *setupPath, NSString *prefix
         NSMutableDictionary *request = [@{@"prefix": prefix, @"entry": @(i)} mutableCopy];
         [requests addObject:request];
         if (!argv.count) { request[@"error"] = @"no command"; continue; }
-        // The kit no longer queues GOG's redistributables (heroic-kit/shell/wine.ts); a queue written before it did still
-        // holds them, and ISI's script interpreter is one: they are dropped here the same way.
-        for (NSString *a in argv)
-            if ([a rangeOfString:@"/Library/Application Support/heroic/tools/redist/gog/"].location != NSNotFound) {
-                request[@"skip"] = @"one of GOG's redistributables, which MacShack does not run";
-                break;
-            }
-        if (request[@"skip"]) continue;
         NSString *program = argv[0].lastPathComponent.lowercaseString;
         if (([program isEqualToString:@"reg"] || [program isEqualToString:@"reg.exe"]) && argv.count > 1 &&
             [argv[1].lowercaseString isEqualToString:@"add"]) {
@@ -229,7 +221,7 @@ NSString *PlaySetupScript(NSArray<NSDictionary *> *requests, NSString *statusDir
     NSMutableArray<NSString *> *lines = [NSMutableArray arrayWithObjects:@"@echo off", [NSString stringWithFormat:@"(echo cmd runs the setup script)>>%@", log], nil];
     NSMutableString *header = [NSMutableString string];
     for (NSDictionary *r in requests) {
-        if (r[@"error"] || r[@"skip"]) continue;
+        if (r[@"error"]) continue;
         NSString *command;
         if (r[@"reg"]) {
             NSString *name = [NSString stringWithFormat:@"setup-%@.reg", r[@"entry"]];
@@ -277,7 +269,6 @@ NSString *PlaySetupRecord(NSString *setupPath, NSArray<NSDictionary *> *requests
         if (![step isKindOfClass:NSDictionary.class] || [step[@"done"] isEqual:@YES]) continue;
         NSDictionary *r = byEntry[@(i)];
         if (!r) { [left addObject:step]; continue; }
-        if (r[@"skip"]) { [notes appendFormat:@"setup step %lu (%@): skipped: %@\n", (unsigned long)i, StepName(step), r[@"skip"]]; continue; }
         NSNumber *status = r[@"error"] ? nil : statusFor(r);
         BOOL endedDuring = !r[@"error"] && !status && began && began(r);
         if (status && status.intValue == 0 && !r[@"error"]) { [notes appendFormat:@"setup step %lu (%@): ok\n", (unsigned long)i, StepName(step)]; continue; }

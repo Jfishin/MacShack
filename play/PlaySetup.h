@@ -14,8 +14,7 @@ NS_ASSUME_NONNULL_BEGIN
 // regedit but no reg.exe), and run regedit. Unix paths, as argv[0], whole arguments, cwd, or a Z:\ path after an
 // argument's =, become Windows paths through `links`: pairs of unix folder and the Windows folder it is reached as,
 // tried in order (Wine cannot open the App Group's folders through Z:). Heroic's Wine environment is not carried: it
-// describes Heroic's Wine, not Play's. A step that does not map has failed (error, no run). A step that runs one of
-// GOG's redistributables (under Heroic's tools/redist/gog) is skipped (skip, no run), as the kit no longer queues them.
+// describes Heroic's Wine, not Play's. A step that does not map has failed (error, no run).
 NSArray<NSDictionary *> *PlaySetupRequests(NSString *setupPath, NSString *prefix, NSArray<NSArray<NSString *> *> *links);
 
 // The cmd script for `requests`, then the game: each step from its folder, its exit status into
@@ -30,7 +29,7 @@ extern NSString *const PlaySetupLogName;
 NSString *PlaySetupScript(NSArray<NSDictionary *> *requests, NSString *statusDir, NSString *gameDir, NSString *gameCommand,
                           void (^writeFile)(NSString *windowsName, NSData *bytes));
 
-// Writes the results back: a step that exited 0 or was skipped leaves the file; every other step of the attempt stays
+// Writes the results back: a step that exited 0 leaves the file; every other step of the attempt stays
 // with "done": false and is not tried again (Heroic's own retry, a new install, writes it anew): one that failed, one
 // that began (`began`, may be nil) and whose session ended during it, and one never reached. Whatever kept the script
 // from a step would keep the game from starting at every launch, and the game must start. statusFor gives a step's

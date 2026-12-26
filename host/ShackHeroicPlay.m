@@ -29,8 +29,7 @@ static int StartMacGame(NSDictionary *request, void (^ended)(int status)) {
     NSString *arch = [ShackInstaller translationForAppPath:app];   // an Intel game: AArchX in Play
     NSError *failure = nil;
     NSString *code = [ShackInstaller playCodeRootForAppPath:app guests:[group stringByAppendingPathComponent:@"Guests"]
-                                                 identifier:[ShackPlayHostBundleID() stringByAppendingString:@".play"] steam:NO
-                                                 translated:arch != nil error:&failure];
+                                                 identifier:[ShackPlayHostBundleID() stringByAppendingString:@".play"] steam:NO error:&failure];
     if (!code) {
         ShackGameNotStarted([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, failure.localizedDescription]);
         return ENOEXEC;

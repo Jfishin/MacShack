@@ -480,7 +480,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     int (*wineserverStart)(const char *) = dlsym(engine, "wineserver_start");
     int (*wineProcessStart)(const char *) = dlsym(engine, "wine_process_start");
     void (*setLayer)(CAMetalLayer *) = dlsym(engine, "madeira_display_set_layer");
-    uint64_t (*presents)(void) = dlsym(engine, "madeira_frame_count") ?: dlsym(engine, "madeira_get_present_count");   // 0.2.0: + GL's
+    uint64_t (*presents)(void) = dlsym(engine, "madeira_frame_count");   // OpenGL's too
     void (*trapHandler)(void) = dlsym(engine, "jit_install_trap_handler");
     volatile int *quiet = dlsym(engine, "ws_log_quiet");
     int (*running)(void) = dlsym(engine, "wine_process_is_running");
@@ -500,7 +500,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     g_tellGameWindow = dlsym(engine, "winios_note_game_metal_hwnd");
     void (*keepList)(int) = dlsym(engine, "winios_window_census_enable");
     uint64_t (*plainFrames)(void) = dlsym(engine, "winios_surface_present_count");
-    void (*cursorEnable)(void (*)(void)) = [request[@"input"] isEqual:@"off"] ? NULL : dlsym(engine, "winios_direct_cursor_enable");
+    void (*cursorEnable)(void (*)(void)) = dlsym(engine, "winios_direct_cursor_enable");
     if (cursorEnable) { cursorEnable(cursorChanged); g_cursorGet = dlsym(engine, "winios_direct_cursor_get"); }
     if (!wineserverStart || !wineProcessStart || !setLayer || !presents || !trapHandler)
         return [o stringByAppendingString:@"engine: an entry point is missing\n"];
@@ -601,6 +601,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         rate.preferredFrameRateRange = CAFrameRateRangeMake(intent, intent, intent);
         [rate addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
         [o appendFormat:@"engine: frame-rate mode %d, panel %d Hz held at %d; scaling %@\n", mode, panel, intent, scaling ?: @"fit"];
+        // Only when asked for: with these set, a HUD that iOS's Developer setting had turned on went away (iPad, 11-13).
         if ([request[@"hud"] boolValue]) layer.developerHUDProperties = @{@"mode": @"default", @"logging": @"default"};
         setLayer(layer);
         if (plainWindows) {   // over the picture, below Play's touch controls: without a host the engine takes the key window, above them
@@ -642,11 +643,9 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     if (beforeServer) beforeServer();
     [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix
     if (game) [o appendFormat:@"engine: %@\n", linkGame(prefix, game, request[@"gameDir"])];
-    // Before the Windows process, as Madeira's app: the server ready (10 ms polls, 2 s at most: 0.2.0's
-    // MADEIRA_FAST_SERVER_START), or 2 s.
+    // Before the Windows process, as Madeira's app (MADEIRA_FAST_SERVER_START): the server ready, 2 s at most.
     int (*serverRunning)(void) = dlsym(engine, "wineserver_is_running"), (*serverReady)(void) = dlsym(engine, "wineserver_is_ready");
-    if (serverRunning && serverReady) for (int i = 0; i < 200 && serverRunning() && !serverReady(); i++) usleep(10000);
-    else sleep(2);
+    for (int i = 0; i < 200 && serverRunning && serverReady && serverRunning() && !serverReady(); i++) usleep(10000);
     // NotProton's steam.exe exits when only "system" processes are left: Wine signals that event once no user program has
     // run for the server's persistence time (Wine's default 3 s). Madeira's in-app server never times out (main_ios.c),
     // so for NotProton's launch Play restores Wine's default once the server is up. After the game has quit, the server

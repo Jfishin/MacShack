@@ -13,7 +13,7 @@ NSArray<NSString *> *ShackMacGameArguments(NSArray<NSString *> *arguments, NSDic
 
 // The keys every store's Mac game has: app, code, logs (<group>/Logs), args, translate, requiresJIT (jit or translate),
 // fpsCap, renderScale and displaySize (SHACK_FPS, SHACK_SCALE and SHACK_RES in vars, else the game tile's: frame cap,
-// render scale, displaySize.<name>), metalHUD, swapMB 0, env (vars' SHACK_*: MacShack's own, ShackHID, ShackHooks...)
+// render scale, displaySize.<name>), swapMB 0, env (vars' SHACK_*: MacShack's own, ShackHID, ShackHooks...)
 // and fixArgs (AutoConfig.known's arguments for the game, ShackAutoConfigKnownArgs). No Steam key: startSteamGame adds
 // steam, steamPid and Steam's variables. `map` rewrites each argument and env value (Steam: its library paths into the
 // shared home); nil leaves them.

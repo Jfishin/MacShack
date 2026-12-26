@@ -7,8 +7,7 @@
 // The script keeps a log (each step's command line, output, exit status; the game's start and end) and marks each step
 // as begun. The results go back: a step that worked leaves the file; one that failed, one that began and never ended
 // (it took the session down) and one never reached all stay with "done": false, so the next launch starts the game;
-// all worked leaves []. A step queued before the kit skipped GOG's redistributables (ISI's script interpreter) is
-// skipped and leaves the file. The engine's 120 s first-frame deadline starts once the steps are over.
+// all worked leaves []. The engine's 120 s first-frame deadline starts once the steps are over.
 // A finger or the mouse on the picture lands where the picture shows it: in the client area of a game that runs in a
 // window, over the whole Windows screen otherwise, never beside the screen. Of a program's windows the one with the 3D
 // picture is found also when only its size tells (OpenGL, a picture in a child window); a launcher left open goes off the
@@ -236,17 +235,6 @@ int main(void) {
         notes = PlaySetupRecord(setup, requests, ^NSNumber *(NSDictionary *r) { (void)r; return nil; }, ^BOOL(NSDictionary *r) { (void)r; return NO; });
         check([readJSON(setup)[0][@"done"] isEqual:@NO] && PlaySetupRequests(setup, prefix, links).count == 0,
               [@"a script that never ran leaves no step to try again: " stringByAppendingString:notes]);
-        // A queue written before the kit skipped GOG's redistributables (Death's Door's ISI step): skipped, not in the
-        // script, and gone from the file with a note; the step after it runs.
-        NSString *isi = [home stringByAppendingPathComponent:@"Library/Application Support/heroic/tools/redist/gog/__redist/ISI/scriptinterpreter.exe"];
-        writeJSON(@[@{@"argv": @[isi, @"/VERYSILENT", [@"/DIR=" stringByAppendingString:zInstall]], @"cwd": install},
-                    @{@"argv": @[setupExe], @"cwd": install}], setup);
-        requests = PlaySetupRequests(setup, prefix, links);
-        check(requests.count == 2 && requests[0][@"skip"] && !requests[0][@"run"] && !requests[1][@"skip"], @"the redistributable is skipped");
-        script = PlaySetupScript(requests, @"C:\\macshack", gameLink, @"game.exe", ^(NSString *name, NSData *bytes) { (void)name; (void)bytes; });
-        check(![script containsString:@"scriptinterpreter"] && [script containsString:@"setup_fake.exe"], @"the redistributable is not in the script");
-        notes = PlaySetupRecord(setup, requests, ^NSNumber *(NSDictionary *r) { (void)r; return @0; }, nil);
-        check([readJSON(setup) isEqual:@[]] && [notes containsString:@"skipped: one of GOG's redistributables"], [@"skipped and gone: " stringByAppendingString:notes]);
         writeJSON(@[], setup);
         check(PlaySetupRequests(setup, prefix, links).count == 0, @"nothing left to run");
         check(PlaySetupRequests([root stringByAppendingPathComponent:@"none.json"], prefix, links).count == 0, @"no file: no steps");

@@ -47,8 +47,7 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
     if ([fm fileExistsAtPath:args]) { [fm removeItemAtPath:sharedArgs error:NULL]; [fm copyItemAtPath:args toPath:sharedArgs error:NULL]; }
     NSString *arch = [ShackInstaller translationForAppPath:shared];   // x86_64 or i386: AArchX in Play, nothing prepared
     NSString *code = [ShackInstaller playCodeRootForAppPath:shared guests:[group stringByAppendingPathComponent:@"Guests"]
-                                                identifier:[ShackPlayHostBundleID() stringByAppendingString:@".play"] steam:NO
-                                                translated:arch != nil error:&error];
+                                                identifier:[ShackPlayHostBundleID() stringByAppendingString:@".play"] steam:NO error:&error];
     if (!code) {
         refuse([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, error.localizedDescription],
                [@"not prepared for Play: " stringByAppendingString:error.localizedDescription]);
@@ -60,8 +59,8 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
     id swap = [defaults objectForKey:[@"swapMB." stringByAppendingString:name]] ?: [defaults objectForKey:@"swapMB"];
     NSMutableDictionary *launch = [@{@"app": shared, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"argsFile": sharedArgs,
         @"translate": @(arch != nil), @"requiresJIT": @([manifest[@"requiresJIT"] boolValue] || arch),
-        @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name, arch != nil)),
-        @"swapMB": @([swap integerValue]), @"metalHUD": @([defaults boolForKey:@"metalHUD"])} mutableCopy];
+        @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name)),
+        @"swapMB": @([swap integerValue])} mutableCopy];
     NSString *displaySize = [defaults stringForKey:[@"displaySize." stringByAppendingString:name]];
     if (displaySize.length) launch[@"displaySize"] = displaySize;
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];

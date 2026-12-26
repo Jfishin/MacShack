@@ -4,16 +4,10 @@ NS_ASSUME_NONNULL_BEGIN
 
 /// Native, unsigned Mach-O preparation. The caller supplies/signs each output and owns bundle layout.
 @interface ShackPrep : NSObject
-/// Magic-only discovery (including universal binaries); full validation happens during preparation.
-+ (BOOL)isMachOAtPath:(NSString *)path;
-/// Returns NO with an error for malformed input or a missing plain arm64 slice (arm64e is unsupported).
-+ (BOOL)hasArm64AtPath:(NSString *)path error:(NSError * _Nullable * _Nullable)error;
 /// The library an arm64 game's load command for this macOS install name is rewritten to: a Shack shim
 /// (@rpath/libShack<X>.dylib) or the iOS framework without its Versions/ part; nil for a non-framework path.
 /// AArchX (Intel games) opens the same libraries for its bridged calls.
 + (nullable NSString *)hostLibraryForInstallName:(NSString *)installName;
-/// Unity's explicit/<revision> marker, when present. Does not execute or modify the binary.
-+ (nullable NSString *)monoRevisionAtPath:(NSString *)path;
 /// Input and executableDirectory must describe the same SOURCE tree. Output may be anywhere.
 /// Keeps code/data offsets and dependency ordinals intact. Writes atomically; never signs or runs code.
 + (BOOL)prepareBinaryAtPath:(NSString *)inputPath

@@ -173,8 +173,7 @@ void *ShackSwapMmap(void *addr, size_t len, int prot, int flags, int fd, off_t o
     return s >= 0 ? gBase + (size_t)s * gPage : orig(addr, len, prot, flags, fd, off);   // free pages are already zero and RW
 }
 
-int ShackSwapMunmap(void *addr, size_t len, void *caller, ShackMunmapFn orig) {
-    (void)caller;
+int ShackSwapMunmap(void *addr, size_t len, ShackMunmapFn orig) {
     if (!gBase || !len) return orig(addr, len);
     size_t bytes; int contained;
     int intersects = rangeInArena(addr, len, &bytes, &contained);

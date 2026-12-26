@@ -31,7 +31,7 @@ int ShackGameFrameCap(NSString *name, BOOL translate) {
     int cap = fallback ? [fallback intValue] : 60;
     return translate && cap == 0 ? 60 : cap;
 }
-double ShackGameRenderScale(NSString *name, BOOL translate) {
+double ShackGameRenderScale(NSString *name) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     double own = [d doubleForKey:[@"renderScale." stringByAppendingString:name]], fallback = [d doubleForKey:@"renderScale"];
     return own > 0 ? own : fallback > 0 ? fallback : 2;

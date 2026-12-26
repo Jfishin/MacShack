@@ -20,12 +20,6 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([@[@"fill", @"stretch"] containsObject:value]) request[@"scaling"] = value;
         } else if ([name isEqualToString:@"MACSHACK_FPS"]) {
             if (fps[value]) request[@"fpsMode"] = fps[value];
-        } else if ([name isEqualToString:@"MTL_HUD_ENABLED"]) {
-            // Metal's own switch, in the environment before the engine makes its device. Not the layer's HUD properties
-            // (the request's hud): with those set, a HUD that iOS's Developer setting had turned on went away (iPad, 11-13).
-            if ([value isEqualToString:@"1"]) set("MTL_HUD_ENABLED", "1");
-        } else if ([name isEqualToString:@"MACSHACK_INPUT"]) {   // off: no hardware keyboard or mouse (to tell their effect apart)
-            if ([value isEqualToString:@"off"]) request[@"input"] = @"off";
         } else if ([name isEqualToString:@"MACSHACK_SYNC"]) {   // Madeira's Settings > Sync engine, for this game
             if ([value isEqualToString:@"madsync"]) [config addObject:@"inproc-sync = 1"];
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off

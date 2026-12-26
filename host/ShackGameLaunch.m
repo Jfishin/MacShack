@@ -71,7 +71,7 @@ static void *guestThread(void *arg) {
 // when its build has Metal shaders (-force-metal for Unity 2018 and older); desktop GL on ES (CGL included) serves the
 // rest: Chowdren, SDL, and Unity builds that ship only GL shaders (Subnautica, Aragami). Sets SHACK_OPENGL, which
 // ShackHooksInstall reads.
-NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> *args) {
+static NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> *args) {
     BOOL unity = [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/Data"]];
     BOOL renderer = NO;
     for (NSString *a in args) renderer |= [a hasPrefix:@"-force-"] && ([a hasSuffix:@"metal"] || [a hasSuffix:@"glcore"] || [a hasSuffix:@"opengl"]);
@@ -151,7 +151,7 @@ const char *ShackPadIdentity(NSString *appPath) {
     return x360 || OldSDL(appPath) ? "xbox360" : NULL;
 }
 
-int ShackTranslatedJITMB(NSString *appPath) {
+static int ShackTranslatedJITMB(NSString *appPath) {
     return [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/monoconfig"]] ? 1024 : 512;
 }
 
@@ -298,8 +298,6 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
         if (traceSec > 0) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)traceSec * NSEC_PER_SEC), dispatch_get_global_queue(0, 0), ^{ ShackMetalCaptureTrace(trace); });
     }
     if (translate) args = ShackTranslatedArgs(appPath, args);   // before ShackHooksInstall, which reads SHACK_OPENGL
-    // Read by Metal when the game creates its device (Settings > Advanced > Metal performance HUD).
-    if ([launch[@"metalHUD"] boolValue]) setenv("MTL_HUD_ENABLED", "1", 1);
     // A game Steam did not start (Local Games): its app ID from its steam_appid.txt, beside the executable, where
     // SteamAPI_RestartAppIfNecessary looks (else it asks Steam to relaunch the game, and the game quits: Akane), and as
     // Steam's launch variables (Unity changes the working folder).

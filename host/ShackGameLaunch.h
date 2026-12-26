@@ -5,8 +5,7 @@ NS_ASSUME_NONNULL_BEGIN
 // The launch dictionary (MacShack Play reads it as written by MacShack: <App Group>/Launch/current.plist):
 //   app: the game's data bundle; code: its prepared code root; logs: the folder for <executable>.log; argsFile: its
 //   .args (made with defaults when missing); translate: an Intel game (AArchX); fpsCap, renderScale, swapMB: numbers;
-//   displaySize: "WxH" (optional); metalHUD: Metal's performance HUD (optional); home: HOME (optional, else this app's
-//   container).
+//   displaySize: "WxH" (optional); home: HOME (optional, else this app's container).
 // Everything before the game's main: HOME, working folder, log, arguments, environment, hooks, frame cap, render
 // scale, memory tier, forced resolution, engine conventions, pads. Main thread. Returns exePath, codePath, args, jitMB
 // and watch, or nil with *error.

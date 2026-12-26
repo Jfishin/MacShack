@@ -58,7 +58,7 @@ int main(int argc, const char **argv) {
         Check([[NSString stringWithContentsOfFile:[data stringByAppendingPathComponent:@"Contents/Assets"] encoding:NSUTF8StringEncoding error:nil] isEqual:@"untouched game assets"], @"data unchanged");
         Check([signedIdentifiers.firstObject isEqual:@"com.example.fixture"], @"MacShack's games signed with MacShack's identifier");
         // MacShack Play's copy: prepared in place into another Guests folder and signed with Play's identifier, reused
-        // while unchanged, beside MacShack's own; Intel games are refused there for now.
+        // while unchanged, beside MacShack's own.
         NSString *guests = [root stringByAppendingPathComponent:@"Group/Guests"];
         NSString *playCode = [ShackInstaller playCodeRootForAppPath:data guests:guests identifier:@"com.example.fixture.play" steam:NO error:&error];
         Check(playCode != nil && [playCode hasPrefix:[guests stringByAppendingPathComponent:@"Play.Native/"]], error.description ?: @"Play code root");
@@ -70,12 +70,9 @@ int main(int argc, const char **argv) {
               signedIdentifiers.count == signings, @"Play code reused while unchanged");
         Check([ShackInstaller preparedCodeRootForAppPath:data error:&error] != nil, @"MacShack's own code still valid beside Play's");
         NSString *intelForPlay = App(root, @"IntelForPlay", [NSString stringWithUTF8String:argv[2]]);
-        Check(![ShackInstaller playCodeRootForAppPath:intelForPlay guests:guests identifier:@"com.example.fixture.play" steam:NO error:&error] &&
-              [error.localizedDescription containsString:@"Intel"], @"Intel games refused in Play");
         Check([[ShackInstaller translationForAppPath:intelForPlay] isEqual:@"x86_64"] && ![ShackInstaller translationForAppPath:data],
               @"Intel game told from its executable before anything is prepared");
-        NSString *intelCode = [ShackInstaller playCodeRootForAppPath:intelForPlay guests:guests identifier:@"com.example.fixture.play"
-                                                               steam:YES translated:YES error:&error];
+        NSString *intelCode = [ShackInstaller playCodeRootForAppPath:intelForPlay guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error];
         NSDictionary *intelRecord = [NSDictionary dictionaryWithContentsOfFile:[guests stringByAppendingPathComponent:@"Play.Steam.IntelForPlay/current.plist"]];
         Check([intelCode isEqual:intelForPlay.stringByResolvingSymlinksInPath] && [intelRecord[@"translate"] isEqual:@"x86_64"] &&
               [intelRecord[@"requiresJIT"] boolValue], error.description ?: @"Intel game for Play: runs from its own folder");
@@ -94,8 +91,6 @@ int main(int argc, const char **argv) {
         NSString *linkedGame = App(root, @"LinkedGame", fixture);
         Check([fm moveItemAtPath:linkedGame toPath:[realSteam stringByAppendingPathComponent:@"LinkedGame.app"] error:nil], @"game into the real library");
         NSString *throughLink = [linkedSupport stringByAppendingPathComponent:@"Steam/steamapps/common/LinkedGame.app"];
-        Check([ShackInstaller steamGameCodeRootForAppPath:throughLink error:&error] != nil, error.description ?: @"Steam game through a linked folder");
-        Check([ShackInstaller steamGameCodeRootForAppPath:throughLink error:&error] != nil, error.description ?: @"and again (reused)");
         Check([ShackInstaller playCodeRootForAppPath:throughLink guests:guests identifier:@"com.example.fixture.play" steam:NO error:&error] != nil,
               error.description ?: @"Play's copy through a linked folder");
         // The same game from Steam and from Local Games: two copies for Play, neither preparing the other's again.
@@ -219,17 +214,18 @@ int main(int argc, const char **argv) {
         NSString *clientGame = [steamApps stringByAppendingPathComponent:@"ClientGame.app"];
         Check([fm moveItemAtPath:App(root, @"ClientGame", fixture) toPath:clientGame error:nil], @"place the Steam client's game");
         [fm copyItemAtPath:fixture toPath:[clientGame stringByAppendingPathComponent:@"Contents/MacOS/libsteam_api.dylib"] error:nil];
-        NSString *clientCode = [ShackInstaller steamGameCodeRootForAppPath:clientGame error:&error];
+        NSString *clientCode = [ShackInstaller playCodeRootForAppPath:clientGame guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error];
         Check(clientCode != nil, error.description);
         Check([fm fileExistsAtPath:[clientGame stringByAppendingPathComponent:@"Contents/Assets"]] &&
               ![fm fileExistsAtPath:[root stringByAppendingPathComponent:@"Documents/Games/ClientGame.app"]], @"Steam game's data stays in steamapps");
         Check([fm fileExistsAtPath:[clientCode stringByAppendingPathComponent:@"Contents/MacOS/libsteam_api.dylib"]], @"Steam game keeps Valve's Steam API");
-        Check([[ShackInstaller steamGameCodeRootForAppPath:clientGame error:&error] isEqual:clientCode], @"Steam game's prepared code reused");
+        Check([[ShackInstaller playCodeRootForAppPath:clientGame guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error] isEqual:clientCode],
+              @"Steam game's prepared code reused");
         NSString *clientMain = [clientGame stringByAppendingPathComponent:@"Contents/MacOS/Main"];
         NSMutableData *updated = [NSMutableData dataWithContentsOfFile:clientMain];
         [updated appendData:[@"steam update" dataUsingEncoding:NSUTF8StringEncoding]];
         [updated writeToFile:clientMain atomically:YES];
-        NSString *afterUpdate = [ShackInstaller steamGameCodeRootForAppPath:clientGame error:&error];
+        NSString *afterUpdate = [ShackInstaller playCodeRootForAppPath:clientGame guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error];
         Check(afterUpdate && ![afterUpdate isEqual:clientCode], @"Steam game prepared again after Steam updates it");
         // An Intel game is translated where it is: Valve's library stays untouched.
         NSString *x86 = [NSString stringWithUTF8String:argv[2]];

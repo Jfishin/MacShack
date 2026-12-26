@@ -22,7 +22,7 @@ static uint64_t footprintMB(void) {
 static unsigned long long usedMB(void) { char s[200]; unsigned long long mb = 0; ShackSwapStats(s, sizeof s); sscanf(s, "swap %llu", &mb); return mb; }
 static int allZero(const char *p, size_t n) { for (size_t i = 0; i < n; i += 4096) if (p[i] || p[i + 4095]) return 0; return 1; }
 static void *map(size_t len) { return ShackSwapMmap(NULL, len, RW, ANON, -1, 0, me, mmap); }
-static int unmap(void *p, size_t len) { return ShackSwapMunmap(p, len, me, munmap); }
+static int unmap(void *p, size_t len) { return ShackSwapMunmap(p, len, munmap); }
 
 static void *stress(void *arg) {   // random sizes, each block stamped and checked: no overlap, zero on arrival
     unsigned seed = (unsigned)(uintptr_t)arg; char tag = (char)(uintptr_t)arg;

@@ -245,30 +245,6 @@ static NSString *LoaderPath(NSString *path, NSString *exeDir, NSString *input) {
     return fw ? StripFrameworkVersions(installName) : nil;
 }
 
-+ (BOOL)isMachOAtPath:(NSString *)path {
-    NSFileHandle *file = [NSFileHandle fileHandleForReadingAtPath:path];
-    if (!file) return NO;
-    NSData *head = [file readDataUpToLength:4 error:nil]; [file closeFile];
-    if (head.length != 4) return NO;
-    uint32_t m = U32(head.bytes); return m == MH_MAGIC_64 || m == MH_CIGAM_64 || m == MH_MAGIC || m == MH_CIGAM || FatMagic(m);
-}
-+ (BOOL)hasArm64AtPath:(NSString *)path error:(NSError **)error {
-    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:error];
-    if (!data) return NO;
-    NSRange range; return Slice(data, &range, error);
-}
-+ (NSString *)monoRevisionAtPath:(NSString *)path {
-    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:nil];
-    if (!data) return nil;
-    const uint8_t *b = data.bytes; const char prefix[] = "explicit/";
-    for (NSUInteger i = 0; i + sizeof(prefix) < data.length; i++) {
-        if (memcmp(b + i, prefix, sizeof(prefix) - 1)) continue;
-        NSUInteger start = i + sizeof(prefix) - 1, end = start;
-        while (end < data.length && end - start < 40 && ((b[end] >= '0' && b[end] <= '9') || (b[end] >= 'a' && b[end] <= 'f'))) end++;
-        if (end - start >= 7) return [[NSString alloc] initWithBytes:b + start length:end - start encoding:NSASCIIStringEncoding];
-    }
-    return nil;
-}
 + (BOOL)prepareBinaryAtPath:(NSString *)inputPath outputPath:(NSString *)outputPath
        executableDirectory:(NSString *)executableDirectory mainExecutable:(BOOL)mainExecutable error:(NSError **)error {
     return [self prepareBinaryAtPath:inputPath outputPath:outputPath executableDirectory:executableDirectory

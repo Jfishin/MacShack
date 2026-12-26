@@ -416,10 +416,9 @@ static NSString *TranslationOf(NSString *main) {   // the Intel architecture AAr
 }
 
 // A game prepared where its data already is (Steam's library, the App Group's Games): its arm64 code goes into
-// root/<generation>, signed with identifier (nil: MacShack's), and is reused while VerifiedCode accepts it. An Intel
-// game's code root is its own folder (it runs under AArchX), unless translated games are refused here.
-static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *root, NSString *identifier,
-                                 BOOL allowTranslated, NSError **error) {
+// root/<generation>, signed with identifier, and is reused while VerifiedCode accepts it. An Intel game's code root is its
+// own folder (it runs under AArchX).
+static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *root, NSString *identifier, NSError **error) {
     if (!SafeComponent(name)) return InstallFail(error, @"Invalid game name.");
     if (!RecoverAt(root, name, error)) return nil;
     NSString *infoPath = [appPath stringByAppendingPathComponent:@"Contents/Info.plist"];
@@ -430,7 +429,6 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *ro
     if (!Regular(main) || !Inside(main.stringByResolvingSymlinksInPath, appPath.stringByResolvingSymlinksInPath))
         return InstallFail(error, @"The game's main executable is missing.");
     NSString *arch = TranslationOf(main);
-    if (arch && !allowTranslated) return InstallFail(error, @"Intel games do not run in MacShack Play yet.");
     if (arch) {
         NSString *summary = InstallTranslated(name, exe, appPath, appPath, root, infoPath, YES, arch, error);
         if (summary) NSLog(@"[MacShack] %@", summary);
@@ -521,32 +519,16 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *ro
         return VerifiedCode(m, root, appPath, [GamesRoot() stringByAppendingPathComponent:[name stringByAppendingPathExtension:@"app"]], nil, error);
     }
 }
-+ (NSString *)steamGameCodeRootForAppPath:(NSString *)appPath error:(NSError **)error {
-    @synchronized(self) {
-        appPath = appPath.stringByResolvingSymlinksInPath;   // one spelling for the checks: the library may sit behind a link
-        NSString *name = [@"Steam." stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-        return InPlaceCodeRoot(name, appPath, [GuestRoot() stringByAppendingPathComponent:name], nil, YES, error);
-    }
-}
 + (NSString *)playCodeRootForAppPath:(NSString *)appPath guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error {
-    return [self playCodeRootForAppPath:appPath guests:guests identifier:identifier steam:steam translated:NO error:error];
-}
-+ (NSString *)playCodeRootForAppPath:(NSString *)appPath guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam
-                          translated:(BOOL)translated error:(NSError **)error {
     @synchronized(self) {
         appPath = appPath.stringByResolvingSymlinksInPath;   // one spelling for the checks: the library may sit behind a link
         NSString *name = [(steam ? @"Play.Steam." : @"Play.") stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-        return InPlaceCodeRoot(name, appPath, [guests stringByAppendingPathComponent:name], identifier, translated, error);
+        return InPlaceCodeRoot(name, appPath, [guests stringByAppendingPathComponent:name], identifier, error);
     }
 }
 + (NSString *)translationForAppPath:(NSString *)appPath {
     NSString *exe = MainExecutable(appPath, [NSDictionary dictionaryWithContentsOfFile:[appPath stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleExecutable"]);
     return SafeComponent(exe) ? TranslationOf([appPath stringByAppendingFormat:@"/Contents/MacOS/%@", exe]) : nil;
-}
-
-+ (NSDictionary *)steamGameManifestForAppPath:(NSString *)appPath {
-    NSString *name = [@"Steam." stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-    return SafeComponent(name) ? [NSDictionary dictionaryWithContentsOfFile:[[GuestRoot() stringByAppendingPathComponent:name] stringByAppendingPathComponent:@"current.plist"]] : nil;
 }
 
 + (BOOL)translatesAtAppPath:(NSString *)appPath {

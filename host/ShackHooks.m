@@ -669,7 +669,7 @@ static void *shack_mmap(void *addr, size_t len, int prot, int flags, int fd, off
     return ShackSwapMmap(addr, len, prot, flags, fd, off, __builtin_return_address(0), orig_mmap);   // ShackSwap.c
 }
 static int (*orig_munmap)(void *, size_t);
-static int shack_munmap(void *addr, size_t len) { return ShackTrapJITOwns(addr) ? 0 : ShackSwapMunmap(addr, len, __builtin_return_address(0), orig_munmap); }
+static int shack_munmap(void *addr, size_t len) { return ShackTrapJITOwns(addr) ? 0 : ShackSwapMunmap(addr, len, orig_munmap); }
 
 static void *(*gGuestSymbolAnswer)(const char *name);
 void ShackHooksSetGuestSymbolAnswer(void *(*answer)(const char *name)) { gGuestSymbolAnswer = answer; }

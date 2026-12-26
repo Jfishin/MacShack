@@ -356,7 +356,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSError *failure = nil;
     NSString *play = [ShackPlayHostBundleID() stringByAppendingString:@".play"];
     NSString *code = group ? [ShackInstaller playCodeRootForAppPath:app guests:[group stringByAppendingPathComponent:@"Guests"] identifier:play
-                                                              steam:YES translated:arch != nil error:&failure] : nil;
+                                                              steam:YES error:&failure] : nil;
     if (!code) {
         ShackGameNotStarted([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name,
                              group ? failure.localizedDescription : @"MacShack has no App Group container."]);
@@ -386,7 +386,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     say([NSString stringWithFormat:@"%@ runs in MacShack Play as pid %d (%lu arguments, %lu Steam variables%@)", name, kGamePid,
          (unsigned long)args.count, (unsigned long)env.count, arch ? @", Intel" : jit ? @", JIT" : @""]);
     // `MTL_HUD_ENABLED=1` in the game's launch options: Play's Metal HUD.
-    NSDictionary *query = [environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"] ? @{@"name": name, @"steam": @"1", @"hud": @"1"} : @{@"name": name, @"steam": @"1"};
+    NSDictionary *query = [environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"] ? @{@"name": name, @"hud": @"1"} : @{@"name": name};
     ShackPlayStart(@"mac", query, ^(int status) { gameEnded(status, exe); });
     return 0;
 }
