@@ -1,4 +1,4 @@
-// Mac check: swiftc -parse-as-library host/DesktopPins.swift host/FilesModel.swift host/ICNS.swift host/VDFParser.swift \
+// Mac check: swiftc -parse-as-library host/DesktopPins.swift host/FilesModel.swift host/VDFParser.swift \
 //   host/probe/test_desktop_pins.swift -o /tmp/t && /tmp/t
 // expect `desktop pins ok`.
 import Foundation

@@ -64,8 +64,6 @@ enum HeroicKit {
     private static var stampFile: URL { root.appendingPathComponent("setup.json") }
     private static var stamp: [String: String] { [kit.file: kit.sha256, node.file: node.sha256] }
     private static let cache = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches/HeroicSetup")
-    // A kit put in Documents by hand (Files, or devicectl) is used instead of the download when it matches the pin.
-    static var localZip: URL { FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent(kit.file) }
 
     /// The unpacked kit (the page at its root, backend/main.js), when this MacShack's pins are set up; Node beside it is
     /// nodeBinary.
@@ -76,7 +74,7 @@ enum HeroicKit {
         return kitDir
     }
 
-    /// Downloads (or takes Documents' copy of the kit), checks, unpacks, prepares Node, and writes the stamp last.
+    /// Downloads (or takes a verified copy already in the cache), checks, unpacks, prepares Node, and writes the stamp last.
     /// progress gets a short line for the screen (and the log) at each step.
     static func install(progress: @escaping @MainActor (String) -> Void = { _ in }) async throws {
         let fm = FileManager.default
@@ -87,16 +85,7 @@ enum HeroicKit {
             throw WindowsKit.Failure(String(format: "Setting up Heroic Games Launcher needs 500 MB free; this device has %.1f GB.", Double(free) / 1e9))
         }
         try fm.createDirectory(at: cache, withIntermediateDirectories: true)
-        // The kit: Documents' copy if there is one (it must match the pin), else the release.
-        var kitZip = localZip
-        if fm.fileExists(atPath: kitZip.path) {
-            await say("Checking Documents/\(kit.file)")
-            guard await offMain({ SteamClientManifest.sha256(of: kitZip) }) == kit.sha256 else {
-                throw WindowsKit.Failure("Documents/\(kit.file) is not the kit this MacShack expects (its sha256 differs). Delete it to download the right one.")
-            }
-        } else {
-            kitZip = try await fetch(kit, say: say, progress: progress)
-        }
+        let kitZip = try await fetch(kit, say: say, progress: progress)
         let nodeTar = try await fetch(node, say: say, progress: progress)
         try Task.checkCancellation()
         await say("Unpacking")

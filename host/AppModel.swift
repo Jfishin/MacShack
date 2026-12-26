@@ -64,15 +64,6 @@ final class AppModel {
         return dir
     }
 
-    // Heroic's kit (heroic-kit/build.sh's zip, unpacked) and the Node binary it runs on: the set-up ones (HeroicKit). For
-    // --heroic before any setup, the ones copied with devicectl to Documents/HeroicKit and Documents/HeroicProbe/node.
-    static var heroicKit: URL { HeroicKit.installedDir ?? documents.appendingPathComponent("HeroicKit", isDirectory: true) }
-    static var heroicNode: URL { HeroicKit.installedDir != nil ? HeroicKit.nodeBinary : documents.appendingPathComponent("HeroicProbe/node") }
-
-    static func executable(of url: URL) -> String {
-        (NSDictionary(contentsOf: url.appendingPathComponent("Contents/Info.plist"))?["CFBundleExecutable"] as? String) ?? ""
-    }
-
     init() {
         // Before anything reads Application Support (Appearance does, right after this object: MacShackApp creates
         // AppModel first): MacShack's Library folders become links into the shared home, moved there the first time.
@@ -494,9 +485,8 @@ final class AppModel {
         scan()
         if !launched, resumeForAnswer() { autoLaunched = true; return }
         func value(_ flag: String) -> String? { args.firstIndex(of: flag).flatMap { $0 + 1 < args.count ? args[$0 + 1] : nil } }
-        // `--heroic`: Heroic Games Launcher at start, from the set-up kit (HeroicKit), else from the unpacked kit in
-        // Documents/HeroicKit with the Node in Documents/HeroicProbe/node (both copied there with devicectl).
-        if args.contains("--heroic") { openPage = .heroic }
+        // `--heroic`: Heroic Games Launcher at start, or its setup while its kit is missing.
+        if args.contains("--heroic") { openPage = HeroicKit.installedDir != nil ? .heroic : .heroicSetup }
         // MacShack Play (host/ShackPlay.m): `--play-probe [minutes]` (the bridge checks, JIT without a game) or `--play-run
         // <exe> [--play-jit MB] [--play-seconds N] [--play-engine d3dm] [--play-options <tokens>]` (a Windows program);
         // beside --steam-run they wait for Big Picture to be up.

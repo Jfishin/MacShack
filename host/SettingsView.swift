@@ -50,7 +50,7 @@ struct SteamBigPictureSection: View {
                 ForEach(renderScales, id: \.self) { Text(scaleLabel($0)).tag($0) }
             }
         } header: { Text("Steam Big Picture") } footer: {
-            Text("Lower draws fewer frames and pixels: less power, less heat. The frame rate also changes from the MacShack menu; resolution when Steam starts. Hold \(DeviceInfo.menuSpot) in Steam or in a game for the MacShack menu.")
+            Text("Lower draws fewer frames and pixels: less power, less heat. The frame rate also changes from the MacShack menu; resolution when Steam starts. Hold \(MenuSpot.text) in Steam or in a game for the MacShack menu.")
         }
     }
 }

@@ -1,4 +1,4 @@
-// Mac check: swiftc -parse-as-library host/FilesModel.swift host/ICNS.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t
+// Mac check: swiftc -parse-as-library host/FilesModel.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t
 // expect `files model ok`.
 import Foundation
 
@@ -154,7 +154,7 @@ import Foundation
         var icns = Data("icns".utf8); var total = UInt32(8 + 8 + png.count).bigEndian; icns.append(Data(bytes: &total, count: 4))
         icns.append(Data("ic09".utf8)); var len = UInt32(8 + png.count).bigEndian; icns.append(Data(bytes: &len, count: 4)); icns.append(png)
         dir(app.appendingPathComponent("Resources")); try! icns.write(to: app.appendingPathComponent("Resources/Hades.icns"))
-        check(FilesModel.appIconData(docs.appendingPathComponent("Games/Hades.app")) == png, "an app's icon from its .icns")
+        check(FilesModel.appIconData(docs.appendingPathComponent("Games/Hades.app")) == icns, "an app's icon from its .icns")
         check(FilesModel.appIconData(docs.appendingPathComponent("Alpha")) == nil, "no icon for a folder")
 
         // History.

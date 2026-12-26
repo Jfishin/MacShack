@@ -3,7 +3,7 @@
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/AddGame.app; mkdir -p $A; T="-target arm64-apple-ios26.0-simulator"
 // for f in ShackArchive ShackSteamWeb; do clang -c -fobjc-arc $=T -isysroot $S host/$f.m -o /tmp/$f.o; done
 // swiftc -parse-as-library $=T -sdk $S -import-objc-header host/MacShack-Bridging-Header.h host/{AddGame,HomeView,LocalGames}.swift \
-//   host/{GameChoice,WindowsProgram,StagedFolder,AutoConfig,Artwork,ICNS,Theme,Launcher,PadNav,FilesModel,FilesWindow,VDFParser}.swift \
+//   host/{GameChoice,WindowsProgram,StagedFolder,AutoConfig,Artwork,Theme,Launcher,PadNav,FilesModel,FilesWindow,VDFParser}.swift \
 //   host/Desktop{Model,Screen,Dock,Window,SettingsLayout,Picture,Pins,Icons}.swift host/probe/test_add_game.swift \
 //   /tmp/Shack{Archive,SteamWeb}.o -larchive -o $A/AddGame
 // The order of the questions and their words, on little games made here (any simulator, none is booted; expect `add game ok`):

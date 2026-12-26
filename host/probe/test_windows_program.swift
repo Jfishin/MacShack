@@ -34,12 +34,6 @@ import UniformTypeIdentifiers
         check(refusal(whole.prefix(whole.count - 300)) == nil && refusal(empty) == nil, "a short last page, a section without data: Windows takes them")
         check(read((Data(count: 7) + exe(imports: ["love.dll"])).dropFirst(7)).missing(file: "a.exe") { _ in false } == .beside("love.dll"),
               "a piece of a larger Data")
-        func version(_ name: String, _ key: String) -> String? {
-            read(exe(resources: [(16, 1, Data(count: 42) + wide("ProductName\0\0\(name)\0FileDescription\0\0"))])).version(key)
-        }
-        check(version("Tiny Town ", "ProductName") == "Tiny Town" && version("", "ProductName") == nil, "version info")
-        check(version("", "FileDescription") == nil && version("", "Nothing") == nil, "none")
-        check(version(String(repeating: "a", count: 9000), "ProductName")?.count == 260, "a novel")
     }
 
     /// The DLLs a program can't start without.
@@ -187,10 +181,10 @@ import UniformTypeIdentifiers
     static func hostile() {
         func all(_ d: Data) {
             guard let p = try? WindowsProgram(d) else { return }
-            _ = (p.isDotNet, p.installer, p.missing(file: "a.exe") { _ in false }, p.icon(), p.version("ProductName"), WindowsProgram.godotMajor(program: d, pack: d))
+            _ = (p.isDotNet, p.installer, p.missing(file: "a.exe") { _ in false }, p.icon(), WindowsProgram.godotMajor(program: d, pack: d))
         }
         let rich = exe(imports: ["KERNEL32.dll", "SDL2.dll"], delayed: ["a.dll"],
-                       resources: iconGroup([png(32, clear: 8), bitmap(16, 32)]) + [(10, 201, wide("a\\b.exe\0")), (16, 1, wide("ProductName\0Tiny\0"))],
+                       resources: iconGroup([png(32, clear: 8), bitmap(16, 32)]) + [(10, 201, wide("a\\b.exe\0"))],
                        sections: [(".rdata", wide("data.win")), ("pck", godotPack(4))], tail: behind(godotPack(4)))
         // Tables that point at themselves, and numbers that would overflow
         for (table, target) in [(1, 0x3000), (2, 0x3000), (1, 64), (2, 64), (13, 0xFFFF_FFFF), (2, 0x7FFF_FFFF), (1, 0xFFFF_FFF0)] {
@@ -200,7 +194,7 @@ import UniformTypeIdentifiers
         }
         // A resource table that is its own child; one that is far too large to look through or to copy
         all(exe(rawResources: { _ in Data(count: 12) + le(0xFFFF, 2) + le(0xFFFF, 2) + le(14) + le(1 << 31) + le(3) + le(1 << 31) }))
-        check(read(exe(resources: [(16, 1, wide("ProductName\0Tiny\0") + Data(count: 17 << 20))])).version("ProductName") == nil, "17 MB of version info")
+        check(read(exe(resources: iconGroup([png(32, clear: 8) + Data(count: 17 << 20)]))).icon() == nil, "a picture of 17 MB")
         let start = Date(), d = busy()
         all(d)
         check(read(d).missing(file: "a.exe") { _ in true } == nil && Date().timeIntervalSince(start) < 5, "a file made to keep the reader busy")

@@ -7,7 +7,6 @@ struct LauncherScreen: View {
     @Environment(PadNav.self) private var pad
     let steamReady: Bool   // the Steam client is set up on this device (else the first button sets it up)
     let heroicReady: Bool  // Heroic's kit is set up on this device (else its button sets it up)
-    var modal = false      // Steam setup covers the screen: no presses here
     let bigPicture: () -> Void
     let heroic: () -> Void
     let localGames: () -> Void
@@ -40,7 +39,6 @@ struct LauncherScreen: View {
             }
         }
         .padHandler { press in
-            guard !modal else { return false }
             switch press {
             case .menu:
                 guard let desktop else { return false }

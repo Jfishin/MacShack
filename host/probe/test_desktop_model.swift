@@ -364,3 +364,14 @@ import ImageIO
         print("desktop model ok")
     }
 }
+
+// Short forms for the checks above: that app's frontmost window.
+extension WindowStack {
+    private func frontmost(_ app: DeskApp) -> Int? { windows.last { $0.app == app }?.id }
+    mutating func raise(_ app: DeskApp) { if let id = frontmost(app) { raise(id: id) } }
+    mutating func close(_ app: DeskApp) { if let id = frontmost(app) { close(id: id) } }
+    mutating func minimize(_ app: DeskApp) { if let id = frontmost(app) { minimize(id: id) } }
+    mutating func toggleZoom(_ app: DeskApp) { if let id = frontmost(app) { toggleZoom(id: id) } }
+    mutating func resize(_ app: DeskApp, steps: Int) { if let id = frontmost(app) { resize(id: id, steps: steps) } }
+    mutating func move(_ app: DeskApp, to r: CGRect) { if let id = frontmost(app) { move(id: id, to: r) } }
+}

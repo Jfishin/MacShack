@@ -35,8 +35,6 @@ enum DeviceInfo {
         #endif
     }()
     static var isPad: Bool { UIDevice.current.userInterfaceIdiom == .pad }
-    // Where GameOverlay's menu button sits: iPads have no Dynamic Island.
-    static var menuSpot: String { MenuSpot.text }
     static var model: String { gestalt("marketing-name") ?? "\(UIDevice.current.model) (\(identifier))" }
     // Under the model name: the owner's name from Settings > General > About ("Alex's iPhone") when iOS shares it, which it
     // only does to apps with a restricted entitlement; otherwise the identifier and model number ("iPhone18,2 · MFXM4LL/A").
@@ -79,11 +77,7 @@ enum DeviceInfo {
     }
 }
 
-func bytesText(_ bytes: Int64) -> String {
-    let formatter = ByteCountFormatter()
-    formatter.allowsNonnumericFormatting = false   // "0 bytes", not "Zero KB"
-    return formatter.string(fromByteCount: bytes)
-}
+func bytesText(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file, spellsOutZero: false)) }
 
 // The bottom of Settings: a drawing of this device with its numbers beside it, on Liquid Glass. Memory, free space and
 // thermal state move while games run, so the card redraws every 2 s.

@@ -66,9 +66,7 @@ struct DeskWindow: Identifiable, Equatable {
 }
 
 // The open windows, back to front, inside the work area. Compact (iPhone) windows fill it. A zoomed window has the whole
-// screen while it is in front, and fills the work area behind another.
-// A window is addressed by its id; the DeskApp forms act on that app's frontmost window (Local Games and Settings have
-// only one).
+// screen while it is in front, and fills the work area behind another. A window is addressed by its id.
 struct WindowStack: Equatable {
     static let minSize = CGSize(width: 420, height: 300)
     var windows: [DeskWindow] = []
@@ -133,7 +131,6 @@ struct WindowStack: Equatable {
     mutating func remember(id: Int) { if let i = index(id) { remembered[windows[i].app] = windows[i].frame } }
 
     private func index(_ id: Int) -> Int? { windows.firstIndex { $0.id == id } }
-    private func frontmost(_ app: DeskApp) -> Int? { windows.last { $0.app == app }?.id }
 
     mutating func raise(id: Int) {
         guard let i = index(id), i != windows.count - 1 else { return }
@@ -143,15 +140,9 @@ struct WindowStack: Equatable {
     mutating func minimize(id: Int) { if let i = index(id) { windows[i].minimized = true } }
     mutating func toggleZoom(id: Int) { if let i = index(id) { windows[i].zoomed.toggle() } }
 
-    mutating func raise(_ app: DeskApp) { if let id = frontmost(app) { raise(id: id) } }
-    mutating func close(_ app: DeskApp) { if let id = frontmost(app) { close(id: id) } }
-    mutating func minimize(_ app: DeskApp) { if let id = frontmost(app) { minimize(id: id) } }
-    mutating func toggleZoom(_ app: DeskApp) { if let id = frontmost(app) { toggleZoom(id: id) } }
-
     // Window > Bigger (steps 1) or Smaller (-1): 80 × 60 pt a step about the center, from the minimum size to the work
     // area, wholly inside it. A zoomed window leaves zoom from its own frame.
     static let sizeStep = CGSize(width: 80, height: 60)
-    mutating func resize(_ app: DeskApp, steps: Int) { if let id = frontmost(app) { resize(id: id, steps: steps) } }
     mutating func resize(id: Int, steps: Int) {
         guard let i = index(id) else { return }
         let f = windows[i].frame
@@ -165,7 +156,6 @@ struct WindowStack: Equatable {
         remember(id: id)
     }
 
-    mutating func move(_ app: DeskApp, to r: CGRect) { if let id = frontmost(app) { move(id: id, to: r) } }
     mutating func move(id: Int, to r: CGRect) { if let i = index(id) { windows[i].frame = clamp(r) } }
 
     mutating func cycle() {

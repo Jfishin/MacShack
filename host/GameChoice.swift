@@ -14,7 +14,7 @@ enum GameChoice {
         let title = title(folder)
         var apps: [String: Found] = [:], exes: [Found] = [], own = Set<ArraySlice<String>>(), engines = own
         for f in files where f.path.utf8.count <= 1024 {
-            let parts = parts(f.path), low = parts.map { $0.lowercased() }
+            let parts = f.path.parts, low = parts.map { $0.lowercased() }
             guard let last = low.last, low.count <= 32, !low.contains(where: { $0 == "__macosx" || $0.hasPrefix("._") }) else { continue }
             if let at = low.firstIndex(where: { $0.hasSuffix(".app") }) {       // everything in an app is the app's
                 guard low.count > at + 2, low[at + 1] == "contents", ["info.plist", "macos"].contains(low[at + 2]) else { continue }
@@ -36,9 +36,6 @@ enum GameChoice {
         let mains = Set(windows.filter { $0.rank == 0 && !$0.tool && $0.window }.map { $0.folders[...] })
         return (games(mac, title, mains, []) + games(windows, title, mains, own)).map(\.program)
     }
-
-    /// As the kernel sees a path: a "/" counts even with an accent behind it, which hides it from a string's own functions.
-    private static func parts(_ path: String) -> [String] { path.utf8.split(separator: 0x2F).map { String(Substring($0)) } }
 
     private struct Item {
         var program: Program, size: Int64, window: Bool, build: Int
@@ -136,7 +133,7 @@ enum GameChoice {
     /// is ("WindowsNoEditor", "Build", "x64") gives way to the program's, then to that of a folder around it. Good as a
     /// folder's name too.
     static func name(_ file: String, program: String? = nil) -> String {
-        let folders = parts(program ?? "").map(Name.init), own = folders.suffix(1) + folders.dropLast()
+        let folders = (program ?? "").parts.map(Name.init), own = folders.suffix(1) + folders.dropLast()
         let picked = Name(file), isFirst = once(file) == file, first = isFirst ? picked : Name(once(file))
         // "Hero Quest 2 2.zip" with a "Hero Quest 2" in it is the second download of a sequel, "1945-2" of "1945"
         let sequel = first.text.last?.isNumber == true && own.contains { letters($0.text) == letters(first.text) }
@@ -171,7 +168,7 @@ enum GameChoice {
     private static let titles: Set = ["", "game", "main", "start", "play", "run", "app", "player", "client", "final"]
 
     private static func tidy(_ file: String) -> String {
-        var s = parts(file).last ?? ""
+        var s = file.parts.last ?? ""
         while let end = [".exe", ".zip", ".7z", ".rar", ".app"].first(where: s.lowercased().hasSuffix) { s.removeLast(end.count) }
         s = String(String.UnicodeScalarView(s.unicodeScalars.prefix(300)))
         func cut(_ pattern: String, _ with: String = " ") {
@@ -201,4 +198,9 @@ enum GameChoice {
         cut(#"^[\s.\p{M}\u200C\u200D-]+|[\s.\u200C\u200D-]+$"#, "")
         return s
     }
+}
+
+extension String {
+    /// As the disk reads a path: a "/" counts even with an accent behind it, which hides it from a string's own functions.
+    var parts: [String] { utf8.split(separator: 0x2F).map { String(Substring($0)) } }
 }

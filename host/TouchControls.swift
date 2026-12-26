@@ -1,5 +1,11 @@
 import UIKit
 
+// Where the in-game menu opens: the island on an iPhone, the side edge's middle on an iPad (hints in Settings and on
+// Play's splash).
+enum MenuSpot {
+    static var text: String { UIDevice.current.userInterfaceIdiom == .pad ? "the middle of the screen's side edge" : "the Dynamic Island" }
+}
+
 // The on-screen controller: a full Xbox layout over the running game (GameOverlay shows it from the island panel).
 // Every touch owns one control: a stick keeps its touch past the ring, a touch on the face buttons slides between
 // them, any other button stays held until its touch lifts. The whole pad is recomputed from the live touches on every

@@ -1,3 +1,4 @@
+import ImageIO
 import SwiftUI
 import UIKit
 
@@ -22,8 +23,10 @@ enum Artwork {
               var name = info["CFBundleIconFile"] as? String, !name.isEmpty else { return nil }
         if (name as NSString).pathExtension.isEmpty { name += ".icns" }
         let file = app.appendingPathComponent("Contents/Resources").appendingPathComponent(name)
-        guard let data = try? Data(contentsOf: file), let bytes = ICNS.bestImage(in: data) else { return nil }
-        return UIImage(data: bytes)?.preparingForDisplay()
+        guard let source = CGImageSourceCreateWithURL(file as CFURL, nil) else { return nil }
+        // An .icns' largest size comes first; 512 px is sharp in a ~110 pt tile at 3x.
+        let size: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: 512]
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, size as CFDictionary).map { UIImage(cgImage: $0) }
     }
 }
 

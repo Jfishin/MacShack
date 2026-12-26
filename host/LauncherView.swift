@@ -59,8 +59,8 @@ struct LauncherView: View {
                         }
                         .environment(\.unthemed, true)
                     } else {
-                        LauncherScreen(steamReady: AppModel.steamClientReady, heroicReady: HeroicKit.installedDir != nil, modal: setupMode != nil,
-                                       bigPicture: openBigPicture, heroic: openHeroic, localGames: { page = .games }, settings: { page = .settings },
+                        LauncherScreen(steamReady: AppModel.steamClientReady, heroicReady: HeroicKit.installedDir != nil,
+                                       bigPicture: { launch(.steam) }, heroic: { launch(.heroic) }, localGames: { page = .games }, settings: { page = .settings },
                                        desktop: { shell.mode = .desktop })
                     }
                 }
@@ -76,13 +76,13 @@ struct LauncherView: View {
             case .windowsGames: WindowsGamesView(close: { page = nil })
             // Heroic Games Launcher: its own screens until it quits; a reason it ended badly shows on the first screen.
             case .heroic:
-                HeroicView(kit: AppModel.heroicKit, node: AppModel.heroicNode,
+                HeroicView(kit: HeroicKit.kitDir, node: HeroicKit.nodeBinary,
                            close: { message in
                                page = nil
                                if let message { app.error = HeroicKit.plainWords(message) }   // none: what went wrong behind Heroic stays
                            })
                     .ignoresSafeArea()
-            case .heroicSetup: HeroicSetupView(close: { page = nil }, done: { page = nil; openHeroic() })
+            case .heroicSetup: HeroicSetupView(close: { page = nil }, done: { page = nil; launch(.heroic) })
             }
         }
         .modifier(AddGameFlow())
@@ -120,14 +120,8 @@ struct LauncherView: View {
         root.additionalSafeAreaInsets.top = fills ? max(0, (scene.statusBarManager?.statusBarFrame.height ?? 0) - window.safeAreaInsets.top) : 0
     }
 
-    // Set up: Heroic opens, unless Steam or Heroic already ran in this process (neither can unload). Else setup first.
-    private func openHeroic() { launch(.heroic) }
-
-    // Set up and current: Big Picture at once. Otherwise setup first (install, the tested version, or Valve's latest).
-    // Steam quit earlier in this process: it can't start again until MacShack does.
-    private func openBigPicture() { launch(.steam) }
-
-    // A dock icon, or a first-screen button (dockAction decides for both).
+    // A dock icon, or a first-screen button. dockAction decides for both: Steam or Heroic opens when it is set up and
+    // current, else its setup comes first; neither can start a second time before MacShack does.
     private func launch(_ which: DeskApp) {
         switch dockAction(which, launchState) {
         case .bigPicture: app.openBigPicture()

@@ -688,8 +688,3 @@ enum LocalGames {
         if let error = wait.error { throw Failure("“\(file.parts.last!)” could not be downloaded: \(error.localizedDescription)") }
     }
 }
-
-private extension String {
-    // As the disk reads a path: a "/" counts even with an accent behind it, which hides it from a string's own functions.
-    var parts: [String] { utf8.split(separator: 0x2F).map { String(Substring($0)) } }
-}

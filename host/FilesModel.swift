@@ -24,7 +24,6 @@ struct FileItem: Identifiable, Hashable {
     let link: FileLink?
     let onDisk: Int64?   // files only; a folder's is added up on request (FilesModel.diskSize)
     let modified: Date?
-    let hidden: Bool
     var id: URL { url }
 }
 
@@ -102,20 +101,19 @@ enum FilesModel {
 
     static func list(_ folder: URL, roots: FileRoots, showHidden: Bool) throws -> [FileItem] {
         let keys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey, .totalFileAllocatedSizeKey, .fileAllocatedSizeKey,
-                                      .fileSizeKey, .contentModificationDateKey, .isHiddenKey]
+                                      .fileSizeKey, .contentModificationDateKey]
         let urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: keys, options: showHidden ? [] : [.skipsHiddenFiles])
         return urls.map { url in
             let v = try? url.resourceValues(forKeys: Set(keys))
             let name = url.lastPathComponent
-            let hidden = name.hasPrefix(".") || v?.isHidden == true
             guard v?.isSymbolicLink == true else {
                 let directory = v?.isDirectory == true
                 let size = directory ? nil : (v?.totalFileAllocatedSize ?? v?.fileAllocatedSize ?? v?.fileSize).map(Int64.init)
                 return FileItem(url: url, name: name, kind: kind(name: name, directory: directory), link: nil, onDisk: size,
-                                modified: v?.contentModificationDate, hidden: hidden)
+                                modified: v?.contentModificationDate)
             }
             let (link, kind) = follow(url, in: folder, roots: roots)
-            return FileItem(url: url, name: name, kind: kind, link: link, onDisk: nil, modified: v?.contentModificationDate, hidden: hidden)
+            return FileItem(url: url, name: name, kind: kind, link: link, onDisk: nil, modified: v?.contentModificationDate)
         }
     }
 
@@ -261,7 +259,7 @@ enum FilesModel {
     }
 
     // A Mac app's icon: Contents/Info.plist's CFBundleIconFile in Contents/Resources (".icns" added when left off),
-    // else the first .icns there; the best image in it (ICNS.swift).
+    // else the first .icns there.
     static func appIconData(_ app: URL) -> Data? {
         let contents = app.appendingPathComponent("Contents"), resources = contents.appendingPathComponent("Resources")
         var file: URL?
@@ -273,6 +271,6 @@ enum FilesModel {
         if file.map({ !fm.fileExists(atPath: $0.path) }) ?? true {
             file = (try? fm.contentsOfDirectory(at: resources, includingPropertiesForKeys: nil))?.first { $0.pathExtension == "icns" }
         }
-        return file.flatMap { try? Data(contentsOf: $0) }.flatMap { ICNS.bestImage(in: $0) }
+        return file.flatMap { try? Data(contentsOf: $0) }
     }
 }

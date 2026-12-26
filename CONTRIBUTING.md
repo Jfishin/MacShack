@@ -40,7 +40,6 @@ in that file's first lines.
 | Command line of native Swift games | `swiftc -parse-as-library host/GuestArguments.swift host/probe/test_guest_arguments.swift -o /tmp/t && /tmp/t` (expect `guest arguments ok`) |
 | Developer ID trust for `SHACK_MAC_CODESIGN` (needs a Developer ID-signed Mach-O) | header of `host/probe/test_mac_code_trust.m` |
 | libcurl stubs (iOS simulator) | header of `host/probe/test_curl_stub.c` (expect `curl stub ok`) |
-| App icon (ICNS) parser | `swiftc -parse-as-library host/ICNS.swift host/probe/test_icns.swift -o /tmp/t && /tmp/t "<Game.app>/Contents/Resources/<icon>.icns"` |
 
 Incoming apps go to `Documents/Staging`, installed data lives in `Documents/Games`, and signed guest code in
 `Library/Guests`. Launch arguments a game needs belong in `host/AutoConfig.swift`. A game's own arguments live in
@@ -77,7 +76,7 @@ or iOS kills dyld on a cached invalid page.
 | MacShack's first screen (iOS simulator preview) | header of `host/probe/test_launcher.swift` |
 | Controller presses for MacShack's own screens | `swiftc -parse-as-library host/PadNav.swift host/probe/test_pad_nav.swift -o /tmp/t && /tmp/t` (expect `pad nav ok`) |
 | The desktop's windows, layout, preferences, dock routing, pictures and dock icons | `swiftc -parse-as-library host/DesktopModel.swift host/DesktopPicture.swift host/probe/test_desktop_model.swift -o /tmp/t && /tmp/t` (expect `desktop model ok`) |
-| The desktop's Files browser: listing, links, places, prefixes, sizes, previews | `swiftc -parse-as-library host/FilesModel.swift host/ICNS.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t` (expect `files model ok`) |
+| The desktop's Files browser: listing, links, places, prefixes, sizes, previews | `swiftc -parse-as-library host/FilesModel.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t` (expect `files model ok`) |
 | Games and folders pinned to the desktop: Steam's manifests, Local Games, keeping them, layout | header of `host/probe/test_desktop_pins.swift` (expect `desktop pins ok`) |
 | MacShack's desktop (iOS simulator preview) | header of `host/probe/test_desktop.swift` |
 

@@ -1,5 +1,4 @@
 import SwiftUI
-import ImageIO
 
 // Five numbers make a look: the accent (hue, saturation, brightness) and the background tint (hue, strength). The
 // background's own brightness follows light/dark mode, so no slider position makes text unreadable.
@@ -54,15 +53,9 @@ final class Appearance {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("HomeBackground.jpg")
     }
 
-    // Shrunk while decoding: a 48 MP photo would cost 190 MB of the memory games need.
     func setPicture(_ data: Data) {
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
-                                        kCGImageSourceThumbnailMaxPixelSize: 2200]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return }
-        let image = UIImage(cgImage: cg)
-        try? image.jpegData(compressionQuality: 0.85)?.write(to: Self.pictureFile, options: .atomic)
-        picture = image
+        guard DesktopPicture.save(data, to: Self.pictureFile) else { return }
+        picture = UIImage(contentsOfFile: Self.pictureFile.path)
     }
 
     func removePicture() {

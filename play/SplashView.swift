@@ -1,14 +1,9 @@
 import SwiftUI
 import UIKit
 
-// Where the in-game menu opens: the island on an iPhone, the side edge's middle on an iPad (hints here and in Settings).
-enum MenuSpot {
-    static var text: String { UIDevice.current.userInterfaceIdiom == .pad ? "the middle of the screen's side edge" : "the Dynamic Island" }
-}
-
-// Shown from the tap on a game until the game's own window takes over the screen (the AppKit shim replaces MacShack's
-// root view controller, which removes this). Teaches the one thing a player needs: the MacShack menu lives on the
-// Dynamic Island, or the middle of the side edge on iPad (GameOverlay.swift). Tips rotate underneath, Big Picture style.
+// Shown over a Mac game from MacShack Play's start until the game's first frame (PlayOverlay.swift). Teaches the one thing
+// a player needs: the MacShack menu lives on the Dynamic Island, or the middle of the side edge on iPad. Tips rotate
+// underneath, Big Picture style.
 struct SplashView: View {
     let game: URL
     let name: String
@@ -83,7 +78,7 @@ struct SplashView: View {
     }
 }
 
-// A landscape iPhone outline (island on the left, where GameOverlay puts the menu button; MacShack is landscape
+// A landscape iPhone outline (island on the left, where PlayOverlay puts the menu button; MacShack Play is landscape
 // only, so no turn) whose island pulses under a tapping hand; on an iPad, a 4:3 outline with the spot in the middle of
 // that side edge. Core Animation, not SwiftUI: the render server keeps it moving while the main thread is busy loading
 // the game's libraries.

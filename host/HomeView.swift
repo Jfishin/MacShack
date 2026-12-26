@@ -133,10 +133,7 @@ struct GameTile: View {
     var body: some View {
         Button { app.launch(url) } label: {
             VStack(spacing: 6) {
-                ArtTile(title: name, focused: focused) {
-                    if let icon = await Artwork.icon(forApp: url) { return icon }
-                    return nil
-                }
+                ArtTile(title: name, focused: focused) { await Artwork.icon(forApp: url) }
                 .overlay(alignment: .topTrailing) { TypeBadge(url: url) }
                 Text(name).font(.caption).lineLimit(2).multilineTextAlignment(.center).foregroundStyle(.primary)
             }

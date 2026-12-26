@@ -243,14 +243,6 @@ struct WindowsProgram {
         CGImageDestinationAddImage(to, flat, nil)
         return CGImageDestinationFinalize(to) ? out as Data : nil
     }
-
-    /// A text of the version info ("ProductName"): the key in UTF-16, zeros up to a multiple of 4, the value.
-    func version(_ key: String) -> String? {
-        guard let info = resource(16), let k = info.range(of: Self.wide(key + "\0")) else { return nil }
-        let at = (k.upperBound - info.startIndex + 3) & ~3
-        let text = String(decoding: info.dropFirst(at).utf16, as: UTF16.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : text
-    }
 }
 
 private extension Data {

@@ -452,12 +452,8 @@ struct PicturePickerSection: View {
     private static func thumbnails() async -> [(name: String, thumb: UIImage)] {
         await Task.detached(priority: .utility) {
             DesktopPicture.all().compactMap { name in
-                let url = DesktopPicture.folder.appendingPathComponent(name)
-                guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-                      let cg = CGImageSourceCreateThumbnailAtIndex(source, 0, [kCGImageSourceCreateThumbnailFromImageAlways: true,
-                                                                               kCGImageSourceThumbnailMaxPixelSize: 240] as CFDictionary)
-                else { return nil }
-                return (name, UIImage(cgImage: cg))
+                (try? Data(contentsOf: DesktopPicture.folder.appendingPathComponent(name)))
+                    .flatMap { FilesWindow.thumbnail($0, side: 240) }.map { (name, $0) }
             }
         }.value
     }

@@ -5,7 +5,7 @@
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/Desktop.app; mkdir -p $A
 // swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S host/Launcher.swift host/PadNav.swift \
 //   host/DesktopModel.swift host/DesktopScreen.swift host/DesktopDock.swift host/DesktopWindow.swift \
-//   host/DesktopSettingsLayout.swift host/DesktopPicture.swift host/FilesModel.swift host/FilesWindow.swift host/ICNS.swift \
+//   host/DesktopSettingsLayout.swift host/DesktopPicture.swift host/FilesModel.swift host/FilesWindow.swift \
 //   host/DesktopPins.swift host/DesktopIcons.swift host/VDFParser.swift \
 //   host/probe/test_desktop.swift -o $A/Desktop && cp host/probe/test_desktop.plist $A/Info.plist \
 //   && cp host/Assets.xcassets/ShackLogo.imageset/ShackLogo.png $A/ && codesign -fs - $A

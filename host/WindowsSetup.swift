@@ -29,15 +29,9 @@ final class WindowsSetup {
     // Windows games in the MacShack Play library (Steam's appmanifest files) and the library's size: Remove's question.
     nonisolated static func installedGames() -> (count: Int, bytes: Int64) {
         guard let library = group?.appendingPathComponent("SteamLibrary") else { return (0, 0) }
-        let fm = FileManager.default
-        let count = (try? fm.contentsOfDirectory(atPath: library.appendingPathComponent("steamapps").path))?
+        let count = (try? FileManager.default.contentsOfDirectory(atPath: library.appendingPathComponent("steamapps").path))?
             .filter { $0.hasPrefix("appmanifest_") && $0.hasSuffix(".acf") }.count ?? 0
-        var bytes: Int64 = 0
-        let walk = fm.enumerator(at: library, includingPropertiesForKeys: [.totalFileAllocatedSizeKey])
-        while let url = walk?.nextObject() as? URL {
-            bytes += Int64((try? url.resourceValues(forKeys: [.totalFileAllocatedSizeKey]).totalFileAllocatedSize) ?? 0)
-        }
-        return (count, bytes)
+        return (count, FilesModel.diskSize(library).onDisk)
     }
 
     func start() {

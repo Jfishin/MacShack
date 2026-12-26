@@ -94,7 +94,6 @@ struct MenuStatus: Equatable {
 
 struct DesktopScreen<Content: View>: View {
     @Environment(ShellSettings.self) private var shell
-    @Environment(PadNav.self) private var pad
     let state: DesktopState
     let status: MenuStatus
     let launch: (DeskApp) -> Void   // Steam, Heroic, Classic: LauncherView decides
