@@ -22,6 +22,7 @@ NSString *ShackPlayUnityArguments(NSString *exe, NSString *arguments, NSString *
     if (![NSFileManager.defaultManager fileExistsAtPath:[exe.stringByDeletingPathExtension stringByAppendingString:@"_Data"] isDirectory:&data] || !data) return arguments;
     NSString *last = [NSString stringWithContentsOfFile:screenMemory(folder) encoding:NSUTF8StringEncoding error:NULL] ?: usual;
     if ([last isEqualToString:screen]) return arguments;
+    ShackPlayRememberScreen(@"unknown", folder);   // until this run has lasted: a short one may save the new size or not
     NSArray<NSString *> *wh = [screen componentsSeparatedByString:@"x"];
     if (wh.count != 2 || [arguments containsString:@"-screen-width"]) return arguments;
     NSString *ask = [NSString stringWithFormat:@"-screen-width %@ -screen-height %@", wh[0], wh[1]];

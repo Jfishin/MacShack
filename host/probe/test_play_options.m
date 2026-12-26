@@ -110,6 +110,9 @@ int main(void) {
     CHECK([UNITY(exe, @"-x", @"1920x1080") isEqual:@"-x"]);                                                       // again: the player's choice holds
     CHECK([UNITY(exe, nil, @"1416x1064") isEqual:@"-screen-width 1416 -screen-height 1064"]);                     // and back
     CHECK([UNITY(exe, @"-screen-width 800", @"1416x1064") isEqual:@"-screen-width 800"]);                         // its own arguments
+    CHECK([UNITY(exe, nil, @"1416x1064") containsString:@"1416"]);                                                // a short run on the device,
+    CHECK([UNITY(exe, nil, @"1920x1080") containsString:@"1920"]);                                                // then the TV again
+    CHECK([UNITY(exe, nil, @"1416x1064") containsString:@"1416"]);                                                // and the device
     [NSFileManager.defaultManager removeItemAtPath:unity error:NULL];
 
     NSString *config = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-game-test.cfg"];
