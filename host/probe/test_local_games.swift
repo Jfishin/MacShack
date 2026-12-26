@@ -766,6 +766,18 @@ import zlib
         try LocalGames.choose("Game/bin/other.exe", at: shifter, drive: drive)
         check(query()?["exe"] == drive.path + "/Shifter/bin/other.exe" && LocalGames.windows(at: shifter)?.drive?.item == "Shifter", "another program")
 
+        // A folder around the chosen one takes its place: the same games, by their paths there
+        let known = LocalGames.list(group), inner = drive
+        write("ssd 4/a"); try fm.moveItem(at: drive, to: url("ssd 4/test"))
+        check(try LocalGames.move(from: "one", to: "outer", under: "test", group) == known.count { $0.value.drive?.library == "one" }, "all of them")
+        drive = url("ssd 4")
+        for (game, record) in known where record.drive?.library == "one" {
+            let now = LocalGames.windows(at: game)
+            check(now.flatMap(LocalGames.place) == LocalGames.place(record).map { "test/" + $0 } && LocalGames.program(of: game, drive: drive) != nil && now?.drive?.kept == record.drive?.kept, "\(game.lastPathComponent) goes on: \(String(describing: now))")
+        }
+        for (game, record) in known where record.drive?.library == "one" { try JSONEncoder().encode(record).write(to: game.appendingPathComponent("game.json")) }
+        try fm.moveItem(at: url("ssd 4/test"), to: inner)
+        drive = inner
         // Removed: the drive stays as it is, also where the C: drive has links to it
         func play() {
             write(at: shifter.path + "/pfx/drive_c/users/steamuser/save", Data("save".utf8), date: nil)

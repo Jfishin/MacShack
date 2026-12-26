@@ -128,6 +128,7 @@ int main(void) {
         // Keys of a later build stay
         old[@"steam"] = @YES;
         [old writeToURL:plist error:NULL];
+        Check([[ShackDrive librariesIn:around] isEqual:(@{library: @"Games", three: @"Games 2"})], [[ShackDrive librariesIn:around] description]);
         // One goes: the others and the drive stay as they are
         NSDictionary *before = tree(around);
         Check([ShackDrive removeLibrary:three inGroup:group error:&error] && [folders(group) isEqual:(@[library, two])] && [tree(around) isEqual:before] && before[@"Games 2/MacShack Library.plist"],

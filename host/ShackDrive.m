@@ -114,6 +114,15 @@ static NSString *plain(NSString *path) {
     return all;
 }
 
++ (NSDictionary<NSString *, NSString *> *)librariesIn:(NSURL *)folder {
+    NSMutableDictionary *all = [NSMutableDictionary dictionary];
+    for (NSURL *one in [NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL]) {
+        NSString *library = markerID(one);
+        if (library) all[library] = one.lastPathComponent;
+    }
+    return all;
+}
+
 + (void)close {
     NSArray *all;
     @synchronized (gLock) { all = gOpen.allKeys; }

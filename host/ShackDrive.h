@@ -34,6 +34,8 @@ typedef NS_ERROR_ENUM(ShackDriveErrorDomain, ShackDriveError) {
 + (nullable NSURL *)openLibrary:(NSString *)library inGroup:(NSURL *)group play:(BOOL)play error:(NSError **)error;
 // Out of the list, access given up. Nothing on the drive changes: the marker stays, as another device may use it.
 + (BOOL)removeLibrary:(NSString *)library inGroup:(NSURL *)group error:(NSError **)error;
+// The chosen folders that lie right in this one, by their markers: library → name. Reads the drive.
++ (NSDictionary<NSString *, NSString *> *)librariesIn:(NSURL *)folder;
 + (void)close;      // all of them
 @end
 

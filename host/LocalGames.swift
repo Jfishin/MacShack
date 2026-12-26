@@ -388,6 +388,18 @@ enum LocalGames {
         return place
     }
 
+    // The records of one library are another's now, whose folder holds the first one's at `path`: the older choice was that folder.
+    static func move(from inner: String, to library: String, under path: String, _ group: URL) throws -> Int {
+        let its = list(group).filter { $0.value.drive?.library == inner }
+        for (game, record) in its {
+            var new = record
+            new.drive!.library = library
+            new.drive!.item = record.drive!.item.isEmpty ? path : path + "/" + record.drive!.item
+            try write(new, at: game)
+        }
+        return its.count
+    }
+
     // One program on the external drive, by its path in the chosen folder: its record, made now if there is none. Only read there.
     // games: MacShack's Mac games, whose names are taken. kind: what ShackInstaller says of an .app.
     struct Drive {

@@ -54,8 +54,21 @@ extension AppModel {
                 guard let i = self.drives.firstIndex(where: { $0.library == library }) else { return }
                 var one = self.drives[i]
                 (one.seen, one.isOpen, one.place) = (true, folder != nil, folder ?? one.place)
+                if let folder, !self.drives[i].isOpen { self.takeOver(in: folder, library) }
                 if one != self.drives[i] { self.drives[i] = one }
             }
+        }
+    }
+    // An earlier build had one folder, and a folder around that one took its place: the games of the inner one are the outer's now,
+    // so their pins and saves go on.
+    private func takeOver(in folder: URL, _ library: String) {
+        guard let group = WindowsSetup.group else { return }
+        let listed = Set(drives.map(\.library))
+        Task {
+            let inner = await offMain { ShackDrive.libraries(in: folder) }.filter { !listed.contains($0.key) }
+            guard !inner.isEmpty else { return }
+            let moved = await Self.onDisk { inner.reduce(0) { $0 + ((try? LocalGames.move(from: $1.key, to: library, under: $1.value, group)) ?? 0) } }
+            if moved > 0 { NSLog("[MacShack] external drive: %d games of a folder inside this one are its games now", moved); scanWindows() }
         }
     }
     var driveRoots: [FileRoots.Drive] { drives.map { .init(library: $0.library, name: $0.name, url: $0.place, away: $0.isAway) } }
