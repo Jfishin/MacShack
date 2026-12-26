@@ -1,12 +1,15 @@
 build/
 *.xcodeproj
-xcuserdata/
+# written by xcodegen from project.yml, as the project is
+MacShack.entitlements
+host/Info.plist
+jithelper/Info.plist
+play/Info.plist
+play/MacShackPlay.entitlements
 .DS_Store
 samples/MiniCocoa/MiniCocoa.app/
 host/probe/out/
 __pycache__/
-host/Guests/*
-!host/Guests/.gitkeep
 .claude/worktrees/
 Signing.local.xcconfig
 macshack-prebuilt-deps.tar.gz

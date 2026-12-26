@@ -169,7 +169,7 @@ targets:
     dependencies:
       - framework: vendor/StikJIT/StikJIT.xcframework
         embed: false
-  MacShackPlay:   # MacShack Play: the frontmost app Windows programs run in (Game Mode); docs/windows-games.md, windows-kit/README.md
+  MacShackPlay:   # MacShack Play: the frontmost app every game runs in (Game Mode); docs/windows-games.md, windows-kit/README.md
     type: application
     platform: iOS
     sources:
@@ -182,7 +182,7 @@ targets:
       - path: host/SplashView.swift   # MacShack's launch splash, over a Mac game until it draws (play/PlayOverlay.swift)
       - path: host/Artwork.swift
       - path: host/ICNS.swift
-      # A Mac game's runtime: the game start MacShack uses for Local Games, and what it installs
+      # A Mac game's runtime: its start, and what that installs (MacShack starts Steam with the same files)
       - path: host/ShackGameLaunch.m
       - path: host/ShackHooks.m
       - path: host/ShackSwap.c
@@ -220,7 +220,7 @@ targets:
             UIWindowSceneSessionRoleApplication:
               - UISceneConfigurationName: Default
                 UISceneDelegateClassName: ShackPlaySceneDelegate
-    dependencies:   # the slice of MacShack's macOS runtime Valve's steamclient needs in Play (play/PlaySteam.m)
+    dependencies:   # the stand-ins for macOS's libraries that Mac games and Valve's steamclient link; embedded below
       - target: ShackSteamClient
         link: false
         embed: false

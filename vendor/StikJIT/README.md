@@ -5,7 +5,7 @@
 MPL-2.0 (`LICENSE`); its bundled idevice is MIT. **Local change:** `StikJIT.framework/Info.plist` added (the release
 has none, and iOS refuses to install a framework without one).
 
-Used only by the `MacShackJIT` app extension (`jithelper/`), which attaches the debugger to MacShack and runs
+Used only by the `MacShackJIT` app extension (`jithelper/`), which attaches the debugger to MacShack or MacShack Play and runs
 `host/probe/macshack-jit.js`. The framework is embedded once, in `MacShack.app/Frameworks`; the extension finds it
 through `@executable_path/../../Frameworks`. The host app does not link it.
 

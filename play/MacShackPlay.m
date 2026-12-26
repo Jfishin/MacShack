@@ -25,7 +25,7 @@
 #import <UIKit/UIKit.h>
 #import <stdatomic.h>
 
-// MacShack Play: the frontmost app Windows programs run in, so they get Game Mode (8 GB, CPU/GPU priority) while
+// MacShack Play: the frontmost app games run in, so they get Game Mode (8 GB, CPU/GPU priority) while
 // MacShack keeps Steam running in the background (docs/windows-games.md).
 // MacShack (host/ShackPlay.m) opens <its bundle id>.play://run?exe=... (a Windows program with Madeira's engine,
 // play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`) or ://mac?name=N (a Mac game MacShack
@@ -409,7 +409,7 @@ static void setOption(const char *name, const char *value) { setenv(name, value,
 // A GPU trace on request, for a Windows game that draws wrong: with MTL_CAPTURE_ENABLED=1 in its launch options, an empty
 // Documents/Logs/gputrace.request (devicectl copy to) captures about 300 ms of the game's Metal work, several frames, to
 // Documents/Logs/frame-<n>.gputrace, opened in Xcode on the Mac. DXMT's own DXMT_CAPTURE_FRAME needs the frame counted in
-// advance. Needs MetalCaptureEnabled in play/Info.plist, off by default: with it every game shows iOS's "GPU capture
+// advance. Needs MetalCaptureEnabled in project.yml (MacShackPlay's info), off by default: with it every game shows iOS's "GPU capture
 // enabled" notice. ponytail: a fixed 300 ms window; frame-exact needs a hook on the drawable, as ShackMetal.m has for Mac games.
 static void watchGPUTrace(CAMetalLayer *layer) {
     if (!getenv("MTL_CAPTURE_ENABLED")) return;
@@ -714,9 +714,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (query[@"shim"].length) {
         // NotProton's launch (compat_run.sh): steam.exe with the program as its arguments; it sets ActiveProcess and
         // Steam's registry, logs on through steamclient64 (lsteamclient), starts the program and waits for it.
-        // Madeira's own arguments were split at spaces with the quotes kept (0.1.3; 0.2.0 parses them as Windows does), so
-        // the command line goes to Play's launcher (windows-kit/helpers/launch.c) whole, in MONO_MACSHACK_LAUNCH, with the
-        // game's folder as the working folder.
+        // The command line goes whole to Play's launcher (windows-kit/helpers/launch.c), in MONO_MACSHACK_LAUNCH, with the
+        // game's folder as the working folder: it makes the desktop that steam.exe and the game need and sets the
+        // loader's guard before it starts steam.exe.
         NSString *args = request[@"args"], *dir = request[@"game"]
             ? [@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\" stringByAppendingString:request[@"game"]] : @"C:\\";
         NSString *program = request[@"game"] ? [NSString stringWithFormat:@"%@\\%@", dir, request[@"run"]] : request[@"run"];

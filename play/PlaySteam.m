@@ -53,9 +53,9 @@ NSString *PlaySteamPrepare(NSURL *group, mach_port_t ipc, NSString **error) {
     return macos;
 }
 
-// A Mac game's own Steam API in Play, as MacShack gives one in its process (ShackSteamClient.m gameImageAdded): Valve's
-// steamclient is not signed for this app, so the game's libsteam_api gets Play's signed copy; Steam's ipcserver comes
-// from libShackSteamClient (its port from MacShack); libsteam_api and the steamclient set see the stand-in pid.
+// A Mac game's own Steam API in Play: Valve's steamclient is not signed for this app, so the game's libsteam_api gets
+// Play's signed copy; Steam's ipcserver comes from libShackSteamClient (its port from MacShack); libsteam_api and the
+// steamclient set see the stand-in pid.
 static char gGameCode[PATH_MAX];
 static NSString *gSteamMacOS;
 static kern_return_t (*gShimLookUp)(mach_port_t, const char *, mach_port_t *);
