@@ -160,6 +160,21 @@ int main(void) {
         ShackSteamDriveSetup(steam, group, YES);
         CHECK(made().count == 3 && [read_([steam stringByAppendingPathComponent:@"steamapps/libraryfolders.vdf"]) containsString:mine]);
 
+        // The listed folder is the library itself
+        gDrive = [there URLByAppendingPathComponent:@"Lib" isDirectory:YES];
+        CHECK(!prepare(@[@"one/"], 10).count);
+        ShackSteamDriveSetup(steam, group, YES);
+        NSString *own = [group.path stringByAppendingPathComponent:@"SteamDrive/one-library"], *itsLibrary = nil, *itsPlace = nil, *no = nil,
+                 *list = read_([steam stringByAppendingPathComponent:@"steamapps/libraryfolders.vdf"]);
+        CHECK([list containsString:own] && ![list containsString:mine], @"%@", list);
+        CHECK([ShackSteamDriveResolve([own stringByAppendingPathComponent:@"steamapps/common/Doom/bin/Doom.exe"], &itsLibrary, &itsPlace, &no) isEqual:[gDrive.path stringByAppendingPathComponent:@"steamapps/common/Doom/bin/Doom.exe"]] &&
+              [itsLibrary isEqual:@"one"] && [itsPlace isEqual:@"one/steamapps/common/Doom/bin/Doom.exe"], @"%@ %@", itsPlace, no);
+        gDrive = nil;
+        CHECK([[prepare(@[@"one/"], 10) firstObject] hasPrefix:@"Its Steam library: its external drive isn't plugged in"]);
+        gDrive = there;
+        CHECK(!prepare(@[@"one/Lib"], 10).count);
+        ShackSteamDriveSetup(steam, group, YES);
+
         // A game Steam starts: where it is on the drive, also after the drive came back at another path
         NSString *library = nil, *place = nil, *why = nil, *exe = [apps stringByAppendingPathComponent:@"common/Doom/bin/Doom.exe"];
         CHECK([ShackSteamDriveResolve(exe, &library, &place, &why) isEqual:[gDrive.path stringByAppendingPathComponent:@"Lib/steamapps/common/Doom/bin/Doom.exe"]] && [library isEqual:@"one"] &&
