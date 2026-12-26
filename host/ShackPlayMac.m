@@ -52,7 +52,7 @@ void ShackPlayMacRun(NSString *name, NSString *driveApp, NSString *place, void (
     }
     NSString *arch = [ShackInstaller translationForAppPath:shared];   // x86_64 or i386: AArchX in Play, nothing prepared
     NSString *guests = [group stringByAppendingPathComponent:@"Guests"], *play = ShackPlayBundleID(ShackPlayHostBundleID());
-    NSString *code = driveApp ? [ShackInstaller playCodeRootForDriveAppPath:shared place:place ?: driveApp guests:guests identifier:play error:&error]
+    NSString *code = driveApp ? [ShackInstaller playCodeRootForDriveAppPath:shared place:place ?: driveApp guests:guests identifier:play steam:NO error:&error]
                               : [ShackInstaller playCodeRootForAppPath:shared guests:guests identifier:play steam:NO error:&error];
     if (!code) {
         refuse([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, error.localizedDescription],

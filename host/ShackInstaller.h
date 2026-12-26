@@ -13,7 +13,7 @@ NS_ASSUME_NONNULL_BEGIN
 + (nullable NSString *)playCodeRootForAppPath:(NSString *)appPath guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error;
 /// A game on the external drive: `place` (library id and path in it) says which one it is, as the drive may come back at another
 /// path. Nothing is written into its folder.
-+ (nullable NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier error:(NSError **)error;
++ (nullable NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error;
 /// "x86_64" or "i386" for an Intel game (from its main executable's slices, nothing prepared), nil for an arm64 one.
 + (nullable NSString *)translationForAppPath:(NSString *)appPath;
 + (BOOL)requiresJITAtAppPath:(NSString *)appPath;

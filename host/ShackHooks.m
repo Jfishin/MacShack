@@ -462,6 +462,7 @@ static int ci_open(const char *p, int f, ...) {
     if (gOpenAnswer && (f & (O_ACCMODE | O_CREAT | O_TRUNC)) == O_RDONLY) { int fd = gOpenAnswer(p); if (fd >= 0) return fd; }
     return CI_RETRY("open", o_open(p, f, m), -1);
 }
+void *ShackHooksOpen(void) { return ci_open; }
 static int ci_stat(const char *p, struct stat *b) { return CI_RETRY("stat", o_stat(p, b), -1); }
 static int ci_lstat(const char *p, struct stat *b) { return CI_RETRY("lstat", o_lstat(p, b), -1); }
 static int ci_access(const char *p, int m) { return CI_RETRY("access", o_access(p, m), -1); }

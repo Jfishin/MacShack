@@ -13,6 +13,7 @@
 #import "ShackHooks.h"
 #import "ShackPlay.h"
 #import "ShackDrive.h"
+#import "ShackSteamDrive.h"
 #import "ShackHome.h"
 #import "ShackNode.h"
 #import "ShackPython.h"

@@ -527,10 +527,10 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *pl
         return InPlaceCodeRoot(name, appPath, nil, [guests stringByAppendingPathComponent:name], identifier, error);
     }
 }
-+ (NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier error:(NSError **)error {
++ (NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error {
     @synchronized(self) {
         appPath = appPath.stringByResolvingSymlinksInPath;
-        NSString *name = [@"Play." stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
+        NSString *name = [(steam ? @"Play.Steam." : @"Play.") stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
         return InPlaceCodeRoot(name, appPath, place, [guests stringByAppendingPathComponent:name], identifier, error);
     }
 }

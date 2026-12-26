@@ -39,6 +39,8 @@ final class AppModel {
     var drives: [DriveFolder] = []  // the folders on external drives (ExternalDrive.swift)
     var drivesRead = false          // that list was read
     var driveStatus = ""
+    var steamPlaces = Set(UserDefaults.standard.stringArray(forKey: "drive.steam") ?? []) { didSet { UserDefaults.standard.set(steamPlaces.sorted(), forKey: "drive.steam") } }   // Steam libraries on drives that Steam uses
+    var steamFound: [String: [String]] = [:]    // in each folder on a drive that is there
     var driveScans = Set(UserDefaults.standard.stringArray(forKey: "drive.scans") ?? []) { didSet { UserDefaults.standard.set(driveScans.sorted(), forKey: "drive.scans") } }
     @ObservationIgnored var looking = Set<String>()     // the drives that are being looked for
     @ObservationIgnored var unpin: (Set<String>) -> Void = { _ in }     // games, by path: LauncherView has the pins
@@ -343,7 +345,7 @@ final class AppModel {
         hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
         // A moment first, so "Starting Steam…" is on screen before the client's setup holds this thread. By then the
         // desktop's views are gone (LauncherView); hand their freed heap back to the system for Steam and its games.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in
+        connectSteamDrives { [self] in
             _ = malloc_zone_pressure_relief(nil, 0)
             GameOverlay.show()
             do { try ShackLoader.launchSteamClient(withArguments: arguments) }
@@ -377,7 +379,7 @@ final class AppModel {
         silentSteam = true
         launched = true
         hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [self] in   // as launchSteamClient
+        connectSteamDrives { [self] in   // as launchSteamClient
             _ = malloc_zone_pressure_relief(nil, 0)
             do {
                 try ShackLoader.launchSilentSteam()

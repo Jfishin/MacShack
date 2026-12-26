@@ -54,7 +54,7 @@ extension AppModel {
                 guard let i = self.drives.firstIndex(where: { $0.library == library }) else { return }
                 var one = self.drives[i]
                 (one.seen, one.isOpen, one.place) = (true, folder != nil, folder ?? one.place)
-                if let folder, !self.drives[i].isOpen { self.takeOver(in: folder, library) }
+                if let folder, !self.drives[i].isOpen { self.takeOver(in: folder, library); self.findSteam(in: folder, library) }
                 if one != self.drives[i] { self.drives[i] = one }
             }
         }
@@ -145,9 +145,68 @@ extension AppModel {
         let its = games(in: library)
         drives.removeAll { $0.library == library }
         driveScans.remove(library)
+        steamFound[library] = nil
+        steamPlaces = steamPlaces.filter { !$0.hasPrefix(library + "/") }
         for game in its { drop(game) }
         unpin(Set(its.map(\.path)))
         driveStatus = "“\(folder.name)” was removed. The folder and its games are still on the drive."
+    }
+
+    // MARK: Steam's libraries in them (ShackSteamDrive.h)
+
+    private func findSteam(in folder: URL, _ library: String) {
+        Task { steamFound[library] = await offMain { ShackSteamDriveFind(folder) } }
+    }
+    private static var noWindows: String? { ShackWindowsGamesOn() ? nil : "Windows games aren't set up (Settings > Windows games)" }
+    private nonisolated static var steamRoot: String { NSHomeDirectory() + "/Library/Application Support/Steam" }
+
+    // On: only what Steam would get is looked up and said. Steam has it from its next start.
+    func useWithSteam(_ library: String, _ name: String, _ on: Bool) {
+        let place = library + "/" + name, called = name.isEmpty ? "This library" : "“\(name)”"
+        guard on, let group = WindowsSetup.group else {
+            steamPlaces.remove(place)
+            driveStatus = "\(called) leaves Steam at its next start. Nothing on the drive changes."
+            return
+        }
+        guard !busy else { return }
+        let noWindows = Self.noWindows
+        preparing = true
+        preparationStatus = "Looking at Steam's games on the drive…"
+        Task {
+            let games: [(name: String, left: String?)]? = await offMain {
+                guard let folder = Self.openDrive(library) else { return nil }
+                return ShackSteamDriveLook(name.isEmpty ? folder : folder.appendingPathComponent(name, isDirectory: true), ShackSteamDriveInstalled(Self.steamRoot, group), noWindows).map { ($0.name, $0.left) }
+            }
+            idle()
+            guard let games else { driveStatus = "The external drive doesn't answer. Plug it in, then try again."; return }
+            steamPlaces.insert(place)
+            let ready = games.filter { $0.left == nil }.map { "“\($0.name)”" }, left = games.filter { $0.left != nil }
+            driveStatus = ([ready.isEmpty ? "No game in \(called) can be played from here yet." : "Steam has \(ready.formatted(.list(type: .and))) from its next start."]
+                + (left.isEmpty ? [] : ["Left out, and never downloaded from here:"]) + left.map { "“\($0.name)”: \($0.left!)" }).joined(separator: "\n")
+        }
+    }
+
+    // Before Steam starts, while "Starting Steam…" shows: a moment for that screen, then the libraries, 30 s at most.
+    func connectSteamDrives(then start: @escaping () -> Void) {
+        let places = steamPlaces.sorted(), noWindows = Self.noWindows
+        Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !places.isEmpty, let group = WindowsSetup.group else { return start() }
+            let backup = URL.libraryDirectory.appending(path: "Steam Drive Backup", directoryHint: .isDirectory), logs = Self.documents.appending(path: "Logs", directoryHint: .isDirectory)
+            let left = await offMain {
+                try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
+                return ShackSteamDrivePrepare(places, group, Self.steamRoot, backup, logs.appending(path: "steam-drive.txt"), noWindows, 30)
+            }
+            start()
+            if !left.isEmpty {
+                try? await Task.sleep(for: .seconds(2))     // once the island overlay is up to say it
+                NotificationCenter.default.post(name: Notification.Name("ShackGameNotStarted"), object: "Steam runs without the games on the external drive. " + left.joined(separator: "\n"))
+            }
+            for wait in [60, 540] {     // what Steam made of them, for the log
+                try? await Task.sleep(for: .seconds(wait))
+                _ = await offMain { ShackSteamDriveReport() }
+            }
+        }
     }
 
     // MARK: their games
@@ -282,6 +341,11 @@ struct ExternalDriveSection: View {
         } message: { Text(app.whatGoes(with: $0.library)) }
     }
 
+    // Found there now, or switched on before
+    private func steam(in folder: DriveFolder) -> [String] {
+        let on = app.steamPlaces.filter { $0.hasPrefix(folder.library + "/") }.map { String($0.dropFirst(folder.library.count + 1)) }
+        return Set(on + (app.steamFound[folder.library] ?? [])).sorted()
+    }
     @ViewBuilder private func row(_ folder: DriveFolder) -> some View {
         let scans = app.driveScans.contains(folder.library)
         HStack {
@@ -304,6 +368,13 @@ struct ExternalDriveSection: View {
         if folder.state == .half { Button("Finish Setup") { app.finishDrive(folder.library) }.disabled(app.busy) }
         if folder.state == .ready {
             Toggle("Scan “\(folder.name)” for games", isOn: Binding { scans } set: { app.scanDrive(folder.library, $0) }).disabled(app.busy)
+            ForEach(steam(in: folder), id: \.self) { name in
+                Toggle(isOn: Binding { app.steamPlaces.contains(folder.library + "/" + name) } set: { app.useWithSteam(folder.library, name, $0) }) {
+                    Text("Use “\(name.isEmpty ? folder.name : name)” with Steam")
+                    Text("Steam in MacShack plays its games from the drive. Update or remove them with Steam on your computer: here it can't change them.")
+                }
+                .disabled(app.busy)
+            }
         }
     }
 }

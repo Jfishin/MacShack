@@ -15,6 +15,7 @@
 #import <sys/event.h>
 #import "ShackSteamProbe.h"
 #import "ShackSteamPlay.h"
+#import "ShackSteamDrive.h"
 #import "ShackSteamSilent.h"
 #import "ShackSteamTouch.h"
 #import "ShackPlay.h"
@@ -316,14 +317,19 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     environment = vars;
     // One spelling for the game's paths: Steam's library sits behind Application Support's link into the shared home,
     // and checks that compare the bundle with listings inside it (GameMaker's) need the resolved one.
+    // A game on the external drive: where it is there, Play opening the drive first (ShackSteamDrive.h)
+    NSString *library = nil, *place = nil, *why = nil;
+    app = ShackSteamDriveResolve(app, &library, &place, &why);
+    if (!app) { ShackGameNotStarted(why); return ENOENT; }
     app = app.stringByResolvingSymlinksInPath;
     NSString *group = ShackHomeGroup(), *name = app.lastPathComponent.stringByDeletingPathExtension;
     say([NSString stringWithFormat:@"Steam starts %@: preparing it for MacShack Play", name]);
     NSString *arch = [ShackInstaller translationForAppPath:app];   // an Intel game: AArchX in Play, nothing prepared
     NSError *failure = nil;
     NSString *play = ShackPlayBundleID(ShackPlayHostBundleID());
-    NSString *code = group ? [ShackInstaller playCodeRootForAppPath:app guests:[group stringByAppendingPathComponent:@"Guests"] identifier:play
-                                                              steam:YES error:&failure] : nil;
+    NSString *guests = [group stringByAppendingPathComponent:@"Guests"];
+    NSString *code = !group ? nil : library ? [ShackInstaller playCodeRootForDriveAppPath:app place:place guests:guests identifier:play steam:YES error:&failure]
+                                            : [ShackInstaller playCodeRootForAppPath:app guests:guests identifier:play steam:YES error:&failure];
     if (!code) {
         ShackGameNotStarted([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name,
                              group ? failure.localizedDescription : @"MacShack has no App Group container."]);
@@ -341,6 +347,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     launch[@"env"] = env;
     launch[@"steam"] = @YES;
     launch[@"steamPid"] = @(kGamePid);
+    if (library) launch[@"asIs"] = @YES;   // the player's own folder: nothing is written into it
     say([@"Steam for the game in Play: " stringByAppendingString:ShackSteamPreparePlayFiles([NSURL fileURLWithPath:group], play)]);   // after a Steam update too
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];
     [NSFileManager.defaultManager createDirectoryAtPath:notes withIntermediateDirectories:YES attributes:nil error:NULL];
@@ -353,7 +360,9 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     say([NSString stringWithFormat:@"%@ runs in MacShack Play as pid %d (%lu arguments, %lu Steam variables%@)", name, kGamePid,
          (unsigned long)args.count, (unsigned long)env.count, arch ? @", Intel" : jit ? @", JIT" : @""]);
     // `MTL_HUD_ENABLED=1` in the game's launch options: Play's Metal HUD.
-    NSDictionary *query = [environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"] ? @{@"name": name, @"hud": @"1"} : @{@"name": name};
+    NSMutableDictionary *query = [@{@"name": name} mutableCopy];
+    if ([environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"]) query[@"hud"] = @"1";
+    query[@"drive"] = library;
     ShackPlayStart(@"mac", query, ^(int status) { gameEnded(status, exe); });
     return 0;
 }
@@ -389,16 +398,22 @@ static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[],
         else [args addObject:viaSharedHome(a)];
     }
     if (options.count) say([@"Steam Play: settings: " stringByAppendingString:[options componentsJoinedByString:@" "]]);
+    // On the external drive: its program and folder there; its C: drive (compat) is on this device (ShackSteamDrive.h)
+    NSString *library = nil, *why = nil;
+    NSString *exe = ShackSteamDriveResolve(@(argv[2]) ?: @"", &library, NULL, &why);
+    NSString *install = exe ? ShackSteamDriveResolve(env[@"STEAM_COMPAT_INSTALL_PATH"] ?: @"", &library, NULL, &why) : nil;
+    if (!install) { ShackGameNotStarted(why); return ENOENT; }
     // Paths as Play can read them: Steam's default library is spelled through MacShack's container (as for Mac games).
-    NSDictionary<NSString *, NSString *> *query = @{@"exe": viaSharedHome(@(argv[2]) ?: @""),
-        @"install": viaSharedHome(env[@"STEAM_COMPAT_INSTALL_PATH"] ?: @""), @"compat": viaSharedHome(env[@"STEAM_COMPAT_DATA_PATH"] ?: @""),
+    NSMutableDictionary<NSString *, NSString *> *query = [@{@"exe": viaSharedHome(exe),
+        @"install": viaSharedHome(install), @"compat": viaSharedHome(env[@"STEAM_COMPAT_DATA_PATH"] ?: @""),
         @"appid": env[@"STEAM_COMPAT_APP_ID"] ?: env[@"SteamAppId"] ?: @"",
         @"args": [args componentsJoinedByString:@" "], @"options": [options componentsJoinedByString:@" "],
         // NotProton's launch, for the Steam API in Windows games (lsteamclient, the ntdll detour, Valve's DLLs in the prefix),
         // started by its steam.exe; Play prepares Valve's steamclient for it first.
         @"steam": @"1", @"shim": @"1",
         // "MacShack Play (D3DMetal)" chosen for the game: Play runs it on the engine in Windows/engine-d3dm.
-        @"engine": ShackSteamPlayIsD3DMTool(tool) ? @"d3dm" : @""};
+        @"engine": ShackSteamPlayIsD3DMTool(tool) ? @"d3dm" : @""} mutableCopy];
+    query[@"drive"] = library;
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
     say([@"Steam Play: " stringByAppendingString:ShackSteamPreparePlayFiles(group, ShackPlayBundleID(ShackPlayHostBundleID()))]);
     gWindows.status = 0;

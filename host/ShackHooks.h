@@ -17,6 +17,8 @@ void ShackHooksAdoptMainThread(void);    // the calling thread runs the guest's 
 BOOL ShackResolveCase(const char *path, char *out, size_t n);
 // The replacement ShackHooksInstall made for this symbol, when an Intel game (AArchX) should get it too; else NULL.
 void *ShackHookForGuestSymbol(const char *name);
+// The one for open, for a hook in front of it (ShackSteamDrive.h's guard).
+void *ShackHooksOpen(void);
 // Asked after ShackHookForGuestSymbol's own replacements (the Steam client's answers for an Intel game it started).
 void ShackHooksSetGuestSymbolAnswer(void *(*answer)(const char *name));
 // Asked first for every file a guest opens to read (open, fopen): a descriptor to hand back instead, or -1.

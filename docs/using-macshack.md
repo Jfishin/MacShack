@@ -52,7 +52,7 @@ You can add several folders, also on different drives. Each is then in **Files**
 **Pin Game to Desktop**, or tap **+** in Local Games and pick a game in one of them: it is not copied either, and stays listed
 until you remove it. Pinned games are in Local Games too, where you find their settings. To have all of a folder's
 games listed there, also those in subfolders, turn on its **Scan** switch. Games in a Steam library on the drive are left
-out: they need Steam.
+out: they need Steam, [see below](#a-steam-library-on-the-drive).
 
 - **+** still copies a `.zip`, and a game elsewhere on a drive. MacShack says so first. If a copy of a game is there already, the
   one on the drive is called “Name (Drive)”. A Mac game can't be there twice: delete the copy first, its saves stay.
@@ -66,6 +66,19 @@ out: they need Steam.
 - A folder can't be added twice, nor one that is inside another in the list or around it, so that no game is there twice.
 - **Remove** in the **…** menu takes the folder off the list, its games out of Local Games and their pins off the desktop. The
   games stay on the drive with MacShack's small file, and saves stay on your device. Add the folder again to go on.
+
+### A Steam library on the drive
+
+If a folder in the list is a Steam library, or has one right in it, Settings > External Drive shows **Use “…” with Steam** under it.
+Turn it on, and Steam in MacShack has its games from its next start and plays them from the drive.
+
+- When you turn it on, MacShack says which games Steam gets and which not, with the reason: files that aren't on the drive, an update or
+  download that your computer's Steam has to finish first, a game that is on this device already, or
+  [Windows games](windows-games.md) that aren't set up. Nothing is downloaded for them.
+- Steam here only plays these games. It can't update, repair or remove them: do that with Steam on your computer. A game
+  that needs an update doesn't start here until then.
+- A Windows game's C: drive with its saves is new on this device. The one your computer made on the drive is not used or changed.
+- Plug the drive in before you start Steam. Without it, Steam starts without these games, and they are back at its next start with it.
 
 ## Per-game settings
 

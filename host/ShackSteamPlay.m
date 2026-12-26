@@ -125,7 +125,7 @@ NSString *ShackVDFAddLibrary(NSString *folders, NSString *path, NSString *label,
 
 // A Steam that never ran has no such file yet (a new user's first Big Picture): `empty` stands in for it, so the
 // change is there before Steam first reads the file. Removal passes `empty` nil: no file, nothing to undo.
-static void edit(NSString *path, NSString *empty, NSString *_Nullable (^change)(NSString *text)) {
+void ShackSteamPlayEdit(NSString *path, NSString *empty, NSString *(^change)(NSString *text)) {
     NSString *text = [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil];
     if (!text) {   // only a missing file may use `empty`; one that exists but is not readable UTF-8 is Steam's: not ours to overwrite
         if ([NSFileManager.defaultManager fileExistsAtPath:path]) return NSLog(@"[MacShack] Steam Play: %@ is not readable UTF-8 text, left alone", path.lastPathComponent);
@@ -170,7 +170,7 @@ void ShackSteamPlaySetup(NSString *steam, NSURL *group) {
     }
     setenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS", tools.fileSystemRepresentation, 1);
     // Windows-only games use the tool: Steam's own global mapping, as "Enable Steam Play for all other titles" sets it.
-    edit([steam stringByAppendingPathComponent:@"config/config.vdf"],
+    ShackSteamPlayEdit([steam stringByAppendingPathComponent:@"config/config.vdf"],
          @"\"InstallConfigStore\"\n{\n\t\"Software\"\n\t{\n\t\t\"Valve\"\n\t\t{\n\t\t\t\"Steam\"\n\t\t\t{\n\t\t\t}\n\t\t}\n\t}\n}\n",
          ^NSString *(NSString *t) { return ShackVDFAddCompatMapping(t, ShackSteamPlayTool); });
     // The App Group's SteamLibrary: Windows games and their compatdata (prefixes) live where MacShack Play reads them.
@@ -190,7 +190,7 @@ void ShackSteamPlaySetup(NSString *steam, NSURL *group) {
     NSString *steamLibrary = ShackVDFAddLibrary(@"\"libraryfolders\"\n{\n}\n", steam, @"",
                                                 [NSString stringWithFormat:@"%llu", ((unsigned long long)arc4random() << 31) ^ arc4random()]);
     for (NSString *folders in @[@"steamapps/libraryfolders.vdf", @"config/libraryfolders.vdf"])
-        edit([steam stringByAppendingPathComponent:folders], steamLibrary,
+        ShackSteamPlayEdit([steam stringByAppendingPathComponent:folders], steamLibrary,
              ^NSString *(NSString *t) { return ShackVDFAddLibrary(t, library, @"MacShack Play", contentID); });
 }
 
@@ -247,6 +247,20 @@ NSString *ShackVDFRemoveCompatMapping(NSString *config, NSString *tool) {
     return out;
 }
 
+NSString *ShackVDFSetGameTool(NSString *config, NSString *app, NSString *tool) {
+    NSRange mapping = vdfBlock(config, @"CompatToolMapping", NSMakeRange(0, config.length));
+    if (mapping.location == NSNotFound) return nil;     // ShackVDFAddCompatMapping makes it, with Windows games
+    NSUInteger start = NSMaxRange([config rangeOfString:@"{\n" options:0 range:mapping]);
+    NSRange entry = vdfBlock(config, app, NSMakeRange(start, NSMaxRange(mapping) - start));
+    BOOL there = entry.location != NSNotFound;
+    NSString *its = there ? [config substringWithRange:entry] : @"";
+    BOOL ours = [its containsString:[NSString stringWithFormat:@"\"%@\"", ShackSteamPlayTool]] || [its containsString:[NSString stringWithFormat:@"\"%@\"", ShackSteamPlayToolD3DM]];
+    if (tool ? ours : !ours) return nil;
+    NSString *new = !tool ? @"" : [NSString stringWithFormat:@"\t\t\t\t\t\"%@\"\n\t\t\t\t\t{\n\t\t\t\t\t\t\"name\"\t\t\"%@\"\n\t\t\t\t\t\t\"config\"\t\t\"\"\n"
+                                   "\t\t\t\t\t\t\"priority\"\t\t\"250\"\n\t\t\t\t\t}\n", app, tool];
+    return [config stringByReplacingCharactersInRange:there ? entry : NSMakeRange(start, 0) withString:new];
+}
+
 // ponytail: the later entries keep their numbers (a gap where ours was); Steam renumbers when it next writes the file.
 NSString *ShackVDFRemoveLibrary(NSString *folders, NSString *path) {
     NSString *ours = [NSString stringWithFormat:@"\"path\"\t\t\"%@\"", path];
@@ -267,12 +281,12 @@ void ShackSteamPlayRemove(NSString *steam, NSURL *group) {
     for (NSString *tool in @[ShackSteamPlayTool, ShackSteamPlayToolD3DM]) {
         NSString *dir = [[steam stringByAppendingPathComponent:@"compatibilitytools.d"] stringByAppendingPathComponent:tool];
         if ([fm fileExistsAtPath:dir] && [fm removeItemAtPath:dir error:nil]) NSLog(@"[MacShack] Steam Play off: removed the %@ tool", tool);
-        edit([steam stringByAppendingPathComponent:@"config/config.vdf"], nil,
+        ShackSteamPlayEdit([steam stringByAppendingPathComponent:@"config/config.vdf"], nil,
              ^NSString *(NSString *t) { return ShackVDFRemoveCompatMapping(t, tool); });
     }
     unsetenv("STEAM_EXTRA_COMPAT_TOOLS_PATHS");
     if (!group) return;
     NSString *library = [group.path stringByAppendingPathComponent:@"SteamLibrary"];
     for (NSString *folders in @[@"steamapps/libraryfolders.vdf", @"config/libraryfolders.vdf"])
-        edit([steam stringByAppendingPathComponent:folders], nil, ^NSString *(NSString *t) { return ShackVDFRemoveLibrary(t, library); });
+        ShackSteamPlayEdit([steam stringByAppendingPathComponent:folders], nil, ^NSString *(NSString *t) { return ShackVDFRemoveLibrary(t, library); });
 }

@@ -82,7 +82,7 @@ int main(int argc, const char **argv) {
         NSString *(^onDrive)(NSString *, NSString *) = ^(NSString *at, NSString *name) {
             NSError *why = nil;
             NSString *code = [ShackInstaller playCodeRootForDriveAppPath:[at stringByAppendingFormat:@"/%@.app", name] place:[@"library/" stringByAppendingString:name]
-                                                                  guests:guests identifier:@"com.example.fixture.play" error:&why];
+                                                                  guests:guests identifier:@"com.example.fixture.play" steam:NO error:&why];
             Check(code != nil, why.description);
             return code;
         };
@@ -94,6 +94,9 @@ int main(int argc, const char **argv) {
         Check([onDrive(back, @"OnDrive") isEqual:driveCode] && signedIdentifiers.count == driveSignings, @"its code is used again");
         Check([onDrive(back, @"IntelOnDrive") isEqual:[back stringByAppendingPathComponent:@"IntelOnDrive.app"].stringByResolvingSymlinksInPath], @"an Intel game at the new path");
         Check([[fm subpathsOfDirectoryAtPath:back error:nil] isEqual:driveFiles], @"nothing is added on the drive");
+        NSString *driveSteam = [ShackInstaller playCodeRootForDriveAppPath:[back stringByAppendingPathComponent:@"OnDrive.app"] place:@"library/SteamLibrary/steamapps/common/OnDrive/OnDrive.app"
+                                                                   guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error];
+        Check([driveSteam hasPrefix:[guests stringByAppendingPathComponent:@"Play.Steam.OnDrive/"]] && [[fm subpathsOfDirectoryAtPath:back error:nil] isEqual:driveFiles], error.description ?: @"the same from Steam on the drive");
         NSString *intelForPlay = App(root, @"IntelForPlay", [NSString stringWithUTF8String:argv[2]]);
         Check([[ShackInstaller translationForAppPath:intelForPlay] isEqual:@"x86_64"] && ![ShackInstaller translationForAppPath:data],
               @"Intel game told from its executable before anything is prepared");

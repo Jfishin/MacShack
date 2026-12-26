@@ -1,5 +1,6 @@
 #import "ShackLoader.h"
 #import "ShackSteamPlay.h"
+#import "ShackSteamDrive.h"
 #import "ShackSteamWeb.h"
 #import "ShackPlay.h"
 #import "ShackSteamClient.h"
@@ -59,6 +60,7 @@ static NSString *steamUIPath(void) {
     NSLog(@"[MacShack] this Steam cannot run silently: %@", why);
     return NO;
 }
+static void *fileCall(const char *name) { return !strcmp(name, "open") ? ShackHooksOpen() : ShackHookForGuestSymbol(name); }
 + (BOOL)launchSilentSteamWithError:(NSError **)error {
     return [self launchSteamClientWithArguments:@[@"-silent"] silent:YES error:error];
 }
@@ -115,6 +117,8 @@ static NSString *steamUIPath(void) {
     if (steamPlay) { ShackSteamPlaySetup(steamRoot, group); ShackSteamWebInstall(); }   // and Properties > Compatibility (D3DMetal too, when set up)
     else ShackSteamPlayRemove(steamRoot, group);
     ShackSteamPrepareHelperFiles(steamPlay);   // private images a newer MacShack added (steamclient_h, steamclient_g), steamclient as Steam Play wants it
+    // The Steam library on the external drive, as ShackSteamDrivePrepare left it (AppModel, before this)
+    ShackSteamDriveSetup(steamRoot, group, steamPlay && [ShackSteamPlayCheck([code stringByAppendingPathComponent:@"Contents/MacOS/steamclient.dylib"]) isEqualToString:@"already patched"]);
     ShackHooksInstall(bundle, exePath, code);
     if (silent) {   // before the client's hooks: they refuse Steam Helper once this is in place
         NSString *why = nil;
@@ -126,6 +130,7 @@ static NSString *steamUIPath(void) {
         }
         ShackAppKitSetNoWindows(YES);
     }
+    ShackSteamDriveGuard(fileCall);
     ShackSteamClientInstall(bundle, code);   // Steam Helper (Chromium) in-process when steam_osx starts it
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // prime the shim's screen metrics on the main thread
     ShackAppKitSetRenderScale(ShackSteamUIRenderScale());

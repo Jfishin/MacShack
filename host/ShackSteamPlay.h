@@ -35,6 +35,12 @@ void ShackSteamPlaySetup(NSString *steamRoot, NSURL *_Nullable group);
 NSString *_Nullable ShackVDFAddCompatMapping(NSString *config, NSString *tool);
 NSString *_Nullable ShackVDFAddLibrary(NSString *folders, NSString *path, NSString *label, NSString *contentID);
 
+// One game's own choice in that mapping: `tool` (left alone if it names one of MacShack's already, as the player may have chosen
+// the other one), or nil: none of MacShack's. nil: nothing to change.
+NSString *_Nullable ShackVDFSetGameTool(NSString *config, NSString *app, NSString *_Nullable tool);
+// Edits one of Steam's files in place. `empty`: stands in for one that Steam never wrote; nil: such a file stays missing.
+void ShackSteamPlayEdit(NSString *path, NSString *_Nullable empty, NSString *_Nullable (^change)(NSString *text));
+
 // The switch off, once Windows games are removed (Settings > Windows games), before steam_osx starts: the tool's
 // folder, every CompatToolMapping entry naming the tool (Steam's global one, per-game ones), and the App Group's
 // SteamLibrary entry. The library's files stay (WindowsSetup's Remove deletes them only when asked). Only removes what
