@@ -13,8 +13,4 @@ NSString *_Nullable ShackNodePrepare(NSString *nodeBinary, NSError **error);
 // unloaded, so a second start is refused.
 BOOL ShackNodeStart(NSString *prepared, NSArray<NSString *> *args, NSDictionary<NSString *, NSString *> *env,
                     void (^ended)(int status), NSError **error);
-// --node-probe: prepares Documents/HeroicProbe/node (build/node/node, copied with devicectl), runs the bundle's
-// node-probe.js with it (HOME: <App Group>/Home, else Library/Caches) and writes the probe's line, Node's exit status and
-// that HOME to Documents/Logs/node-probe.txt. Node's output goes to Documents/Logs/node.log. Call on a background queue.
-void ShackNodeProbe(void);
 NS_ASSUME_NONNULL_END

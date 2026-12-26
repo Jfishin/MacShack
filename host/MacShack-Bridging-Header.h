@@ -1,12 +1,9 @@
-#import "Probe.h"
 #import "ShackLoader.h"
 #import "ShackJIT.h"
-#import "ShackSignProbe.h"
 #import "ShackSteamProbe.h"
 #import "ShackSteamSetup.h"
 #import "ShackArchive.h"
 #import "ShackPrep.h"
-#import "ShackMetalFXProbe.h"
 #import "ShackSigner.h"
 
 #import "ShackInstaller.h"

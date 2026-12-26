@@ -19,9 +19,7 @@ typedef struct {
     ShackSteamCommand signIn;      // User.StartLogin()
     ShackSteamCommand goOn;        // Apps.ContinueGameAction(action id, response)
 } ShackSteamUIPlaces;
-// text: the start of an arm64 Mach-O (mapped file or loaded image). NO, with why, when any part is not found exactly.
-BOOL ShackSteamUIFind(const void *image, ShackSteamUIPlaces *places, NSString *_Nullable *_Nullable why);
-// The same for a file (thin or universal).
+// In a file (thin or universal). NO, with why, when any part is not found exactly.
 BOOL ShackSteamUIFindInFile(NSString *path, ShackSteamUIPlaces *places, NSString *_Nullable *_Nullable why);
 
 typedef NS_ENUM(NSInteger, ShackSilentPhase) {

@@ -22,11 +22,4 @@ void ShackPythonCancel(int64_t callID);
 // macshack_run.host_start_game: starts a game for a tool and returns its exit status, blocking (the GIL is let go
 // meanwhile). The request has kind ("windows" or "mac"), exe, args, env, cwd and prefix. nil: the tool gets 127.
 extern int (^_Nullable ShackPythonGameStarter)(NSDictionary *request);
-// --python-probe: copies Documents/HeroicProbe/python (prep/python/push_probe.sh assembles it; copied with devicectl)
-// into Library/Application Support/MacShack/heroic-probe, starts Python with it (HOME: <App Group>/Home, else
-// Library/Caches), runs `gogdl --version`, `legendary -V`, an AES-GCM check (macshack_probe_aes, on the app's own
-// pycryptodomex) and a tool that raises SystemExit(2) at once, and writes
-// "python probe ok gogdl <version> legendary <version> aes-gcm=ok exit2=2" (or what went wrong) to
-// Documents/Logs/python-probe.txt. The tools' errors go to Documents/Logs/python.log. Call on a background queue.
-void ShackPythonProbe(void);
 NS_ASSUME_NONNULL_END

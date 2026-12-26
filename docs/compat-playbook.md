@@ -29,7 +29,7 @@ code is not.
 | Unity player log | `Library/Logs/Unity/Player.log` or `Library/Logs/<Company>/<Product>/Player.log` | The rest, once Unity 5+ reopens stdout (AArchX `ocerz:` lines land here too) |
 | Prepare | `Documents/Logs/preparation.log`, `Library/Guests/<Name>/current.plist` | What the installer did |
 | Steam setup | `Documents/Logs/steam-setup.log` | Download, unpacking and prepare of Valve's Steam client |
-| JIT helper | `Documents/Logs/jit-helper.log` | Built-in JIT extension |
+| JIT helper | `Documents/Logs/play-mac.txt`, `play-run.txt` (Windows) | Built-in JIT extension |
 
 ```sh
 xcrun devicectl device copy from --device <device-id> --domain-type appDataContainer --domain-identifier <bundle-id> \

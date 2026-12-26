@@ -1,6 +1,5 @@
 #import "ShackNode.h"
 #import "ShackGameLaunch.h"
-#import "ShackHome.h"
 #import "ShackPrep.h"
 #import "ShackSigner.h"
 #import "vendor/fishhook.h"
@@ -148,42 +147,4 @@ BOOL ShackNodeStart(NSString *prepared, NSArray<NSString *> *args, NSDictionary<
         if (loadError && error) *error = loadError;
         return !loadError;
     }
-}
-
-void ShackNodeProbe(void) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-    NSString *logs = [docs stringByAppendingPathComponent:@"Logs"], *result = [logs stringByAppendingPathComponent:@"node-probe.txt"];
-    NSString *nodeLog = [logs stringByAppendingPathComponent:@"node.log"];
-    [fm createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];
-    [fm removeItemAtPath:result error:nil];
-    void (^finish)(NSString *) = ^(NSString *text) {
-        [text writeToFile:result atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        NSLog(@"[MacShack] node probe: %@", text);
-    };
-    NSError *e = nil;
-    NSString *prepared = ShackNodePrepare([docs stringByAppendingPathComponent:@"HeroicProbe/node"], &e);
-    if (!prepared) { finish([NSString stringWithFormat:@"prepare failed: %@\n", e.localizedDescription]); return; }
-    NSString *script = [NSTemporaryDirectory() stringByAppendingPathComponent:@"node-probe.js"];
-    [fm removeItemAtPath:script error:nil];
-    if (![fm copyItemAtPath:[gHostBundle pathForResource:@"node-probe" ofType:@"js"] toPath:script error:&e]) {
-        finish([NSString stringWithFormat:@"no node-probe.js: %@\n", e.localizedDescription]); return;
-    }
-    // HOME as Heroic will have it: the shared home (<App Group>/Home, made by ShackHomeEnsure at app start). The container's
-    // root, NSHomeDirectory(), is not writable on iOS; without an App Group, Library/Caches is.
-    NSString *group = ShackHomeGroup();
-    NSString *home = group ? [group stringByAppendingPathComponent:@"Home"] : [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches"];
-    [fm createDirectoryAtPath:home withIntermediateDirectories:YES attributes:nil error:nil];
-    ShackRedirectOutput(nodeLog);
-    dispatch_semaphore_t done = dispatch_semaphore_create(0);
-    __block int status = -1;
-    if (!ShackNodeStart(prepared, @[script], @{@"HOME": home, @"TMPDIR": NSTemporaryDirectory()},
-                        ^(int s) { status = s; dispatch_semaphore_signal(done); }, &e)) {
-        finish([NSString stringWithFormat:@"start failed: %@\n", e.localizedDescription]); return;
-    }
-    if (dispatch_semaphore_wait(done, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC))) { finish(@"no end after 120 s\n"); return; }
-    NSString *line = @"(no probe line in node.log)";
-    for (NSString *l in [[NSString stringWithContentsOfFile:nodeLog encoding:NSUTF8StringEncoding error:nil] componentsSeparatedByString:@"\n"])
-        if ([l hasPrefix:@"node probe "]) line = l;
-    finish([NSString stringWithFormat:@"%@\nstatus %d\nhome %@\n", line, status, home]);
 }

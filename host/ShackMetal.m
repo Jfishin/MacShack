@@ -1,5 +1,4 @@
 #import "ShackMetal.h"
-#import "ShackMetalFXTrace.h"
 #import <UIKit/UIKit.h>
 #import "ShackHooks.h"
 #include <fcntl.h>
@@ -61,39 +60,17 @@ static BOOL sFeatureSet(id s, SEL c, NSUInteger fs) {
     BOOL r = fs >= 10000 ? fs <= 10005 : ((BOOL (*)(id, SEL, NSUInteger))oFeatureSet)(s, c, fs);
     static NSMutableSet *seen; static dispatch_once_t once; dispatch_once(&once, ^{ seen = [NSMutableSet set]; });
     @synchronized(seen) { if (![seen containsObject:@(fs)]) { [seen addObject:@(fs)]; NSLog(@"[MacShack] Metal: supportsFeatureSet:%lu -> %d", (unsigned long)fs, r); } }
-    const char *trace = getenv("SHACK_METAL_FAMILYLOG");
-    if (trace && !strcmp(trace, "1") && fs >= 10000 && fs <= 10005) {
-        static unsigned count;
-        @synchronized(seen) { if (count++ < 128) {
-            BOOL native = ((BOOL (*)(id, SEL, NSUInteger))oFeatureSet)(s, c, fs);
-            void *pc = __builtin_return_address(0); Dl_info caller = {0}; dladdr(pc, &caller);
-            NSLog(@"[MacShack] Metal family trace: featureSet=%lu native=%d adapted=%d caller=%s+0x%lx",
-                  (unsigned long)fs, native, r, caller.dli_fname ?: "?",
-                  (unsigned long)((uintptr_t)pc - (uintptr_t)caller.dli_fbase));
-        } }
-    }
     return r;
 }
 static BOOL sFamily(id s, SEL c, NSInteger f) {
     BOOL r = (f == 2001 || f == 2002) ? YES : ((BOOL (*)(id, SEL, NSInteger))oFamily)(s, c, f);   // MTLGPUFamilyMac1/Mac2
     static NSMutableSet *seen; static dispatch_once_t once; dispatch_once(&once, ^{ seen = [NSMutableSet set]; });
     @synchronized(seen) { if (![seen containsObject:@(f)]) { [seen addObject:@(f)]; NSLog(@"[MacShack] Metal: supportsFamily:%ld -> %d", (long)f, r); } }
-    const char *trace = getenv("SHACK_METAL_FAMILYLOG");
-    if (trace && !strcmp(trace, "1") && (f == 2001 || f == 2002)) {
-        static unsigned count;
-        @synchronized(seen) { if (count++ < 128) {
-            BOOL native = ((BOOL (*)(id, SEL, NSInteger))oFamily)(s, c, f);
-            void *pc = __builtin_return_address(0); Dl_info caller = {0}; dladdr(pc, &caller);
-            NSLog(@"[MacShack] Metal family trace: family=%ld native=%d adapted=%d caller=%s+0x%lx",
-                  (long)f, native, r, caller.dli_fname ?: "?",
-                  (unsigned long)((uintptr_t)pc - (uintptr_t)caller.dli_fbase));
-        } }
-    }
     return r;
 }
 
 // Older metallibs are stamped "macOS" (platform word 0x8001, no target-OS byte) and iOS refuses them outright.
-// The AIR bitcode inside compiles fine for the iOS GPU (the probe's macOS-built metallib loads), so present the
+// The AIR bitcode inside compiles fine for the iOS GPU, so present the
 // same bytes with an iOS header. MAP_PRIVATE: only the header page is copied; the file is untouched.
 #include <sys/mman.h>
 static BOOL retargetHeader(uint8_t *m, size_t n) {   // a macOS-stamped metallib header, rewritten for iOS in place
@@ -354,7 +331,6 @@ NSString *ShackMetalTakePacing(void) {
 // II allocated 6 GB of targets from 8604x3960), and again before each drawable for layers sized from their bounds.
 static CGSize gNativePixels;   // landscape, set on the main thread in ShackMetalFixups
 static CGFloat gNativeScale;
-static _Atomic uint64_t gClamps, gSizeSets;
 // The panel at the backing scale games are given (NSScreen: the render scale, 2x by default, ShackGameRenderScale), a
 // third fewer pixels per side at 2x on a 3x panel. Such a game then draws that many pixels: Hades II at 2x renders
 // 1912x880, and its 3824x1760 drawable clamped to the native 2868x1320 left the picture in the top-left two thirds. A
@@ -368,7 +344,6 @@ static CGSize maxDrawable(void) {
 static CGSize clampedSize(CGSize z) {
     CGSize mx = maxDrawable();
     if (mx.width <= 0 || (z.width <= mx.width + 1 && z.height <= mx.height + 1)) return z;
-    gClamps++;
     double k = MIN(mx.width / z.width, mx.height / z.height);
     CGSize c = CGSizeMake(floor(z.width * k), floor(z.height * k));
     static _Atomic int logged; if (logged++ < 3) NSLog(@"[MacShack] Metal: drawable %.0fx%.0f larger than the panel at the render scale (%.0fx%.0f), clamped to %.0fx%.0f",
@@ -376,7 +351,7 @@ static CGSize clampedSize(CGSize z) {
     return c;
 }
 static IMP oSetDrawableSize;
-static void sSetDrawableSize(id s, SEL c, CGSize z) { gSizeSets++; ((void (*)(id, SEL, CGSize))oSetDrawableSize)(s, c, clampedSize(z)); }
+static void sSetDrawableSize(id s, SEL c, CGSize z) { ((void (*)(id, SEL, CGSize))oSetDrawableSize)(s, c, clampedSize(z)); }
 static void clampDrawable(CAMetalLayer *l) {
     CGSize z = l.drawableSize, c = clampedSize(z);
     if (!CGSizeEqualToSize(z, c)) l.drawableSize = c;
@@ -493,7 +468,6 @@ static void nopRange(id s, SEL c, NSRange r) {}
 static void nopSyncTex(id s, SEL c, id t, NSUInteger slice, NSUInteger level) {}
 
 void ShackMetalFixups(void) {
-    ShackMetalFXTraceInstall();
     CGSize nb = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen.nativeBounds.size;
     gNativePixels = CGSizeMake(MAX(nb.width, nb.height), MIN(nb.width, nb.height));   // games are landscape
     gNativeScale = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen.nativeScale;

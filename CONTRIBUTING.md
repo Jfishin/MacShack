@@ -54,7 +54,6 @@ installing a new build (`--prepare "<Name>"` or **Prepare again**).
 | Check | Command |
 |---|---|
 | ZSign fixture (needs pkg-config and OpenSSL; no real key) | `python3 host/probe/test_signing.py --test-zsign` |
-| Signing a built host app | `python3 host/probe/test_signing.py --host-app build/Build/Products/Release-iphoneos/MacShack.app --output /tmp/<new-unique-directory>` |
 | On the device (uses the development `.p12` imported on first run) | launch with `--on-device-sign-probe` (or the in-app button), then read `Documents/Logs/on-device-signing.log` |
 
 What the signing path relies on: iOS 27 loads a same-team, developer-signed dylib from outside the app bundle when its
@@ -136,12 +135,11 @@ game thread without an autorelease pool leaks everything.
 |---|---|
 | JIT script (Node standard library only) | `node host/probe/test_jit_script.js` |
 | Objective-C JIT compile check | `xcrun --sdk iphoneos clang -target arm64-apple-ios26.0 -fobjc-arc -fsyntax-only -Wall -Wextra host/ShackJIT.m` |
-| Device probes | launch with `--jit-spike --jit-rewrite` or `--jit-spike --jit-alias`; add `--jit-debugger-alloc` to the rewrite probe to test debugger-allocated rather than ordinary mmap pages |
 
-The built-in JIT: with `Documents/StikJIT/pairingFile.plist` on the device, launches and `--jit-spike` start the
+The built-in JIT: with `Documents/StikJIT/pairingFile.plist` on the device, a game that needs JIT starts the
 `MacShackJIT` extension (`jithelper/`, StikJIT framework in `vendor/StikJIT`), which runs `host/probe/macshack-jit.js`
-against MacShack; its log is `Documents/Logs/jit-helper.log`. Without a pairing file, run the same script in StikDebug
-(Enable Script). Either way the device must stay unlocked and LocalDevVPN must be active.
+against MacShack Play; its log is in `Documents/Logs/play-mac.txt` (Windows: `play-run.txt`). Without a pairing file, run
+the same script in StikDebug (Enable Script). Either way the device must stay unlocked and LocalDevVPN must be active.
 
 What the JIT design rests on (tested on iPhone 17 Pro Max, iOS 27):
 
@@ -227,7 +225,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | Amazon on the Mac with your own test sign-in, made once in your own browser (the address and code are never shown) | `heroic-kit/amazon_test_signin.sh` (expect `Done: Amazon test sign-in saved.`) |
 | Amazon on the Mac: nile syncs and lists your library, a download is stopped, resumed and recorded as installed, and its launch reaches the host with the five Amazon variables | `heroic-kit/test_amazon_mac.sh <id>` (expect `amazon mac ok`; with no id it lists your games; without the sign-in it skips) |
 | The kit zip (maintainers) | `heroic-kit/build.sh` from a committed tree (SOURCE names its git tree id), then pin the printed sha256 in `host/HeroicKit.swift`, commit, and upload `build/heroic-kit/heroic-kit-<N>.zip` to a release `heroic-kit-<N>` tagged at the commit that holds that tree (the one that gets pushed) |
-| On the device | launch with `--heroic` (Heroic at start, from the set-up kit, else from the unpacked kit in `Documents/HeroicKit` and the Node in `Documents/HeroicProbe/node`), `--node-probe` (nodejs.org's Node from `Documents/HeroicProbe/node` run in the app's process with `node-probe.js`; `Documents/Logs/node-probe.txt`) or `--python-probe` (the embedded Python runs gogdl and legendary from `Documents/HeroicProbe/python`, put there by `prep/python/push_probe.sh`; `Documents/Logs/python-probe.txt`) |
+| On the device | launch with `--heroic` (Heroic at start, from the set-up kit, else from the unpacked kit in `Documents/HeroicKit` and the Node in `Documents/HeroicProbe/node`) |
 
 Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys, Epic's `reg add`) reach `macshack-setup.json`
 but cannot run yet: Madeira (0.3.4) has no x86_64 `cmd.exe` (see `play/MacShackPlay.m`), so Play marks them failed and

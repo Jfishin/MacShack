@@ -4,13 +4,11 @@ import UniformTypeIdentifiers
 // Every setting, top to bottom: Big Picture, the Steam client, game defaults, look, advanced, this device. Close or B
 // returns to the first screen.
 struct SettingsView: View {
-    @Environment(AppModel.self) private var app
     let close: () -> Void
     let setUpSteam: (SteamSetup.Mode) -> Void   // update or repair: LauncherView runs SteamSetupView
     let windowsGames: () -> Void   // LauncherView shows WindowsGamesView
 
     var body: some View {
-        @Bindable var app = app
         NavigationStack {
             Form {
                 SteamBigPictureSection()
@@ -23,7 +21,6 @@ struct SettingsView: View {
                 AdvancedSection {
                     NavigationLink("JIT & signing") { JITSigningView() }
                     NavigationLink("Logs") { LogBrowser() }
-                    NavigationLink("Self-test") { ProbeView() }
                 }
                 HardwareSection()
             }
@@ -31,7 +28,6 @@ struct SettingsView: View {
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Close", systemImage: "xmark", action: close) } }
-            .navigationDestination(isPresented: $app.showProbe) { ProbeView() }
         }
         .padHandler { press in   // ponytail: B closes Settings from a pushed page too
             guard press == .b else { return false }
@@ -93,8 +89,8 @@ struct WindowsGamesLinkSection: View {
     }
 }
 
-// Advanced: the Metal HUD and JIT status. Classic Settings puts its links (JIT & signing, Logs,
-// Self-test) in the middle; the desktop's Settings gives them their own panes.
+// Advanced: the Metal HUD and JIT status. Classic Settings puts its links (JIT & signing, Logs)
+// in the middle; the desktop's Settings gives them their own panes.
 struct AdvancedSection<Links: View>: View {
     @Environment(AppModel.self) private var app
     @AppStorage("metalHUD") private var metalHUD = false

@@ -31,6 +31,4 @@ BOOL ShackSteamClientStarted(void);
 /// run that way: start that one with its UI.
 + (BOOL)launchSilentSteamWithError:(NSError **)error;
 + (BOOL)canStartSteamSilently;
-/// Run a guest main() synchronously on a 64 MB thread and return its exit status (self-test).
-+ (NSNumber *)runGuestMainAtPath:(NSString *)exePath home:(NSString *)home argv0:(NSString *)argv0 error:(NSError **)error;
 @end

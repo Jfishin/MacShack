@@ -49,13 +49,6 @@ double ShackSteamUIRenderScale(void) {
 
 @implementation ShackLoader
 
-+ (NSNumber *)runGuestMainAtPath:(NSString *)exePath home:(NSString *)home argv0:(NSString *)argv0 error:(NSError **)error {
-    setenv("HOME", home.fileSystemRepresentation, 1);
-    int rc = -1;
-    if (!ShackStartGuest(exePath, argv0, nil, dispatch_semaphore_create(0), &rc, error)) return nil;
-    return @(rc);
-}
-
 static NSString *steamUIPath(void) {
     return [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Guests/SteamClient/Steam/Contents/MacOS/steamui.dylib"];
 }

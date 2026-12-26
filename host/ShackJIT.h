@@ -1,8 +1,4 @@
 #import <Foundation/Foundation.h>
-// Feasibility spike: probe StikDebug JIT26 write-then-execute models on a TXM/SPTM
-// device. Runs standalone (no guest) via the `--jit-spike` launch argument; logs
-// every step to Documents/Logs/jit-spike.log and NSLog. See ShackJIT.m for the plan.
-void ShackJITSpike(void);
 // Mono guests: wait for StikDebug, have it prepare one RX pool of `bytes`, alias it RW, publish both
 // through SHACK_JIT_POOL for the patched Mono code manager, detach. NO when no debugger attached in 180 s.
 BOOL ShackJITPoolSetup(size_t bytes);

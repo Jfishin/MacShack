@@ -332,7 +332,7 @@ func pinWait(_ title: String, _ busy: Busy) -> String {
 
 // The desktop Settings window's panes, in sidebar groups.
 enum SettingsPane: String, CaseIterable, Identifiable {
-    case steam, games, windows, desktop, jit, logs, selftest, device
+    case steam, games, windows, desktop, jit, logs, device
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -342,7 +342,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .desktop: "Desktop & Dock"
         case .jit: "JIT & Signing"
         case .logs: "Logs"
-        case .selftest: "Self-test"
         case .device: "This Device"
         }
     }
@@ -354,7 +353,6 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .desktop: "menubar.dock.rectangle"
         case .jit: "bolt.fill"
         case .logs: "doc.text.fill"
-        case .selftest: "checkmark.seal.fill"
         case .device: "ipad.landscape"
         }
     }
@@ -366,11 +364,10 @@ enum SettingsPane: String, CaseIterable, Identifiable {
         case .desktop: 0x5e5ce6
         case .jit: 0xff9f0a
         case .logs: 0x8e8e93
-        case .selftest: 0x30b0a0
         case .device: 0x636366
         }
     }
-    static let groups: [[SettingsPane]] = [[.steam, .games, .windows], [.desktop], [.jit, .logs, .selftest], [.device]]
+    static let groups: [[SettingsPane]] = [[.steam, .games, .windows], [.desktop], [.jit, .logs], [.device]]
 }
 
 // The one line under MacShack in the Settings sidebar.

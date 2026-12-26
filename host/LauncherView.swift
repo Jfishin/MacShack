@@ -20,7 +20,7 @@ struct LauncherView: View {
     init(start: Page?, desktop: Bool = false) {
         guard desktop, let start, start != .heroic, start != .heroicSetup else { _page = State(initialValue: start); return }
         let desk = Self.newDesk()
-        Self.route(start, desk: desk, probe: start == .settings)   // Settings at launch only comes from the self-test
+        Self.route(start, desk: desk)
         _desk = State(initialValue: desk)
     }
 
@@ -90,14 +90,11 @@ struct LauncherView: View {
         .onGeometryChange(for: [CGFloat].self) { [$0.size.width, $0.size.height, $0.safeAreaInsets.top] } action: { _ in Self.clearStatusBar() }
         // The desktop's windows follow the system's light or dark mode (its menu bar and dock stay dark over the picture).
         .preferredColorScheme(page == nil && shell.mode == .desktop ? nil : .dark)
-        // A self-test at start opened as a pane on the desktop: classic Settings mustn't push it again later.
-        .onAppear { if shell.mode == .desktop { app.showProbe = false } }
         .onChange(of: app.openPage, initial: true) { _, wanted in   // initial: asked for before this view appeared (onboarding)
             guard let wanted else { return }
             if shell.mode == .desktop, wanted != .heroic, wanted != .heroicSetup {
                 page = nil
-                Self.route(wanted, desk: desk, probe: app.showProbe)
-                app.showProbe = false   // the desktop shows the self-test as a pane, not a pushed page
+                Self.route(wanted, desk: desk)
             } else {
                 page = wanted
             }
@@ -183,12 +180,10 @@ struct LauncherView: View {
     static let steamEnded = "Steam closed. Close and reopen MacShack to open Big Picture again."
 
     // A page asked for (onboarding, a link, a launch argument) as the desktop shows it: Local Games and Settings windows.
-    private static func route(_ page: Page, desk: DesktopState, probe: Bool) {
+    private static func route(_ page: Page, desk: DesktopState) {
         switch page {
         case .games: desk.open(.games)
-        case .settings:
-            if probe { desk.pane = .selftest }
-            desk.open(.settings)
+        case .settings: desk.open(.settings)
         case .windowsGames:
             desk.pane = .windows
             desk.open(.settings)

@@ -291,7 +291,6 @@ targets:
       - path: host/ShackSwap.c
       - path: host/ShackTrapJIT.c
       - path: host/ShackMetal.m
-      - path: host/ShackMetalFXTrace.m
       - path: host/ShackWatch.m
       - path: host/GuestArguments.swift
       - path: host/ShackHome.m   # the shared home: Library folders linked into the App Group
@@ -388,12 +387,7 @@ targets:
         HEADER_SEARCH_PATHS: "$(inherited) $(SRCROOT)/host"
         SWIFT_OBJC_BRIDGING_HEADER: play/MacShackPlay-Bridging-Header.h
         SWIFT_VERSION: "5.0"   # TouchControls.swift, as in MacShack
-        # ShackJIT.m's spike calls libsystem's pthread_jit_write_protect_np, which the iOS SDK's tbd does not list (MacShack gets
-        # it from libShackSystem). Play never calls the spike, and a Release link strips it; a Debug build keeps every export
-        # of its debug dylib, so the symbol is left to dyld's flat lookup. ShackJIT.m declares it weak: if dyld finds
-        # nothing, the pointer stays NULL (the spike checks it) instead of failing the launch.
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/Frameworks"
-        OTHER_LDFLAGS: "-Wl,-U,_pthread_jit_write_protect_np"
   MacShack:
     type: application
     platform: iOS
@@ -404,8 +398,6 @@ targets:
           - "Guests/**"
           - "steam-compat-panel.js"
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
-        buildPhase: resources
-      - path: prep/node/node-probe.js   # --node-probe's script (host/ShackNode.m)
         buildPhase: resources
       - path: vendor/zsign/src
         includes:
@@ -534,7 +526,7 @@ targets:
         script: |
           bash "$SRCROOT/host/probe/build_probe_fixtures.sh"
         outputFiles:
-          - $(SRCROOT)/host/probe/out/mac.metallib
+          - $(SRCROOT)/host/probe/out/signing-fixture.dylib
       - name: Build metalgldrv
         script: |
           bash "$SRCROOT/prep/metalgldrv/build.sh" "$PLATFORM_NAME" "$TARGET_TEMP_DIR/metalgldrv"

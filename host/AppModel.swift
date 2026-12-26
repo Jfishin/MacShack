@@ -26,7 +26,6 @@ final class AppModel {
     var askPassword = false
     var certificateReady = AppModel.identityValid   // onboarding: a valid identity whose test library loaded
     var pairingReady = AppModel.hasPairingFile
-    var showProbe = ProcessInfo.processInfo.arguments.contains("--probe")
     @ObservationIgnored private var autoLaunched = false
     var ended = false   // Steam quit: MacShack is back, and Big Picture needs a fresh process
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?   // Local Games asks to set up auto-config (AutoConfig.swift)
@@ -184,18 +183,8 @@ final class AppModel {
     }
     func showPlay() { if let url = URL(string: ShackPlayHostBundleID() + ".play://") { UIApplication.shared.open(url) } }
 
-    // Built-in JIT for this process (`--jit-spike`; games get it in MacShack Play): the MacShackJIT extension attaches
-    // while ShackJITPoolSetup waits (loopback VPN on, pairing file imported).
+    // With a pairing file the MacShackJIT extension gives MacShack Play its JIT (host/ShackPlay.m).
     static var hasPairingFile: Bool { FileManager.default.fileExists(atPath: ShackJITPairingFileURL().path) }
-
-    func startJITHelper() {
-        jitStatus = "Enabling JIT… Keep LocalDevVPN connected."
-        ShackJITHelperStart { ok, log in
-            try? log.write(to: Self.logs.appendingPathComponent("jit-helper.log"), atomically: true, encoding: .utf8)
-            guard !ok else { return }
-            self.jitStatus = "JIT failed: \(log.split(separator: "\n").last ?? "unknown error"). Full log: Settings > Advanced > Logs > jit-helper.log."
-        }
-    }
 
     func importPairingFile(_ data: Data) {
         let url = ShackJITPairingFileURL()
@@ -335,7 +324,7 @@ final class AppModel {
         }
     }
 
-    // The macOS Steam client is set up on this device: by SteamSetup, or copied by hand and prepared by --steam-load-probe.
+    // The macOS Steam client is set up on this device (host/SteamSetup.swift).
     static var steamClientReady: Bool {
         FileManager.default.fileExists(atPath: NSHomeDirectory() + "/Library/Guests/SteamClient/Steam/Contents/MacOS/steam_osx")
     }
@@ -502,13 +491,6 @@ final class AppModel {
     // devicectl testing hooks.
     func handleLaunchArguments() {
         let args = ProcessInfo.processInfo.arguments
-        if args.contains("--metal4-fx-probe") {
-            guard !autoLaunched else { return }
-            autoLaunched = true
-            // A fresh process exercises the native provider before guest hooks.
-            DispatchQueue.global().async { ShackMetalFXProbe() }
-            return
-        }
         scan()
         if !launched, resumeForAnswer() { autoLaunched = true; return }
         // MacShack Play (host/ShackPlay.m): `--play-probe [minutes]` (the bridge checks), `--play-core [seconds]` (the checks for
@@ -526,12 +508,6 @@ final class AppModel {
             AutoConfig.prepare(game: Self.documents.appendingPathComponent("Games/\(name).app"))   // known launch arguments, as for a launch here
             DispatchQueue.global().async { ShackPlayMacRun(name, seconds, max(runs, 1), nil) }
         }
-        // `--node-probe`: nodejs.org's Node (Documents/HeroicProbe/node, copied there with devicectl) prepared and run in
-        // this process with the bundle's node-probe.js (host/ShackNode.m); Documents/Logs/node-probe.txt says how it went.
-        if args.contains("--node-probe") { DispatchQueue.global().async { ShackNodeProbe() } }
-        // `--python-probe`: the embedded Python runs gogdl from Documents/HeroicProbe/python (prep/python/push_probe.sh,
-        // copied there with devicectl; host/ShackPython.m); Documents/Logs/python-probe.txt says how it went.
-        if args.contains("--python-probe") { DispatchQueue.global().async { ShackPythonProbe() } }
         // `--heroic`: Heroic Games Launcher at start, from the set-up kit (HeroicKit), else from the unpacked kit in
         // Documents/HeroicKit with the Node in Documents/HeroicProbe/node (both copied there with devicectl).
         if args.contains("--heroic") { openPage = .heroic }
@@ -562,12 +538,6 @@ final class AppModel {
             DispatchQueue.global().asyncAfter(deadline: .now() + 60) { ShackSteamPlaySteamProbe(wine ? "run" : "steam", query) }
         }
         guard !autoLaunched else { return }
-        if args.contains("--jit-spike") {
-            autoLaunched = true; DispatchQueue.global().async { ShackJITSpike() }
-            if Self.hasPairingFile { startJITHelper() }   // else attach StikDebug by hand
-            return
-        }
-        if args.contains("--sign-probe") { autoLaunched = true; DispatchQueue.global().async { ShackSignProbe() }; return }
         // `--steam-setup [latest]`: Set up Steam without tapping (Documents/Logs/steam-setup.log); Steam does
         // not start.
         if let i = args.firstIndex(of: "--steam-setup") {
@@ -579,8 +549,6 @@ final class AppModel {
         // `--windows-setup`: Set up Windows games without tapping (Documents/Logs/windows-setup.log); a verified copy
         // already in Library/Caches/WindowsSetup is used, as when tapped (an unpublished kit can be tried that way).
         if args.contains("--windows-setup") { autoLaunched = true; windowsSetup.start(); return }
-        // Prepare a hand-copied macOS Steam client and dlopen each image (Documents/Logs/steam-load.log).
-        if args.contains("--steam-load-probe") { autoLaunched = true; DispatchQueue.global().async { ShackSteamLoadProbe() }; return }
         // The prepared macOS Steam client, started like a game (Documents/Logs/steam_osx.log,
         // Steam's own logs in Library/Application Support/Steam/logs). Arguments after --steam-run go to steam_osx.
         if let i = args.firstIndex(of: "--steam-run") {

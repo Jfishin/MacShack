@@ -45,7 +45,6 @@ struct DesktopSettings: View, Equatable {
         case .desktop: PaneForm { DesktopDockPane() }
         case .jit: JITSigningView().contentMargins(.top, 0, for: .scrollContent)
         case .logs: LogBrowser().scrollContentBackground(.hidden).contentMargins(.top, 0, for: .scrollContent)
-        case .selftest: ProbeView().scrollContentBackground(.hidden).contentMargins(.top, 0, for: .scrollContent)
         case .device:
             PaneForm {
                 HardwareSection()

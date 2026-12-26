@@ -1,5 +1,4 @@
 #import "ShackJITHelper.h"
-#import <unistd.h>
 
 // Read at load: once a game runs, the identity hooks make mainBundle (and its home) answer for the game.
 static NSString *g_helperID;
@@ -73,8 +72,4 @@ void ShackJITHelperStartForPID(pid_t pid, dispatch_queue_t queue, void (^done)(B
     NSDictionary *request = @{@"pid": @(pid), @"pairing": [pairing base64EncodedStringWithOptions:0]};
     NSData *json = [NSJSONSerialization dataWithJSONObject:request options:0 error:nil];
     extensionRequest(g_helperID, @"macshack.jit-request", json, queue, done);
-}
-
-void ShackJITHelperStart(void (^done)(BOOL ok, NSString *log)) {
-    ShackJITHelperStartForPID(getpid(), dispatch_get_main_queue(), done);
 }

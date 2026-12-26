@@ -176,7 +176,7 @@ final class SteamSetup {
         state = .preparing(0, 0)
         let source = Paths.staging.appendingPathComponent("Steam").path, guest = Paths.guestNew.appendingPathComponent("Steam").path
         let failed: [String] = await offMain {
-            ShackSteamPrepare(source, guest, nil) { done, total in
+            ShackSteamPrepare(source, guest) { done, total in
                 Task { @MainActor in self.state = .preparing(Int(done), Int(total)) }
             } ?? []
         }

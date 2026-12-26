@@ -164,9 +164,7 @@ def test_zsign():
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--host-app", type=pathlib.Path)
     parser.add_argument("--test-zsign", action="store_true")
-    parser.add_argument("--output", type=pathlib.Path)
     parser.add_argument("--inspect", type=pathlib.Path)
     parser.add_argument("--crash-report", type=pathlib.Path)
     parser.add_argument("--expect-no-entitlements", action="store_true")
@@ -185,25 +183,7 @@ def main():
             assert slots[0][39] == 14, "iOS requires 16 KB code-signing pages"
             assert slots[0][37] == 2 and 0x1000 not in slots, "Expected a single SHA-256 CodeDirectory"
         return
-    identity = "-"
-    entitlements = {
-        "application-identifier": "TESTTEAM01.com.example.signprobe",
-        "com.apple.developer.team-identifier": "TESTTEAM01",
-        "get-task-allow": True,
-    }
-    if args.host_app:
-        run("codesign", "--verify", args.host_app)
-        entitlements = plistlib.loads(run("codesign", "--display", "--entitlements", "-", "--xml", args.host_app))
-        details = subprocess.run(["codesign", "--display", "--verbose=2", str(args.host_app)],
-                                 check=True, capture_output=True).stderr.decode()
-        identity = next(line.removeprefix("Authority=") for line in details.splitlines() if line.startswith("Authority="))
-        if not identity.startswith("Apple Development:") or entitlements.get("get-task-allow") is not True:
-            parser.error("A development-signed, get-task-allow host is required")
-    if args.output:
-        prepare(args.output, identity, entitlements)
-    else:
-        with tempfile.TemporaryDirectory(prefix="macshack-signing-") as temp:
-            prepare(pathlib.Path(temp) / "fixtures", identity, entitlements)
+    parser.error("one of --test-zsign, --inspect, --crash-report")
 
 
 if __name__ == "__main__":

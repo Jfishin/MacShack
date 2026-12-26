@@ -1,5 +1,4 @@
 #import "ShackPython.h"
-#import "ShackHome.h"
 #import <Python/Python.h>
 #import <TargetConditionals.h>
 #import <fcntl.h>
@@ -125,7 +124,7 @@ BOOL ShackPythonStart(NSString *home, NSArray<NSString *> *paths, NSError **erro
     pthread_mutex_lock(&gStartLock);
     BOOL ok = gRun != NULL;
     if (!ok && (Py_IsInitialized() || Initialize(error))) {
-        // Kept apart from initializing: when macshack_run is missing (the probe's folder not copied yet), a later start
+        // Kept apart from initializing: when macshack_run is missing (no kit yet), a later start
         // with it in place gets through.
         PyGILState_STATE gil = PyGILState_Ensure();
         PyObject *sysPath = PySys_GetObject("path");   // borrowed
@@ -198,63 +197,4 @@ void ShackPythonCancel(int64_t callID) {
     if (!result) NSLog(@"[MacShack] Python cancel %lld: %@", (long long)callID, TakeError());
     Py_XDECREF(result);
     PyGILState_Release(gil);
-}
-
-void ShackPythonProbe(void) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-    NSString *logs = [docs stringByAppendingPathComponent:@"Logs"], *result = [logs stringByAppendingPathComponent:@"python-probe.txt"];
-    [fm createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];
-    [fm removeItemAtPath:result error:nil];
-    void (^finish)(NSString *) = ^(NSString *text) {
-        [text writeToFile:result atomically:YES encoding:NSUTF8StringEncoding error:nil];
-        NSLog(@"[MacShack] python probe: %@", text);
-    };
-    // The probe's Python (the kit's stand-ins, gogdl and its packages) is GPL and stays out of the MIT app: it arrives
-    // in Documents and runs from where the kit will live, a fresh copy each time.
-    NSString *kit = [NSSearchPathForDirectoriesInDomains(NSApplicationSupportDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"MacShack/heroic-probe"];
-    NSError *e = nil;
-    [fm removeItemAtPath:kit error:nil];
-    if (![fm createDirectoryAtPath:kit.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:&e] ||
-        ![fm copyItemAtPath:[docs stringByAppendingPathComponent:@"HeroicProbe/python"] toPath:kit error:&e]) {
-        finish([NSString stringWithFormat:@"no probe folder: %@\n", e.localizedDescription]); return;
-    }
-    // HOME as Heroic will have it, as the Node probe has it: the shared home, else Library/Caches.
-    NSString *group = ShackHomeGroup();
-    NSString *home = group ? [group stringByAppendingPathComponent:@"Home"] : [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Caches"];
-    [fm createDirectoryAtPath:home withIntermediateDirectories:YES attributes:nil error:nil];
-    if (!ShackPythonStart(home, @[kit], &e)) { finish([NSString stringWithFormat:@"start failed: %@\n", e.localizedDescription]); return; }
-    // Each tool's output in a file of its own, read back for its version.
-    NSString *gogdlOut = [NSTemporaryDirectory() stringByAppendingPathComponent:@"python-probe-gogdl.txt"];
-    NSString *legendaryOut = [NSTemporaryDirectory() stringByAppendingPathComponent:@"python-probe-legendary.txt"];
-    int gogdlFd = open(gogdlOut.fileSystemRepresentation, O_RDWR | O_CREAT | O_TRUNC, 0644);
-    int legendaryFd = open(legendaryOut.fileSystemRepresentation, O_RDWR | O_CREAT | O_TRUNC, 0644);
-    int errFd = open([logs stringByAppendingPathComponent:@"python.log"].fileSystemRepresentation, O_WRONLY | O_CREAT | O_APPEND, 0644);
-    if (gogdlFd < 0 || legendaryFd < 0 || errFd < 0) { finish([NSString stringWithFormat:@"cannot open the output files: %s\n", strerror(errno)]); return; }
-    // All at once, as Heroic runs them when it refreshes the library during a download. legendary imports
-    // pycryptodomex's AES as it loads, and macshack_probe_aes (prep/python/push_probe.sh) decrypts with AES-GCM: both
-    // need the app's own pycryptodomex (prep/python/fetch_pycryptodomex.sh), from the Python home's site-packages.
-    __block int gogdl = -1, legendary = -1, aes = -1, exit2 = -1;
-    dispatch_group_t calls = dispatch_group_create();
-    dispatch_queue_t queue = dispatch_get_global_queue(QOS_CLASS_UTILITY, 0);
-    dispatch_group_async(calls, queue, ^{ gogdl = ShackPythonRun(@"gogdl", @[@"--version"], @{}, gogdlFd, errFd, 1); });
-    dispatch_group_async(calls, queue, ^{ exit2 = ShackPythonRun(@"macshack_probe_exit:main", @[], @{}, errFd, errFd, 2); });
-    dispatch_group_async(calls, queue, ^{ legendary = ShackPythonRun(@"legendary", @[@"-V"], @{}, legendaryFd, errFd, 3); });
-    dispatch_group_async(calls, queue, ^{ aes = ShackPythonRun(@"macshack_probe_aes:main", @[], @{}, errFd, errFd, 4); });
-    if (dispatch_group_wait(calls, dispatch_time(DISPATCH_TIME_NOW, 120 * NSEC_PER_SEC))) { finish(@"no end after 120 s\n"); return; }
-    close(gogdlFd);
-    close(legendaryFd);
-    close(errFd);
-    NSCharacterSet *space = NSCharacterSet.whitespaceAndNewlineCharacterSet;
-    NSString *version = [[NSString stringWithContentsOfFile:gogdlOut encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:space];
-    // legendary says: legendary version "0.21.1", codename "Lowlife"
-    NSString *legendaryText = [[NSString stringWithContentsOfFile:legendaryOut encoding:NSUTF8StringEncoding error:nil] stringByTrimmingCharactersInSet:space];
-    NSString *legendaryVersion = nil;
-    NSRange quoted = legendaryText ? [legendaryText rangeOfString:@"(?<=version \")[^\"]+" options:NSRegularExpressionSearch] : (NSRange){NSNotFound, 0};
-    if (quoted.location != NSNotFound) legendaryVersion = [legendaryText substringWithRange:quoted];
-    if (gogdl == 0 && version.length && legendary == 0 && legendaryVersion && aes == 0 && exit2 == 2)
-        finish([NSString stringWithFormat:@"python probe ok gogdl %@ legendary %@ aes-gcm=ok exit2=%d\n", version, legendaryVersion, exit2]);
-    else
-        finish([NSString stringWithFormat:@"python probe failed: gogdl status %d output \"%@\" legendary status %d output \"%@\" aes-gcm status %d exit2=%d (Documents/Logs/python.log)\n",
-                gogdl, version ?: @"", legendary, legendaryText ?: @"", aes, exit2]);
 }

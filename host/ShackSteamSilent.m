@@ -85,7 +85,8 @@ static BOOL findCommand(const text_t *t, uint32_t used, ShackSteamCommand *comma
     return YES;
 }
 
-BOOL ShackSteamUIFind(const void *image, ShackSteamUIPlaces *p, NSString **why) {
+// image: the start of a mapped arm64 Mach-O.
+static BOOL ShackSteamUIFind(const void *image, ShackSteamUIPlaces *p, NSString **why) {
     const struct mach_header_64 *h = image;
     if (h->magic != MH_MAGIC_64 || h->cputype != CPU_TYPE_ARM64) return missing(why, @"arm64 code");
     text_t t = {0};
@@ -297,12 +298,7 @@ static void follow(NSString *line) {   // gQueue
     gRun.moved = YES;
     gRun.stuckAt = step.patience ? now() + step.patience : 0;
     switch (step.kind) {
-        case ShackSilentStepAnswer: {
-            const char *test = getenv("SHACK_STEAM_ASK");   // a launch that waits, for tests: "ask" as a question, "stall" without a word
-            if (test && !strcmp(test, "ask")) asks(@"Test: Steam asks something.");
-            else if (!test) respond(step.action, words);
-            break;
-        }
+        case ShackSilentStepAnswer: respond(step.action, words); break;
         case ShackSilentStepAsks: asks([NSString stringWithFormat:@"Steam asks about %@.", words]); break;
         case ShackSilentStepFailed: report(ShackSilentFailed, [NSString stringWithFormat:@"Steam could not start the game (%@).", words]); break;
         case ShackSilentStepDone: break;   // ShackSteamSilentGame says when the game runs

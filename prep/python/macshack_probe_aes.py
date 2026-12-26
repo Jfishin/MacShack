@@ -1,4 +1,4 @@
-"""--python-probe's AES-GCM check (host/ShackPython.m): legendary decrypts Epic's chunks with pycryptodomex's AES-GCM,
+"""prep/python/test_pycryptodomex_ios.sh's AES-GCM check: legendary decrypts Epic's chunks with pycryptodomex's AES-GCM,
 whose native pieces MacShack builds for iOS (prep/python/fetch_pycryptodomex.sh). Exit 0 when the vector decrypts and
 verifies, else 1. The vector is pycryptodomex 3.23.0's lib/Cryptodome/SelfTest/Cipher/test_GCM.py:548-557."""
 

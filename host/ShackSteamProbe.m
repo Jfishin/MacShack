@@ -2,7 +2,6 @@
 #import "ShackPrep.h"
 #import "ShackSigner.h"
 #import "ShackSteamPlay.h"
-#import <dlfcn.h>
 #import <mach-o/fat.h>
 #import <mach-o/loader.h>
 
@@ -29,20 +28,6 @@ static NSDictionary<NSString *, NSString *> *SteamLinkMap(void) {
                              @"/usr/lib/libpmsample.dylib"])
         map[name] = @"SteamClient";
     return map;
-}
-
-static FILE *gLog;
-static void Say(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
-static void Say(NSString *format, ...) {
-    va_list ap;
-    va_start(ap, format);
-    NSString *line = [[NSString alloc] initWithFormat:format arguments:ap];
-    va_end(ap);
-    if (gLog) {   // the load probe's log; a helper-files prepare at launch only NSLogs
-        fprintf(gLog, "%s %s\n", NSDate.date.description.UTF8String, line.UTF8String);
-        fflush(gLog);   // a crash in an image's initializers must not lose the line naming it
-    }
-    NSLog(@"[SteamProbe] %@", line);
 }
 
 // The Mach-O file type of a file's arm64 slice, or 0 (not Mach-O, or no arm64).
@@ -108,7 +93,7 @@ static NSUInteger PrepareHelperFiles(NSDictionary<NSString *, NSString *> *priva
                             mainExecutable:[to hasSuffix:@".helper"] loaderPathShift:nil linkMap:helperMap error:&error] &&
             [ShackSigner signBinaryAtPath:unsignedPath outputPath:[guest stringByAppendingPathComponent:to] error:&error];
         if (ok) [prepared addObject:to];
-        else { failed++; Say(@"PREPARE FAIL %@: %@", to, error.localizedDescription); }
+        else { failed++; NSLog(@"[MacShack] Steam client: PREPARE FAIL %@: %@", to, error.localizedDescription); }
     }
     return failed;
 }
@@ -124,7 +109,7 @@ static BOOL PrepareSteamClient(NSString *source, NSString *guest, NSString *work
     if (![ShackPrep prepareBinaryAtPath:[source stringByAppendingPathComponent:kSteamClient] outputPath:unsignedPath
                     executableDirectory:[source stringByAppendingPathComponent:@"Contents/MacOS"] mainExecutable:NO
                         loaderPathShift:nil linkMap:SteamLinkMap() error:error]) return NO;
-    if (steamPlay) Say(@"Steam Play: %@", ShackSteamPlayPatch(unsignedPath));
+    if (steamPlay) NSLog(@"[MacShack] Steam client: Steam Play: %@", ShackSteamPlayPatch(unsignedPath));
     NSString *fresh = [output stringByAppendingString:@".new"];
     [NSFileManager.defaultManager removeItemAtPath:fresh error:nil];
     if (![ShackSigner signBinaryAtPath:unsignedPath outputPath:fresh error:error]) return NO;
@@ -151,12 +136,11 @@ void ShackSteamPrepareHelperFiles(BOOL steamPlay) {
     if (prepared.count || failed) NSLog(@"[MacShack] Steam Helper files prepared: %@, %lu failed", prepared, (unsigned long)failed);
 }
 
-NSArray<NSString *> *ShackSteamPrepare(NSString *source, NSString *guest, NSMutableArray<NSString *> *prepared,
-                                       void (^progress)(NSUInteger done, NSUInteger total)) {
+NSArray<NSString *> *ShackSteamPrepare(NSString *source, NSString *guest, void (^progress)(NSUInteger done, NSUInteger total)) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSString *work = [guest stringByAppendingString:@".work"];   // prepared, not yet signed
     NSMutableArray<NSString *> *failures = [NSMutableArray array];
-    if (!prepared) prepared = [NSMutableArray array];
+    NSMutableArray<NSString *> *prepared = [NSMutableArray array];
     [fm removeItemAtPath:guest error:nil];
     [fm removeItemAtPath:work error:nil];
     // The three programs Steam starts become dylibs run in-process; any other executable (updaters, crash reporters,
@@ -201,7 +185,7 @@ NSArray<NSString *> *ShackSteamPrepare(NSString *source, NSString *guest, NSMuta
             if (ok) [prepared addObject:relative];
             else {
                 [failures addObject:[NSString stringWithFormat:@"%@: %@", relative, error.localizedDescription]];
-                Say(@"PREPARE FAIL %@: %@", relative, error.localizedDescription);
+                NSLog(@"[MacShack] Steam client: PREPARE FAIL %@: %@", relative, error.localizedDescription);
             }
         }
         if (progress) progress(++done, total);
@@ -215,38 +199,9 @@ NSArray<NSString *> *ShackSteamPrepare(NSString *source, NSString *guest, NSMuta
     if (failed) [failures addObject:[NSString stringWithFormat:@"%lu private Steam Helper or game images (PREPARE FAIL in the log)", (unsigned long)failed]];
     if (progress) progress(total, total);
     [fm removeItemAtPath:work error:nil];
-    Say(@"prepared and signed %lu images, %lu failed, %lu other programs left out", (unsigned long)prepared.count,
+    NSLog(@"[MacShack] Steam client: prepared and signed %lu images, %lu failed, %lu other programs left out", (unsigned long)prepared.count,
         (unsigned long)(imageFailures + failed), (unsigned long)skipped);
     return failures;
-}
-
-void ShackSteamLoadProbe(void) {
-    NSFileManager *fm = NSFileManager.defaultManager;
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
-    NSString *logs = [docs stringByAppendingPathComponent:@"Logs"];
-    [fm createDirectoryAtPath:logs withIntermediateDirectories:YES attributes:nil error:nil];
-    gLog = fopen([logs stringByAppendingPathComponent:@"steam-load.log"].fileSystemRepresentation, "w");
-    NSString *source = SteamBundle(), *guest = GuestBundle();
-    Say(@"Steam client load probe: %@", source);
-    if (![fm fileExistsAtPath:[source stringByAppendingPathComponent:@"Contents/MacOS/steam_osx"]]) { Say(@"no Steam client copied here"); return; }
-    if (![ShackSigner signingContextWithError:nil]) { Say(@"no signing identity imported"); return; }
-    NSMutableArray<NSString *> *prepared = [NSMutableArray array];
-    ShackSteamPrepare(source, guest, prepared, nil);
-    // Libraries first, the three programs last (their initializers start the most); each line is flushed before the
-    // load, so a crash names its image.
-    NSSet *programs = [NSSet setWithArray:@[@"Contents/MacOS/steam_osx", @"Contents/MacOS/ipcserver"]];
-    [prepared sortUsingComparator:^NSComparisonResult(NSString *a, NSString *b) {
-        BOOL pa = [programs containsObject:a] || [a hasSuffix:@".helper"], pb = [programs containsObject:b] || [b hasSuffix:@".helper"];
-        return pa != pb ? (pa ? NSOrderedDescending : NSOrderedAscending) : [a compare:b];
-    }];
-    NSUInteger loaded = 0;
-    for (NSString *relative in prepared) {
-        Say(@"load %@", relative);
-        void *h = dlopen([guest stringByAppendingPathComponent:relative].fileSystemRepresentation, RTLD_NOW | RTLD_LOCAL);
-        if (h) { loaded++; Say(@"  ok"); }
-        else Say(@"  LOAD FAIL %s", dlerror());
-    }
-    Say(@"done: %lu of %lu images load", (unsigned long)loaded, (unsigned long)prepared.count);
 }
 
 // iOS loads a library from outside an app when its code-signing identifier is that app's bundle id: MacShack Play gets

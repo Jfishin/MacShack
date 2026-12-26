@@ -26,7 +26,7 @@ struct MacShackApp: App {
                     }
                 } else {
                     // Starting Steam replaces this whole view: the AppKit shim installs Steam's own root view controller.
-                    LauncherView(start: app.showProbe ? .settings : Self.onHome ? .games : nil, desktop: shell.mode == .desktop)
+                    LauncherView(start: Self.onHome ? .games : nil, desktop: shell.mode == .desktop)
                 }
             }
             .environment(app)
