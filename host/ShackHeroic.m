@@ -6,6 +6,7 @@
 #import "ShackNode.h"
 #import "ShackPlay.h"
 #import "ShackPython.h"
+#import "ShackWindowsArgument.h"
 #import <Security/Security.h>
 #import <pthread.h>
 #import <stdatomic.h>
@@ -761,24 +762,6 @@ static id KeychainSet(id key, id value) {
     return status < 0 ? 1 : status;
 }
 
-// One argument as Windows' CommandLineToArgvW reads it back: quoted when it holds a space, a tab or a quote, with a
-// quote escaped and the backslashes before a quote (or the closing one) doubled.
-static NSString *WindowsArgument(NSString *a) {
-    if (a.length && [a rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@" \t\""]].location == NSNotFound) return a;
-    NSMutableString *o = [NSMutableString stringWithString:@"\""];
-    NSUInteger slashes = 0;
-    for (NSUInteger i = 0; i < a.length; i++) {
-        unichar c = [a characterAtIndex:i];
-        if (c == '\\') { slashes++; [o appendString:@"\\"]; continue; }
-        if (c == '"') { for (NSUInteger k = 0; k <= slashes; k++) [o appendString:@"\\"]; }
-        slashes = 0;
-        [o appendFormat:@"%C", c];
-    }
-    for (NSUInteger k = 0; k < slashes; k++) [o appendString:@"\\"];
-    [o appendString:@"\""];
-    return o;
-}
-
 static BOOL HasGOGInfo(NSString *folder) {
     for (NSString *name in [NSFileManager.defaultManager contentsOfDirectoryAtPath:folder error:nil])
         if ([name hasPrefix:@"goggame-"] && [name hasSuffix:@".info"]) return YES;
@@ -808,7 +791,7 @@ static BOOL Inside(NSString *path, NSString *folder) { return [path hasPrefix:[f
     if (cwd && Inside(cwd, install)) query[@"workdir"] = cwd;
     NSMutableArray<NSString *> *args = [NSMutableArray array];
     for (id a in [request[@"args"] isKindOfClass:NSArray.class] ? request[@"args"] : @[])
-        if ([a isKindOfClass:NSString.class]) [args addObject:WindowsArgument(a)];
+        if ([a isKindOfClass:NSString.class]) [args addObject:ShackWindowsArgument(a)];
     if (args.count) query[@"args"] = [args componentsJoinedByString:@" "];
     // The game's own settings from Heroic's Wrapper & environment (and Show FPS): MacShack's, the engine's and the
     // translator's variables, as a Steam game's launch options carry them (ShackSteamClient.m's startWindowsProgram).

@@ -236,12 +236,7 @@ static NSDictionary *ReadIdentity(NSDictionary *profile, NSError **error) {
         if (value != 42) return Fail(error, [NSString stringWithFormat:@"Loaded library returned %d instead of 42.", value]);
         NSString *report = [NSString stringWithFormat:@"PASS %@\nChanged test value: 0x13572468 -> 42\nSigned on device with identifier: %@\nLoaded: %@\nshack_probe() = %d\n",
                             NSDate.date, gHostBundle.bundleIdentifier, published.path, value];
-        NSURL *docs = [fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask][0];
-        NSURL *logs = [docs URLByAppendingPathComponent:@"Logs" isDirectory:YES];
-        if (![fm createDirectoryAtURL:logs withIntermediateDirectories:YES attributes:nil error:error] ||
-            ![report writeToURL:[logs URLByAppendingPathComponent:@"on-device-signing.log"]
-                    atomically:YES encoding:NSUTF8StringEncoding error:error]) return nil;
-        return report;
+        return report;   // AppModel.runSigningProof writes it to Documents/Logs/on-device-signing.log
     }
 }
 @end

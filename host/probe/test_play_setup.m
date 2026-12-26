@@ -12,7 +12,7 @@
 // window, over the whole Windows screen otherwise, never beside the screen. Of a program's windows the one with the 3D
 // picture is found also when only its size tells (OpenGL, a picture in a child window); a launcher left open goes off the
 // picture after 3 s and is back for a message box and once the game is over; a message box is never taken for the game's.
-//   clang -fobjc-arc -Iplay play/PlaySetup.m host/probe/test_play_setup.m -framework Foundation -o /tmp/t && /tmp/t
+//   clang -fobjc-arc -Iplay -Ihost play/PlaySetup.m host/probe/test_play_setup.m -framework Foundation -o /tmp/t && /tmp/t
 // expect `play setup ok`.
 #import <sys/stat.h>
 #import <unistd.h>

@@ -38,7 +38,8 @@ static struct { volatile int state; int status, kq; NSString *app; } gGame = { .
 // A Windows program Steam started through the Steam Play tool (ShackSteamPlay.m): it runs in MacShack Play (ShackPlay.m),
 // this is its stand-in process. The tool's other verbs (install scripts, getcompatpath) end at once as kToolPid.
 static struct { volatile int state; int status; } gWindows;   // 0 none yet, 1 running, 2 ended
-static BOOL windowsProcess(pid_t pid, int *state, int *status) {
+static BOOL standIn(pid_t pid, int *state, int *status) {
+    if (pid == kGamePid) { *state = gGame.state; *status = gGame.status; return YES; }
     if (pid == kWindowsPid) { *state = gWindows.state; *status = gWindows.status; return YES; }
     if (pid == kToolPid) { *state = 2; *status = 0; return YES; }
     return NO;
@@ -68,20 +69,12 @@ static char ***steamGetArgv(void) { return callerIsHelper(__builtin_return_addre
 
 static int steamKill(pid_t pid, int sig) {
     int state, status;
-    if (windowsProcess(pid, &state, &status)) {
-        if (sig && pid == kWindowsPid && state == 1) {   // Steam's Stop
-            say([NSString stringWithFormat:@"kill(Windows program, %d): MacShack Play quits it", sig]);
+    if (standIn(pid, &state, &status)) {
+        if (sig && state == 1) {   // Steam's Stop: the game in MacShack Play is asked to quit
+            say([NSString stringWithFormat:@"kill(%s, %d): MacShack Play asks it to quit", pid == kGamePid ? "game" : "Windows program", sig]);
             ShackPlayRequestQuit();
         }
         if (state != 1) { errno = ESRCH; return -1; }
-        return 0;
-    }
-    if (pid == kGamePid) {
-        if (sig && gGame.state == 1) {   // Steam's Stop: the game in MacShack Play is asked to quit
-            say([NSString stringWithFormat:@"kill(game, %d): MacShack Play asks it to quit", sig]);
-            ShackPlayRequestQuit();
-        }
-        if (gGame.state != 1) { errno = ESRCH; return -1; }
         return 0;
     }
     if (pid != kHelperPid) return origKill(pid, sig);
@@ -91,16 +84,10 @@ static int steamKill(pid_t pid, int sig) {
 }
 static int steamWaitid(idtype_t type, id_t id, siginfo_t *info, int options) {
     int state, status;
-    if (type == P_PID && windowsProcess((pid_t)id, &state, &status)) {
-        while (state == 1 && !(options & WNOHANG)) { sleep(1); windowsProcess((pid_t)id, &state, &status); }
+    if (type == P_PID && standIn((pid_t)id, &state, &status)) {
+        while (state == 1 && !(options & WNOHANG)) { sleep(1); standIn((pid_t)id, &state, &status); }
         if (info) memset(info, 0, sizeof *info);   // si_pid 0: still running
         if (state == 2 && info) { info->si_pid = (pid_t)id; info->si_code = CLD_EXITED; info->si_status = status; }
-        return 0;
-    }
-    if (type == P_PID && id == kGamePid) {
-        while (gGame.state == 1 && !(options & WNOHANG)) sleep(1);
-        if (info) memset(info, 0, sizeof *info);   // si_pid 0: still running
-        if (gGame.state == 2 && info) { info->si_pid = kGamePid; info->si_code = CLD_EXITED; info->si_status = gGame.status; }
         return 0;
     }
     if (type != P_PID || id != kHelperPid) return origWaitid(type, id, info, options);
@@ -111,16 +98,10 @@ static int steamWaitid(idtype_t type, id_t id, siginfo_t *info, int options) {
 }
 static pid_t steamWaitpid(pid_t pid, int *status, int options) {
     int state, code;
-    if (windowsProcess(pid, &state, &code)) {
-        while (state == 1 && !(options & WNOHANG)) { sleep(1); windowsProcess(pid, &state, &code); }
+    if (standIn(pid, &state, &code)) {
+        while (state == 1 && !(options & WNOHANG)) { sleep(1); standIn(pid, &state, &code); }
         if (state == 1) return 0;
         if (status) *status = W_EXITCODE(code, 0);
-        return pid;
-    }
-    if (pid == kGamePid) {
-        while (gGame.state == 1 && !(options & WNOHANG)) sleep(1);
-        if (gGame.state == 1) return 0;
-        if (status) *status = W_EXITCODE(gGame.status, 0);
         return pid;
     }
     if (pid != kHelperPid) return origWaitpid(pid, status, options);

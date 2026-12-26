@@ -1,22 +1,5 @@
 #import "PlaySetup.h"
-
-// One argument as Windows' CommandLineToArgvW reads it back: quoted when it holds a space, a tab or a quote, with a
-// quote escaped and the backslashes before a quote (or the closing one) doubled.
-static NSString *WindowsArgument(NSString *a) {
-    if (a.length && [a rangeOfCharacterFromSet:[NSCharacterSet characterSetWithCharactersInString:@" \t\""]].location == NSNotFound) return a;
-    NSMutableString *o = [NSMutableString stringWithString:@"\""];
-    NSUInteger slashes = 0;
-    for (NSUInteger i = 0; i < a.length; i++) {
-        unichar c = [a characterAtIndex:i];
-        if (c == '\\') { slashes++; [o appendString:@"\\"]; continue; }
-        if (c == '"') for (NSUInteger k = 0; k <= slashes; k++) [o appendString:@"\\"];
-        slashes = 0;
-        [o appendFormat:@"%C", c];
-    }
-    for (NSUInteger k = 0; k < slashes; k++) [o appendString:@"\\"];
-    [o appendString:@"\""];
-    return o;
-}
+#import "ShackWindowsArgument.h"
 
 // A path in one form: standardized, and without the /private that /var/... paths carry. Foundation strips /private only
 // from a path that exists, so one for a folder not made yet (nile's SDK folder) would otherwise not match its link.
@@ -204,7 +187,7 @@ NSArray<NSDictionary *> *PlaySetupRequests(NSString *setupPath, NSString *prefix
         }
         request[@"run"] = run;
         NSMutableArray<NSString *> *args = [NSMutableArray array];
-        for (NSUInteger k = 1; k < argv.count; k++) [args addObject:WindowsArgument(MappedArgument(argv[k], links))];
+        for (NSUInteger k = 1; k < argv.count; k++) [args addObject:ShackWindowsArgument(MappedArgument(argv[k], links))];
         if (args.count) request[@"args"] = [args componentsJoinedByString:@" "];
         NSString *dir = [step[@"cwd"] isKindOfClass:NSString.class] ? WindowsPath(step[@"cwd"], links) : nil;
         if (dir) request[@"dir"] = dir;
