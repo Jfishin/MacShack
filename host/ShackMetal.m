@@ -278,7 +278,7 @@ int ShackMetalFrameCap(void) { return gCapFPS; }
 static os_unfair_lock gGlassLock = OS_UNFAIR_LOCK_INIT;
 static uint64_t gGlass[8];   // [0] dropped, [1..6] refreshes on glass, [7] longer
 static CFTimeInterval gLastGlass;
-static double gStage[2][4]; static uint64_t gStageN[2], gTouchN[2][2];   // gTouchN[finger on the touch controls][late]   // [kept its slot, late][wait, render, margin, to glass] seconds
+static double gStage[2][4]; static uint64_t gStageN[2], gTouchN[2][2];   // gStage[kept its slot, late][wait, render, margin, to glass] in seconds, gTouchN[finger on the touch controls][late]
 static void recordPresented(id<MTLDrawable> d, const FrameTimes *times) {
     CFTimeInterval t = d.presentedTime;
     FrameTimes f = *times;
@@ -435,10 +435,6 @@ double ShackMetalTakeGPUBusy(void) {
     return b;
 }
 
-// GPU memory budget. On a Mac, recommendedMaxWorkingSetSize is VRAM-like headroom beside the game's own memory; on iOS the
-// GPU and the game share the app's one memory limit (~8.5 GB here), yet the device reports ~8 GB. Engines size pools from
-// it (Hades II: "VRAM 8192 MB", then ran the process out of memory; UE4's texture pool is 70% of it), so report a share
-// of what the app actually has. ponytail: 35% of the memory available at launch; tune if a game starves or still bloats.
 // Big allocations, logged (first 40): where a game's GPU memory goes.
 static IMP oNewHeap, oNewTex;
 static RETAINED id sNewHeap(id s, SEL c, MTLHeapDescriptor *d) {
@@ -454,7 +450,10 @@ static RETAINED id sNewTex(id s, SEL c, MTLTextureDescriptor *d) {
     return t;
 }
 
-
+// GPU memory budget. On a Mac, recommendedMaxWorkingSetSize is VRAM-like headroom beside the game's own memory; on iOS the
+// GPU and the game share the app's one memory limit (~8.5 GB here), yet the device reports ~8 GB. Engines size pools from
+// it (Hades II: "VRAM 8192 MB", then ran the process out of memory; UE4's texture pool is 70% of it), so report a share
+// of what the app actually has. ponytail: 35% of the memory available at launch; tune if a game starves or still bloats.
 static uint64_t gGPUBudget;
 static IMP oWorkingSet;
 static uint64_t sWorkingSet(id s, SEL c) { uint64_t real = ((uint64_t (*)(id, SEL))oWorkingSet)(s, c); return gGPUBudget && gGPUBudget < real ? gGPUBudget : real; }

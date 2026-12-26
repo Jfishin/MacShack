@@ -1,6 +1,6 @@
 #!/bin/bash
 # prep/metalgldrv/build.sh <iphoneos|iphonesimulator> <build dir>: libmetalgldrv.dylib from vendor/metalgldrv with
-# macshack.patch applied, into <build dir>. Xcode runs it before MacShack and MacShack Play build (project.yml) and
+# macshack.patch applied, into <build dir>. Xcode runs it before MacShack Play builds (project.yml) and
 # embeds the dylib. Needs cmake and ninja (brew install cmake ninja); without them, or without the submodule, it builds
 # nothing and games' GL stays on ShackGL (ShackGLDrv.m falls back).
 set -e

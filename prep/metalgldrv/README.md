@@ -2,8 +2,8 @@
 
 `vendor/metalgldrv` is [bomberfish/metalgldrv](https://github.com/bomberfish/metalgldrv) (MIT), desktop OpenGL 4.6 on
 Metal 4. A Mac game whose `.args` has `--shack-env=SHACK_GL=metalgldrv` runs its GL there instead of ShackGL's ES 3
-layer, through MacShack's CGL-over-EGL adapter (`shims/AppKit/ShackGLDrv.m`). Batman: Arkham Asylum gets it by default
-(`host/AutoConfig.swift`).
+layer, through MacShack's CGL-over-EGL adapter (`shims/AppKit/ShackGLDrv.m`). Batman: Arkham Asylum and Gravity Circuit get
+it by default (`host/AutoConfig.swift`).
 
 `macshack.patch` holds what MacShack needs that upstream does not have:
 
@@ -23,10 +23,10 @@ Each has a test in metalgldrv's suite (`cgl_release_none`, `occlusion_early_subm
 
 ## Build
 
-Xcode runs `build.sh` for MacShack and MacShack Play (`project.yml`): it applies the patch to the submodule if it is
+Xcode runs `build.sh` for MacShack Play (`project.yml`): it applies the patch to the submodule if it is
 not applied, builds `libmetalgldrv.dylib` for the device or the simulator with CMake and Ninja (`brew install cmake
 ninja`; about 15 s from clean), and the app's embed step copies and signs it into `Frameworks`. Without the submodule
-or the tools the apps build without it and games stay on ShackGL.
+or the tools the app builds without it and games stay on ShackGL.
 
 metalgldrv's own tests run on a Mac:
 

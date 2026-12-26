@@ -24,7 +24,7 @@ enum AutoConfig {
         "com.domantgames.gravitycircuit": ["--shack-env=SHACK_GL=metalgldrv"],
         // MonoGame DesktopGL on .NET (native): OpenGL through SDL2, on ShackGL's CGL
         "tw.majaja.dungeonmunchies2": ["--shack-env=SHACK_OPENGL=1"],
-        "com.linceworks.aragami": ["-force-glcore"],   // Intel Unity 2017 with GL shaders only: no -force-metal (ShackLoader)
+        "com.linceworks.aragami": ["-force-glcore"],   // Intel Unity 2017 with GL shaders only: no -force-metal (ShackTranslatedArgs)
         // Feral (Intel, AArchX): OpenGL; its engine asks pthread_main_np, so the app thread is the UIKit main thread;
         // -no-feral-options skips the pre-game options window, an HTML page in the legacy WebView iOS does not have.
         "com.feralinteractive.bioshockremastered": ["--shack-env=SHACK_OPENGL=1", "--shack-env=SHACK_APP_THREAD=main", "-no-feral-options"],
@@ -42,7 +42,7 @@ enum AutoConfig {
     static let rules = [
         Rule(signatures: ["Unable to initialize OpenGL video driver"], args: ["--rendering-driver", "opengl3_angle"]),   // Godot GL → ANGLE
         Rule(signatures: ["accesskit_macos", "panicked"], args: ["--accessibility", "disabled"]),   // Godot 4.5 AccessKit
-        // An Intel Unity build without Metal shaders refuses the -force-metal ShackLoader adds; any renderer switch
+        // An Intel Unity build without Metal shaders refuses the -force-metal ShackTranslatedArgs adds; any renderer switch
         // in the .args stops that, and its desktop GL runs on ShackGL's CGL.
         Rule(signatures: ["Forced GfxDevice 'Metal' was not built from editor"], args: ["-force-glcore"]),
     ]
@@ -54,7 +54,7 @@ enum AutoConfig {
     static func bundleID(game: URL) -> String? {
         NSDictionary(contentsOf: game.appendingPathComponent("Contents/Info.plist"))?["CFBundleIdentifier"] as? String
     }
-    // ShackLoader.m guestArgs writes this when there is no .args: Unity's flags for Unity games, else nothing.
+    // ShackGuestArgs (ShackGameLaunch.m) writes this when there is no .args: Unity's flags for Unity games, else nothing.
     static func defaultText(game: URL) -> String {
         FileManager.default.fileExists(atPath: game.appendingPathComponent("Contents/Resources/Data").path) ? "-stdout\n-FullStdOutLogOutput\n-nosplash\n" : ""
     }

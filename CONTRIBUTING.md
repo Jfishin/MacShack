@@ -41,12 +41,11 @@ in that file's first lines.
 | Developer ID trust for `SHACK_MAC_CODESIGN` (needs a Developer ID-signed Mach-O) | header of `host/probe/test_mac_code_trust.m` |
 | libcurl stubs (iOS simulator) | header of `host/probe/test_curl_stub.c` (expect `curl stub ok`) |
 
-Incoming apps go to `Documents/Staging`, installed data lives in `Documents/Games`, and signed guest code in
-`Library/Guests`. Launch arguments a game needs belong in `host/AutoConfig.swift`. A game's own arguments live in
+Incoming apps go to `Documents/Staging`, installed data lives in `Documents/Games`, and signed guest code in `Library/Guests/<Name>`
+(from Prepare) and the App Group's `Guests/Play.<Name>` (what MacShack Play runs). Launch arguments a game needs belong in `host/AutoConfig.swift`. A game's own arguments live in
 `Documents/Games/<Name>.args`, one per line; MacShack keeps a copy in `Library/GameConfigs/<bundle id>.args`, which
-survives Delete and is put back at launch when the game's `.args` is missing or still the default. Every host install
-invalidates prepared games (the install record pins the host executable's hash), so prepare each game again after
-installing a new build (`--prepare "<Name>"` or **Prepare again**).
+survives Delete and is put back at launch when the game's `.args` is missing or still the default. A game's
+first start after installing a new build prepares it again (the record pins the host executable's hash).
 
 ### Signing
 
@@ -79,6 +78,7 @@ or iOS kills dyld on a cached invalid page.
 | The desktop's Files browser: listing, links, places, prefixes, sizes, previews | `swiftc -parse-as-library host/FilesModel.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t` (expect `files model ok`) |
 | Games and folders pinned to the desktop: Steam's manifests, Local Games, keeping them, layout | header of `host/probe/test_desktop_pins.swift` (expect `desktop pins ok`) |
 | MacShack's desktop (iOS simulator preview) | header of `host/probe/test_desktop.swift` |
+| Desktop OpenGL on ES 3 (iOS simulator): vertex attributes, color masks, queries, BGRA uploads, surface size, render targets, texture parameters, several shaders of one stage | headers of `host/probe/test_gl_attribs.m`, `test_gl_colormask.m`, `test_gl_queries.m`, `test_gl_repack.m`, `test_gl_surface.m`, `test_gl_targets.m`, `test_gl_texparams.m` (expect `gl <name> ok` from each) and `test_glsl_link.m` (expect `glsl link ok`) |
 
 ### Local Games
 
@@ -159,18 +159,8 @@ What the JIT design rests on (tested on iPhone 17 Pro Max, iOS 27):
 |---|---|
 | Rebuild a runtime with the dual-mapped code manager | `prep/unity-mono/build.sh <commit>` (the revision comes from `strings libmonobdwgc-2.0.dylib \| grep explicit/`) |
 | A game's stock runtime under `host/ShackTrapJIT.c` | [prep/unity-mono/trapjit/README.md](prep/unity-mono/trapjit/README.md) (expect `stress ok 40038350616`) |
-| A rebuilt runtime on the Mac | system Mono 6.12 class libraries with the rebuilt `mono-boehm`, below |
+| A rebuilt runtime on the Mac | [prep/unity-mono/README.md](prep/unity-mono/README.md), "Verify on the Mac" |
 
-```sh
-MB=/Library/Frameworks/Mono.framework/Versions/6.12.0
-MONO_PATH=$MB/lib/mono/4.5 MONO_CFG_DIR=$MB/etc SHACK_JIT_POOL_MB=64 <mono-src>/mono/mini/mono-boehm hello.exe
-```
-
-The build prefix's `libmono-native-compat.dylib` must point at the arm64 `mono/native/.libs/libmono-native.dylib` (the
-6.12 framework's copy is x86_64 only). In the rebuilt runtime every store into code goes through
-`mono_codeman_rw ()`, while pointers and relocations stay on the RX address. New code-write sites in Mono must use it
-too, or they fault on the unwritable RX side (which is how the Mac test catches them). The pool comes from
-`ShackJITPoolSetup` in the host via `SHACK_JIT_POOL`, or `SHACK_JIT_POOL_MB=<n>` for a mapping made on the Mac.
 Revisions with no rebuild run on their own Mono: `host/ShackTrapJIT.c` replays its stores into the pool. Its decoder
 handles STR/STUR/STP (general and SIMD registers), STXR/STXP/STLR, CAS and the LSE atomics; any other store logs
 `[ShackTrapJIT] unhandled instruction`.
@@ -224,7 +214,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | Amazon on the Mac with your own test sign-in, made once in your own browser (the address and code are never shown) | `heroic-kit/amazon_test_signin.sh` (expect `Done: Amazon test sign-in saved.`) |
 | Amazon on the Mac: nile syncs and lists your library, a download is stopped, resumed and recorded as installed, and its launch reaches the host with the five Amazon variables | `heroic-kit/test_amazon_mac.sh <id>` (expect `amazon mac ok`; with no id it lists your games; without the sign-in it skips) |
 | The kit zip (maintainers) | `heroic-kit/build.sh` from a committed tree (SOURCE names its git tree id), then pin the printed sha256 in `host/HeroicKit.swift`, commit, and upload `build/heroic-kit/heroic-kit-<N>.zip` to a release `heroic-kit-<N>` tagged at the commit that holds that tree (the one that gets pushed) |
-| On the device | launch with `--heroic` (Heroic at start, from the set-up kit, else from the unpacked kit in `Documents/HeroicKit` and the Node in `Documents/HeroicProbe/node`) |
+| On the device | launch with `--heroic` (Heroic at start, from the set-up kit). An unreleased kit is taken from `Library/Caches/HeroicSetup` once `host/HeroicKit.swift` pins its sha256 |
 
 Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys, Epic's `reg add`) reach `macshack-setup.json`
 but cannot run yet: Madeira (0.3.4) has no x86_64 `cmd.exe` (see `play/MacShackPlay.m`), so Play marks them failed and

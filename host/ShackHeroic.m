@@ -811,7 +811,7 @@ static BOOL Inside(NSString *path, NSString *folder) { return [path hasPrefix:[f
     // The game's Wine in Heroic: MacShack Play (D3DMetal) asks for Play's D3DMetal engine, as a Steam game's tool does
     // (ShackSteamClient.m); anything else is Play's default engine.
     query[@"engine"] = [request[@"engine"] isEqual:@"d3dm"] ? @"d3dm" : @"";
-    // Steps Heroic ran through Wine before the game (its GOG setup: redistributables, the game's own installer steps):
+    // Steps Heroic ran through Wine before the game (its GOG setup: the game's own installer steps, registry keys):
     // queued, and Play runs the ones not yet tried. A step Play tried is kept with "done": false when it failed.
     NSString *setup = [compat stringByAppendingPathComponent:@"macshack-setup.json"];
     NSData *data = [NSData dataWithContentsOfFile:setup];

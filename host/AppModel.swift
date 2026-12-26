@@ -321,7 +321,7 @@ final class AppModel {
     }
 
     // The Steam client as the running guest (the first screen's Big Picture, or --steam-run). The island menu works over
-    // Big Picture and over the games Steam starts.
+    // Big Picture.
     func launchSteamClient(arguments: [String]) {
         guard !launched else { return }
         launched = true   // LauncherView shows "Starting Steam…" from here until Steam's own screen replaces MacShack's

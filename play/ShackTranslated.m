@@ -9,8 +9,8 @@
 #import <pthread.h>
 #import <sys/mman.h>
 
-// Intel games: AArchX (vendor/AArchX, libOcerz.dylib; prep/aarchx/README.md) translates the original x86_64
-// executable from Documents/Games. Its bridged calls open the same libraries prep maps arm64 games to.
+// Intel games: AArchX (vendor/AArchX, libOcerz.dylib; prep/aarchx/README.md) translates the game's original x86_64 or
+// i386 executable. Its bridged calls open the same libraries prep maps arm64 games to.
 // libOcerz: MacShack Play loads it only for an Intel game, as its 86 MB of data would otherwise sit
 // in the address space Play keeps for a Windows program's JIT pool (MadeiraEngine.m).
 static void *ocerzSymbol(const char *name) {

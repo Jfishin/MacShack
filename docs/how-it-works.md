@@ -19,8 +19,7 @@
   same shims. Details: [prep/aarchx/README.md](../prep/aarchx/README.md).
 - **Steam.** iOS allows an app no child processes, so Valve's Steam client and its Chromium interface run inside
   MacShack's one process, and the games it starts run in MacShack Play. Details:
-  [docs/compat-playbook.md](compat-playbook.md#steam-inside-the-game) and the Mac prototype it grew from,
-  [prep/steam-onehost/README.md](../prep/steam-onehost/README.md).
+  [docs/compat-playbook.md](compat-playbook.md#steam-inside-the-game).
 - **Heroic.** MacShack runs the Mac version of Heroic Games Launcher, an Electron app. Its backend runs on Node.js and its store
   tools (heroic-gogdl for GOG, legendary for Epic, nile for Amazon) on Python, both inside MacShack's one process, and
   its pages show in a web view. The games it starts run in MacShack Play, like Steam's. Heroic and its tools come in a

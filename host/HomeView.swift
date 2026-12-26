@@ -122,8 +122,8 @@ struct GameTile: View {
         self.url = url
         self.focused = focused
         _cap = AppStorage(wrappedValue: -1, "fpsCap.\(url.deletingPathExtension().lastPathComponent)")
-        _swapMB = AppStorage(wrappedValue: 0, "swapMB.\(url.deletingPathExtension().lastPathComponent)")   // ShackLoader's key; 0 = off
-        _displaySize = AppStorage(wrappedValue: "", "displaySize.\(url.deletingPathExtension().lastPathComponent)")   // ShackLoader's key
+        _swapMB = AppStorage(wrappedValue: 0, "swapMB.\(url.deletingPathExtension().lastPathComponent)")   // read by ShackPlayMac.m; 0 = off
+        _displaySize = AppStorage(wrappedValue: "", "displaySize.\(url.deletingPathExtension().lastPathComponent)")   // ShackPlayMac.m, ShackMacLaunchNote.m
         _scale = AppStorage(wrappedValue: 0, "renderScale.\(url.deletingPathExtension().lastPathComponent)")   // ShackLoader's key
     }
     // The desktop the game sees (16:9, letterboxed on the phone); "" = the phone's own screen.

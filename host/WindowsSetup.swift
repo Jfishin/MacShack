@@ -109,7 +109,7 @@ final class WindowsSetup {
         throw WindowsKit.Failure("\(piece.name) arrived damaged twice (sha256). Tap Retry.")
     }
 
-    // Signed beside, then renamed over: a new file, as iOS wants before dlopen (AGENTS.md).
+    // Signed beside, then renamed over: a new file, as iOS wants before dlopen.
     nonisolated private static func sign(_ library: URL, as identifier: String) throws {
         let fresh = library.appendingPathExtension("signed")
         try? FileManager.default.removeItem(at: fresh)

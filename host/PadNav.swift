@@ -9,7 +9,7 @@ final class PadNav {
     enum Press { case up, down, left, right, a, b, x, y, menu }
 
     var active = false            // a pad was used: tiles show a focus ring
-    @ObservationIgnored var suspended: () -> Bool = { false }   // a game is running
+    @ObservationIgnored var suspended: () -> Bool = { false }   // Steam has the screen, Files is open or a question is asked
     @ObservationIgnored private var handlers: [(id: UUID, fn: (Press) -> Bool)] = []
     @ObservationIgnored private var held: Set<Press> = []
     @ObservationIgnored private var repeatAt: [Press: TimeInterval] = [:]
@@ -26,7 +26,7 @@ final class PadNav {
     func remove(_ id: UUID) { handlers.removeAll { $0.id == id } }
 
     private func poll() {
-        if suspended() { timer?.fireDate = Date(timeIntervalSinceNow: 1); held = []; return }   // a game has the pad: once a second, not 60 times
+        if suspended() { timer?.fireDate = Date(timeIntervalSinceNow: 1); held = []; return }   // something else has the pad: once a second, not 60 times
         guard let pad = GCController.current?.extendedGamepad ?? GCController.controllers().first?.extendedGamepad
         else { held = []; return }
         let stick = pad.leftThumbstick

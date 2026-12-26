@@ -1,7 +1,9 @@
 # MacShack engineering notes
 
 MacShack runs macOS games on iPhone and iPad: native arm64 builds are prepared and signed on the device, Intel builds
-run under AArchX, and Valve's macOS Steam client runs inside the app (Big Picture).
+run under AArchX, and Valve's macOS Steam client runs inside the app (Big Picture). Every
+game, Mac or Windows (Madeira's Wine), runs in a second app, MacShack Play (`play/`); MacShack (`host/`) holds the
+desktop, Steam and Heroic.
 
 - **NEVER pass `--remove-existing-content` to `xcrun devicectl device copy to` (or any devicectl command).** It wipes
   the app's entire data container on the device (every game, save, prepared build, log and setting), not just the file

@@ -124,9 +124,9 @@ static void (*shack_signal(int sig, void (*handler)(int)))(int) {
     return shack_sigaction(sig, &act, &old) ? SIG_ERR : old.sa_handler;
 }
 
-// A game ending (exit/_exit/_Exit, or main returning) must not end MacShack: the host returns to MacShack's own screen and relaunches
-// itself for the next game (one game per process). The calling thread never returns: a guest thread parks, the main
-// thread keeps running its run loop so the UI stays alive. MacShack's own exits use ShackExitProcess.
+// A guest ending (exit/_exit/_Exit, or main returning) must not end the app: MacShack (the Steam client) returns to its
+// own screen, MacShack Play reports the game's end and then leaves. The calling thread never returns: a guest thread
+// parks, the main thread keeps running its run loop so the UI stays alive. The app's own exits use ShackExitProcess.
 void ShackGuestEnded(int code) {
     fflush(stdout); fflush(stderr);
     // The process lives on, so the game's audio would keep playing (the system still calls its callbacks).
@@ -573,8 +573,8 @@ static void *shack_dlsym(void *h, const char *name) {
     return o_dlsym(h, name);
 }
 
-// The game sees its images where its data is, as it sees its bundle and executable: Library/Guests/<Name>/<gen>/X is
-// reported as Documents/Games/<Name>.app/X (the untouched originals) when that file exists, by _dyld_get_image_name and
+// The game sees its images where its data is, as it sees its bundle and executable: X in the prepared copy (gGuestCode) is
+// reported as X in the game's own folder (the untouched original) when that file exists, by _dyld_get_image_name and
 // dladdr. Crimson Desert finds its Steam library in the image list and SHA-256s the file: the prepared copy is re-signed, the
 // data copy is publisher-signed. Steam's tier0 finds the Steam folder (steamui, steam.cfg) beside its own image.
 static NSDictionary<NSString *, NSString *> *gImageAliases;

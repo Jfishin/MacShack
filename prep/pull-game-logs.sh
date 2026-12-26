@@ -20,7 +20,7 @@ dc() { local cmd=$1 sub=$2 i; shift 2; for i in 1 2 3; do
 playpid() { local i p; for i in 1 2 3; do
   p=$(xcrun devicectl device info processes --device "$dev" 2>/dev/null) && break; sleep 3; done
   print -r -- "$p" | /usr/bin/grep 'MacShackPlay.app/' | awk '{print $1}' | head -1; }
-# MacShack's bundle id: MACSHACK_BUNDLE_ID, else Signing.local.xcconfig's, else Signing.xcconfig's (as prep/devsync.py).
+# MacShack's bundle id: MACSHACK_BUNDLE_ID, else Signing.local.xcconfig's, else Signing.xcconfig's.
 app=${MACSHACK_BUNDLE_ID:-$(sed -n 's/^MACSHACK_BUNDLE_ID *= *//p' "$root/Signing.local.xcconfig" "$root/Signing.xcconfig" 2>/dev/null | head -1)}
 from() { dc copy from --domain-type appDataContainer --domain-identifier "$1" --source "$2" --destination "$3"; }
 

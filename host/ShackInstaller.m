@@ -208,8 +208,8 @@ static BOOL RecoverAt(NSString *root, NSString *name, NSError **error) {
 }
 static BOOL Recover(NSString *name, NSError **error) { return RecoverAt([GuestRoot() stringByAppendingPathComponent:name], name, error); }
 
-// Intel (x86_64-only) games run under AArchX (vendor/AArchX, prep/aarchx): it reads the original Mach-Os from
-// Documents/Games as data and runs only code it generates into the JIT pool, so nothing is prepared or signed.
+// Intel (x86_64-only) games run under AArchX (vendor/AArchX, prep/aarchx): it reads the original Mach-Os as data and
+// runs only code it generates into the JIT pool, so nothing is prepared or signed.
 // The manifest marks the game translated; its code root is the data folder itself. arch "i386": a 32-bit-only game,
 // which AArchX's m32 runs (prep/aarchx/README.md "32-bit (i386) Mac games").
 static NSString *InstallTranslated(NSString *name, NSString *exe, NSString *source, NSString *destination, NSString *root,

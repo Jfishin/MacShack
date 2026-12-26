@@ -97,7 +97,7 @@ static _Atomic unsigned gGLFrames;
 unsigned ShackGLTakeFrameCount(void) { return atomic_exchange(&gGLFrames, 0); }   // presents since the last call (ShackWatch)
 void ShackGLPresented(void) {   // every present, on the ES layer or on metalgldrv (ShackGLDrv.m)
     atomic_fetch_add(&gGLFrames, 1);
-    static atomic_bool presented;   // the launch splash (GameOverlay.swift) waits for the game to draw, as for Metal
+    static atomic_bool presented;   // the launch splash (play/PlayOverlay.swift) waits for the game to draw, as for Metal
     if (!atomic_exchange(&presented, true)) dispatch_async(dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter postNotificationName:@"ShackGameFirstFrame" object:nil];
     });

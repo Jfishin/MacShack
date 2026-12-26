@@ -33,7 +33,7 @@ targets:
       base:
         OTHER_LDFLAGS: "-Wl,-reexport_framework,UIKit -Wl,-reexport_framework,Foundation -Wl,-reexport_framework,QuartzCore -framework OpenGLES -framework Accelerate -framework ImageIO"
   # Intel games: AArchX (LGPL-2.1, vendor/AArchX with prep/aarchx/macshack.patch applied) as its own dylib, so it
-  # stays replaceable. main.c's main becomes ocerz_main for ShackLoader.m.
+  # stays replaceable. main.c's main becomes ocerz_main for play/ShackTranslated.m.
   Ocerz:
     templates: [Library]
     sources:
@@ -222,7 +222,7 @@ targets:
       - target: ShackSteamClient
         link: false
         embed: false
-      - target: Ocerz   # AArchX: Intel games, as in MacShack; embedded below, loaded only for an Intel game (ShackTranslated.m)
+      - target: Ocerz   # AArchX: Intel games; embedded below, loaded only for an Intel game (ShackTranslated.m)
         link: false
         embed: false
       - target: ShackCoreAudio   # steamclient links CoreAudio, outside the Steam link map
@@ -261,8 +261,8 @@ targets:
           if [ -f "$TARGET_TEMP_DIR/metalgldrv/libmetalgldrv.dylib" ]; then
             cp -f "$TARGET_TEMP_DIR/metalgldrv/libmetalgldrv.dylib" "$FW/" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$FW/libmetalgldrv.dylib" || exit 1
           fi
-          # AArchX's API databases and x86 guest C++ runtime, as in MacShack (its "Embed Shack shim dylibs"): data to
-          # AArchX's own loader, found beside the app (ShackTranslated.m).
+          # AArchX's API databases and x86 guest C++ runtime (built on the Mac: prep/aarchx/README.md): data to
+          # AArchX's own loader, found beside the app (play/ShackTranslated.m).
           rm -rf "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX"
           if [ -d "$SRCROOT/vendor/AArchX/runtime/apis/macos" ]; then
             mkdir -p "$TARGET_BUILD_DIR/$WRAPPER_NAME/AArchX"

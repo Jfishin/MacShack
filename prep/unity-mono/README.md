@@ -41,6 +41,9 @@ MB=/Library/Frameworks/Mono.framework/Versions/6.12.0
 export MONO_PATH=$MB/lib/mono/4.5 MONO_CFG_DIR=$MB/etc
 SHACK_JIT_POOL_MB=64 <mono-src>/mono/mini/mono-boehm hello.exe
 ```
+The build prefix's `libmono-native-compat.dylib` must point at the arm64 `mono/native/.libs/libmono-native.dylib` (the
+6.12 framework's copy is x86_64 only).
+
 The pool's RX side is mapped without write permission, so any missed write site faults instead of silently
 working. To simulate the phone's mmap (no executable memory at all), build a `__interpose` dylib that strips
 `MAP_JIT`/`PROT_EXEC` and load it with `DYLD_INSERT_LIBRARIES`: the unpatched path then dies at its first
@@ -65,7 +68,8 @@ The host build invokes `prepare_catalog.py SOURCE DESTINATION SIGNING_IDENTITY`,
 `build/mono-catalog` as its source and `MacShack.app/Frameworks/MonoRuntimes` as its destination.
 It checks the revision and dual-map markers, stages a copy, applies ShackPrep's arm64/platform/dependency edits,
 signs and verifies it. The raw catalog stays macOS-targeted. On-device preparation selects the matching revision
-and signs the installed guest copy with the host's identifier. Missing revisions must be reported before launch.
+and signs the copy with MacShack Play's identifier. A game whose revision the catalog lacks keeps its own Mono
+(`host/ShackTrapJIT.c`).
 
 ### Runtime-only build details
 

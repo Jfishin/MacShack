@@ -7,14 +7,12 @@ code is not.
 ## Ground rules
 
 - **Bring your own games.** MacShack runs games you own. No game content is in this repo, and none should be committed.
-- **One game per process.** Images cannot be unloaded and Unity games share install names. Quitting a game returns to
-  MacShack; starting another game then relaunches the app (`pendingLaunch` in `host/AppModel.swift`).
-- **Every host install invalidates prepared games.** The manifest pins the host executable hash. Follow each install
-  with `--prepare "<Name>"` (or **Prepare again**) per game. Install records are kept per game in
-  `Library/Guests/<Name>/current.plist`.
-- **Know which build is on the device before debugging.** A game installed by an older build keeps its old install
-  record, and old hosts lack later fixes. Compare the first lines of the game log with a game that is known to work
-  (`guest preferences:`, JIT pool size, frame cap line).
+- **One game per process.** Images cannot be unloaded and Unity games share install names. Each game gets a MacShack Play
+  process of its own, which leaves when the game ends; the next start waits for that (`openPlay` in `host/ShackPlay.m`).
+- **The first start after installing a new build prepares a game again,** by itself: its record, `current.plist` in the App
+  Group's `Guests/Play.<Name>` (Steam's: `Play.Steam.<Name>`), pins the host executable's hash.
+- **Know which build is on the device before debugging.** Old hosts lack later fixes. Compare the first lines of the game
+  log with a game that is known to work (`guest preferences:`, JIT pool size, frame cap line).
 - **Never pass `--remove-existing-content` to `devicectl device copy to`.** It wiped an app's whole data container.
   Read a file back after copying it; do not force an overwrite.
 - **Read the log before assuming a game's configuration.** One game's first patch assumed a platform setting the game
@@ -24,10 +22,10 @@ code is not.
 
 | Log | Path (in the app's data container) | Holds |
 |---|---|---|
-| Game host log | `Documents/Logs/<exe>.log`, named after the game's executable | A game started from Local Games: MacShack, shim and loader lines, until the game redirects stdout |
-| Steam client log | `Documents/Logs/steam_osx.log` | Steam, and the games it starts from Big Picture (they run in its process) |
-| Unity player log | `Library/Logs/Unity/Player.log` or `Library/Logs/<Company>/<Product>/Player.log` | The rest, once Unity 5+ reopens stdout (AArchX `ocerz:` lines land here too) |
-| Prepare | `Documents/Logs/preparation.log`, `Library/Guests/<Name>/current.plist` | What the installer did |
+| Game host log | `Documents/Logs/<exe>.log`, named after the game's executable | A Mac game (Local Games, Steam or Heroic), copied from MacShack Play when it ends: Play's, shim and loader lines, until the game redirects stdout |
+| Steam client log | `Documents/Logs/steam_osx.log` | Steam (the games it starts run in MacShack Play, with logs of their own) |
+| Unity player log | `Documents/Logs/Shared/Library Logs/Unity/Player.log` or `.../<Company>/<Product>/Player.log` (copies made at MacShack's start and after each game: devicectl does not follow `Library/Logs`, a link into the App Group) | The rest, once Unity 5+ reopens stdout (AArchX `ocerz:` lines land here too) |
+| Prepare | `Documents/Logs/preparation.log`, `Library/Guests/<Name>/current.plist`; after the first start `Guests/Play.<Name>/current.plist` in the App Group | What the installer did |
 | Steam setup | `Documents/Logs/steam-setup.log` | Download, unpacking and prepare of Valve's Steam client |
 | JIT helper | `Documents/Logs/play-mac.txt`, `play-run.txt` (Windows) | Built-in JIT extension |
 
@@ -45,7 +43,7 @@ Every 10 s the host logs `mem available … N drawables in 10 s`, and once a min
 
 | Symptom | Look at first |
 |---|---|
-| Installed, nothing happens, no game log | `preparation.log`, the status shown in Local Games, `current.plist` exists? "MacShack or its development profile changed…" means re-prepare |
+| Installed, nothing happens, no game log | `preparation.log`, the status shown in Local Games, then `play-mac.txt` (Play's report) and `play-mac-runs.txt` (each start, or why there was none) |
 | Exits at once, no log | `pymobiledevice3 crash pull`. A silent `_Exit(1)` in Unreal: attach lldb on a `--start-stopped` launch and break on `RequestEngineExit` |
 | `ocerz: fatal: …` (Intel games) | AArchX loader. `no host base accepts the … shadow block` = a build without the non-PIE slide |
 | `ocerz: BRIDGE-FAULT` | A shim marshalled a crossing wrong, or a shim object was freed while the guest still held it. Trace with `OCERZ_BRIDGELOG_MATCH` |
@@ -70,27 +68,32 @@ host consumes these:
   ES; already on for Intel games, GameMaker's Mac runner and Godot 3, `ShackDrawsWithOpenGL`), `SHACK_APP_THREAD=main` (Unreal), `SHACK_HID_GAMEPAD=0`,
   `SHACK_HID_TRACE=1` (logs every button and hat value the game gets, and how), `SHACK_RENDER_SCALE`, and any `OCERZ_*` below.
 - `--shack-watch`: stats every 10 s, stack samples and a frame PNG every minute (hitches: leave it off normally).
-- `--shack-gputrace[=S]`: Metal capture at launch; copy an empty file to `Documents/Logs/gputrace.request` to capture one frame.
+- `--shack-gputrace[=S]`: Metal capture at launch; copy an empty file to MacShack Play's `Documents/Logs/gputrace.request` to capture one frame.
 - `--shack-jit-mb=N`: JIT pool size, 16 to 1024 MB (default 128 MB; Intel games 512 MB, MonoKickstart games 1 GB).
-- `-fpsCap N`, `-force-metal`, `-force-glcore` (Unity graphics device; Intel Unity games get `-force-metal` automatically).
+- `--shack-env=SHACK_FILELOG=1`: each file or folder the game asked for and did not find, in the game's log (the first
+  500; `=N` for the first N), with the path it got instead when only upper and lower case differed.
+- `-force-metal`, `-force-glcore` go to the game: Unity's own graphics device switches (Intel Unity games get `-force-metal` automatically).
+  The frame cap is the game tile's setting, or `SHACK_FPS=N` in the launch options of a Mac game in Steam or Heroic.
 - From the Mac, `devicectl … process launch <bundle id> --launch "<Name>"` and `--prepare "<Name>"`.
 
 Remove diagnostic flags when done.
 
 ## Device cycle
 
-About 10 minutes with a build: build Release, `devicectl device install app`, launch with `--prepare "<Name>"` and wait
-about 30 s, copy the `.args` with plain `devicectl device copy to` (never `--remove-existing-content`) and read it back
-with `copy from` and `cmp`, launch with `--launch "<Name>"`, wait, then `copy from` `Documents/Logs/<exe>.log`. Stop the
-game afterwards (`devicectl device process terminate`) when it spins. For a large folder (a whole game), use
-`prep/devsync.py` ([CONTRIBUTING.md](../CONTRIBUTING.md)).
+About 10 minutes with a build: build Release, `devicectl device install app`, copy the `.args` with plain `devicectl
+device copy to` (never `--remove-existing-content`) and read it back with `copy from` and `cmp`, launch with
+`--launch "<Name>"`, wait, then `copy from` `Documents/Logs/<exe>.log`. Stop the game afterwards (`devicectl device
+process terminate`) when it spins. For a large folder (a whole game), use `prep/devsync.py`
+([CONTRIBUTING.md](../CONTRIBUTING.md)).
 
 ## Bringing up a native arm64 game
 
 1. Install it from Steam Big Picture (MacShack prepares it when Steam starts it), or copy the unmodified `<Name>.app`
    into `Documents/Staging` and tap **Prepare** in Local Games. Preparing patches the Mach-Os (platform, main executable
-   to dylib, macOS frameworks to `libShack*`), signs them on the device and installs them under
-   `Library/Guests/<Name>/<generation>`. The game's data stays untouched (`Documents/Games`, or Steam's library).
+   to dylib, macOS frameworks to `libShack*`) and signs them on the device. **Prepare** installs them under
+   `Library/Guests/<Name>/<generation>`; the first start makes the copy MacShack Play runs, in the App Group's
+   `Guests/Play.<Name>/<generation>` (games from Steam and Heroic have only that one). Steam's and Heroic's data stays
+   where it is; a Local Game's is copied from `Documents/Games` to the App Group's `Games` at its first start.
 2. **Find link gaps on the Mac before the phone.** No device needed:
    ```sh
    python3 prep/shackprep.py gaps "/path/to/Game.app" --shims build/Build/Products/Release-iphoneos/MacShack.app/Frameworks
@@ -115,8 +118,7 @@ game afterwards (`devicectl device process terminate`) when it spins. For a larg
      leaks everything.
    - engine detection: Unreal is detected by the project folder beside `Contents/UE4/Engine`, not the executable name.
    - Mac games `dlopen` with the wrong case; the dlopen hook has a case-insensitive fallback.
-4. Game-specific byte patches are a last resort: `prep/patch_<game>_*.py`, verify the original bytes, idempotent (run
-   twice: `patched N site(s)`, then `already patched`).
+4. Game-specific byte patches are a last resort: rules in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 Unity Mono games also need JIT. MacShack starts its `MacShackJIT` extension (StikJIT, pairing file, LocalDevVPN) before
 the game; the game's own Mono is adapted by `host/ShackTrapJIT.c`, or a catalog Mono rebuilt with
@@ -145,16 +147,14 @@ AArchX debugging variables (set on the Mac, or with `--shack-env=` on the phone)
 | `OCERZ_JITDIS=<path>` | Write the generated arm64 code to `<path>.<pid>` (limit with `OCERZ_JITDIS_LO/HI`; disassemble with `llvm-mc`) |
 | `OCERZ_BRIDGELOG=1` | Log every bridged crossing (very noisy; prefer `_MATCH`) |
 | `OCERZ_ARENA_GB`, `OCERZ_JIT_POOL_MB` | Arena size; a self-made pool on the Mac, where a store that misses the RW alias faults as it would on the phone |
-| `OCERZ_ARENA_AT=<addr>`, `OCERZ_INTERP_LO/HI` | Pin the arena so guest addresses repeat, then keep a range in the interpreter: bisects a JIT miscompile. More knobs are listed in the comment above `jit.c`'s includes |
+| `OCERZ_INTERP_LO/HI`, `OCERZ_INTERP_LO2/HI2` | Keep one or two address ranges in the interpreter: bisects a JIT miscompile. More knobs are listed in the comment above `jit.c`'s includes |
 
-More variables for tracing a guest that misbehaves after millions of instructions (all MacShack additions, marked in the patch):
+More variables for tracing a guest that misbehaves after millions of instructions:
 
 | Variable | Use |
 |---|---|
 | `OCERZ_BRIDGELOG_MATCH` + `OCERZ_TRACE_CHAIN=1` | Each traced call also prints its guest caller and, with the chain, the frame-pointer chain: which guest function reads that file or calls that API. Lines end `from <ret>`; the third argument is printed too. **Not** combined with `OCERZ_BRIDGELOG`, which would log everything |
-| `OCERZ_REGTRAP=a,b,...` (up to 64), `OCERZ_REGTRAP_DEREF=1`, `OCERZ_REGTRAP_BRIEF=1`, `OCERZ_REGTRAP_MEM=addr,...`, `OCERZ_REGTRAP_MAX=n`, `OCERZ_REGTRAP_DEREF_LEN=bytes` | Dump registers (or one line, or memory at fixed addresses) each time the guest reaches an address; `_MAX` stops after n hits in all, `_DEREF_LEN` sets how far `_DEREF` reads past each register (0x300 shows an object's fields). Needs that code interpreted: pair with `OCERZ_INTERP_LO/HI` (or `_REL_LO/HI`, `_REL2_LO/HI` for two ranges) |
-| `OCERZ_REL_MODULE=<part of a dlopen path>` | Base of that image, taken at map time (before its initializers). Then `@0x1234` entries in `OCERZ_REGTRAP` and `OCERZ_INTERP_REL_LO/HI`, `OCERZ_INTERP_REL2_LO/HI` are offsets into it. **Use these**: the load base moves with other mappings, so absolute addresses from one run miss in the next |
-| `OCERZ_DWATCH=<addr>` (+ `OCERZ_DWATCH_ARM=<rip>` or `_ARMVAL=<qword>` with `_ARMN=<nth>`) | After arming, reports the interpreted instruction after which the 8 bytes at `addr` changed, with a frame chain. Interpreted code only; `OCERZ_WATCH` (JIT stores) crashes the launcher in its slow path |
+| `OCERZ_REGTRAP=a,b,...` (up to 8), `OCERZ_REGTRAP_DEREF=1`, `OCERZ_REGTRAP_MAX=n` | Dump registers (with `_DEREF` also the memory around each) each time the guest reaches an address; `_MAX` stops after n hits in all. Needs that code interpreted: pair with `OCERZ_INTERP_LO/HI` or `_LO2/HI2` |
 | `OCERZ_EXITLOG=1` | Return address and frame chain of every guest `exit` |
 | `OCERZ_DLOPENLOG=1`, `OCERZ_IMGLOG=1` | Every guest `dlopen` with its result (the result is the image base) |
 
@@ -170,7 +170,7 @@ interpreter because compare-and-branch fusion crossed an instruction that rewrot
 that cannot fail.
 
 Interpreting the whole game is too slow to reach the failure (minutes for the first 100 million instructions), so interpret
-the smallest range that matters. `OCERZ_INTERP_REL_*` on a range that changes the outcome is a JIT-versus-interpreter
+the smallest range that matters. `OCERZ_INTERP_LO/HI` on a range that changes the outcome is a JIT-versus-interpreter
 bisection; a script that reruns with halved ranges finishes in a few minutes.
 
 Symbolizing a guest address: the main image of a non-PIE executable linked at `0x100000000` is slid to the arena base
@@ -184,27 +184,18 @@ Recurring causes, in the order they appeared:
   shadow is unusable on iOS.
 - **Unity ≤ 2019 on GL.** iOS has no CGL. Unity gets `-force-metal`; GL-only projects use the CGL layer on `ShackGL`
   (`shims/AppKit/ShackGL*.m`, desktop GL translated to ES 3: GLSL 330 to 300 es, BC/DXT textures re-encoded to ASTC).
-- **Rewired** reads pads only through IOHIDQueue events, re-finds them through the IORegistry, and maps the 2019 Xbox
+- **Rewired** (older versions) reads pads only through IOHIDQueue events, re-finds them through the IORegistry, and maps the 2019 Xbox
   identity as unknown before 2019: the loader gives Rewired games the 2016 Xbox identity (`SHACK_HID_PAD=xbox2016`). It
-  also stops, releases and then polls a queue once more; the shim's queues must outlive their release.
+  also stops, releases and then polls a queue once more; the shim's queues must outlive their release. A
+  Rewired_MacOS plugin that uses GameController reads the pad there, and MacShack turns its virtual pad off for that game
+  (`SHACK_HID_GAMEPAD=0`).
 - **Translated code is CPU-bound.** SSE integer ops left to the interpreter held Hades' video decoder to about 1 fps;
-  emitting them inline (`emit_sse_packmul`) gave a locked 60. `OCERZ_PERFSTAT=1` names the ops. A pool that fills logs
+  emitting them inline gave a locked 60. `OCERZ_PERFSTAT=1` names the ops. A pool that fills logs
   "JIT code arena full": raise `--shack-jit-mb`.
 - **Audio through FMOD** depends on exact SSE semantics; compare a Rosetta run to an ocerz run of the game's own libfmod
   in a Mac harness when output is silent (Celeste).
 
-### Editing AArchX
-
-`vendor/AArchX` is a submodule pinned to upstream. Our changes live only as `prep/aarchx/macshack.patch`, each hunk
-marked `MacShack:`. After editing the submodule tree, regenerate the patch with exactly this and commit the patch:
-
-```sh
-cd vendor/AArchX && git add -N . && git diff -- . ':!runtime' ':!tests/unit/bin' ':!ocerz' > ../../prep/aarchx/macshack.patch; git reset -q
-```
-
-A fresh checkout builds and passes the AArchX tests from that patch alone; regenerating after a from-scratch build
-reproduces the committed file byte for byte. After editing sources, `touch src/*.c` before `make`,
-and `rm src/jit.o` after a quick edit to `jit.c` (macOS `make` compares whole seconds).
+Editing AArchX and regenerating its patch: [prep/aarchx/README.md](../prep/aarchx/README.md).
 
 ### Reading an Intel game's crash or hang on the phone
 
@@ -217,8 +208,6 @@ and `rm src/jit.o` after a quick edit to `jit.c` (macOS `make` compares whole se
   `stat` is working, one at `psynch_cvwait` is waiting.
 - `OCERZ_BRIDGELOG_MATCH=_stat|_fopen` piped through `sed 's/0x[0-9a-f]*//g' | sort | uniq -c` shows which calls
   dominate. Run such snippets in bash: zsh does not word-split an unquoted `$VAR` of options.
-- On the Mac only, `OCERZ_ARENA_AT` can pin the arena so addresses repeat. Do not pin arenas on iOS: a `MAP_FIXED`
-  reservation can collide with the JIT alias.
 
 ### Feral Interactive ports
 
@@ -257,10 +246,9 @@ Where BioShock Remastered stands is in [compat-status.md](compat-status.md). Wha
 
 ## Steam inside the game
 
-Games started from the Steam client inside MacShack (Big Picture) get Valve's real Steam API: the host gives the game a
-private `steamclient`, the environment Steam launched it with, and the in-process ipcserver
-([prep/steam-onehost/README.md](../prep/steam-onehost/README.md) has the Mac prototype). This holds for native and Intel
-games.
+Games started from the Steam client inside MacShack (Big Picture) get Valve's real Steam API: in MacShack Play
+(`play/PlaySteam.m`) an arm64 game loads a signed copy of Valve's steamclient, an Intel game Valve's x86 one from Steam's
+folder, and both reach MacShack's ipcserver through a port MacShack hands over.
 
 Games started from Local Games have no Steam client behind them; their `SteamAPI_Init` fails. Games that tolerate that
 run without Steam features; games that require Steam quit.
@@ -280,19 +268,9 @@ steamclient resolve, no stubs. The calls that cross to the host in a session: `b
 
 On iOS they get the answers Steam's own images get (libShackSteamClient's in-process IPC, the game's pid and launch
 environment): AArchX resolves an ordinary bridged call through `ShackHookForGuestSymbol` (dlsym, which fishhook never
-changes), which asks `translatedGameSymbol` in `host/ShackSteamClient.m` while a translated game Steam started runs; its
-own handlers (`sem_open`, `shm_open`, `semctl`, `popen`) call libOcerz's imports, rebound at the game's start. The log
-shows `[SteamClient] the Intel game's <call>: Steam's answer` and Valve's `[S_API] SteamAPI_Init(): Loaded '<path>'`.
+changes), which asks `translatedSymbol` in `play/PlaySteam.m`; its own handlers (`sem_open`, `shm_open`, `semctl`, `popen`)
+call libOcerz's imports, rebound before the game starts (`play/ShackTranslated.m`). The log
+shows `[MacShack] the Intel game's <call>: Steam's answer` and Valve's `[S_API] SteamAPI_Init(): Loaded '<path>'`.
 Celeste started from Big Picture connects (Steam logs `Game process updated` for its app ID) and plays. The device's
 Steam folder must keep the x86_64 slices (Steam set up by MacShack does; a Steam copied by hand and thinned to arm64
 does not). i386 games have no such path: Valve ships no 32-bit steamclient.
-
-## Conventions
-
-- Changes to other projects' code live as patches under `prep/` (`prep/aarchx/macshack.patch`, `prep/zsign-*.patch`,
-  `prep/unity-mono/dualmap.patch`); each AArchX change is marked `MacShack:`.
-- Put a Mac-runnable check beside new logic (`host/probe/test_*`). [CONTRIBUTING.md](../CONTRIBUTING.md) lists the
-  commands.
-- Update [compat-status.md](compat-status.md) when a game's state changes, with the date.
-- One commit per finding, message says what broke and why the change fixes it.
-- Ask before disturbing a shared device: launching or preparing other games kills whatever the owner has open.

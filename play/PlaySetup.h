@@ -3,7 +3,7 @@
 NS_ASSUME_NONNULL_BEGIN
 
 // A Heroic game's setup steps in MacShack Play. Heroic runs some commands through Wine before a game's first launch
-// (GOG's redistributables and the game's own installer steps, registry keys); MacShack has no Wine outside Play, so the
+// (the game's own installer steps, registry keys); MacShack has no Wine outside Play, so the
 // kit queues them in <compat>/macshack-setup.json (heroic-kit/shell/wine.ts) as {argv, env, cwd} with unix paths, and
 // Play runs them in the game's prefix right before the game, in order, in the same engine start (the engine loads once
 // per Play process): one cmd script, then the game.

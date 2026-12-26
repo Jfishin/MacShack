@@ -863,7 +863,7 @@ static void keepRunning(void) {   // g_queue
     }];
 }
 
-// The shims MacShack links (so they are loaded before the game, as there): a game's own images link them too.
+// The shims a game's own images link, loaded before the game.
 static void loadShims(void) {
     for (NSString *n in @[@"AppKit", @"Carbon", @"CG", @"CV", @"IOKit", @"CoreAudio", @"AudioToolbox", @"OpenGL", @"Security", @"AVFoundation", @"System"]) {
         NSString *path = [g_frameworks stringByAppendingFormat:@"/libShack%@.dylib", n];
@@ -871,8 +871,8 @@ static void loadShims(void) {
     }
 }
 
-// A Mac game MacShack prepared for Play (host/ShackPlayMac.m), from its launch note: started as MacShack starts one
-// (ShackGameLaunch.m), its end reported to MacShack, then back.
+// A Mac game MacShack prepared for Play (host/ShackPlayMac.m), started from its launch note (ShackGameLaunch.m), its end
+// reported to MacShack, then back.
 static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"MacShack Play: Mac game %@ (pid %d), MacShack is %@", query[@"name"], getpid(), g_macshack);
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];   // before the hello: the splash needs the note
@@ -922,8 +922,8 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     }
     if (g_steamForGame) note(@"%@", translate ? PlaySteamForTranslatedGame(g_steamIPC, [launch[@"steamPid"] intValue])
                                               : PlaySteamForGame(g_group, g_steamIPC, launch[@"code"], [launch[@"steamPid"] intValue]));
-    // A Unity Mono game runs its compiled code from a pool the debugger prepares (ShackJIT.m, ShackTrapJIT.c), as in
-    // MacShack; the debugger stops this process meanwhile, not MacShack (Big Picture's sound plays on).
+    // A Unity Mono game runs its compiled code from a pool the debugger prepares (ShackJIT.m, ShackTrapJIT.c);
+    // the debugger stops this process meanwhile, not MacShack (Big Picture's sound plays on).
     if (jit) {
         int mb = [ready[@"jitMB"] intValue];
         note(@"JIT: waiting for the debugger to prepare a %d MB pool", mb);
@@ -939,7 +939,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     if (translate) {   // AArchX runs the game's x86 main on a thread of its own (ShackTranslated.m); its end posts ShackGuestExited
         NSError *e = nil;
         if (!ShackStartTranslated(ready[@"exePath"], ready[@"args"], &e)) { note(@"not started: %@", e.localizedDescription); reportExit(126); backToMacShack(); }
-    } else dispatch_async(dispatch_get_main_queue(), ^{   // as MacShack: its run loop turns while the game's initializers load
+    } else dispatch_async(dispatch_get_main_queue(), ^{   // the main run loop turns while the game's initializers load
         NSError *e = nil;
         // The game's main thread is its main thread, as on a Mac (ShackHooksAdoptMainThread); after the game's own
         // settings, so a SHACK_APP_THREAD=main game (Unreal, .args) keeps UIKit's. Not in MacShack: Steam runs there.

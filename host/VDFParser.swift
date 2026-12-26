@@ -1,9 +1,9 @@
 import Foundation
 
-// Steam setup (SteamClientManifest) reads Valve's text VDF with it; plain Foundation, so
+// Reads Valve's text VDF for Steam setup (SteamClientManifest) and the desktop's pins (Steam's appmanifests); plain Foundation, so
 // host/probe/test_steam_setup.swift compiles it alone.
 
-/// Parses Valve's text VDF (the Steam client manifest)
+/// Parses Valve's text VDF
 enum VDFParser {
     /// Parse a text-format VDF / KeyValues blob into a nested dictionary
     /// (`"key" "value"` pairs and `"key" { ... }` sections). Leaf values are

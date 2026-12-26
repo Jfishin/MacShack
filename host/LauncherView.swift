@@ -2,7 +2,7 @@ import SwiftUI
 import GameController
 
 // Wires the first screen (host/Launcher.swift) to MacShack. Local Games (HomeView) and Settings take its place rather than
-// sit over it: a game's AppKit shim replaces the window's root view controller, and a presented page would stay on
+// sit over it: Steam's AppKit shim replaces the window's root view controller, and a presented page would stay on
 // top. Steam setup (missing or not current Steam) covers everything, then Big Picture opens. In desktop mode the desktop
 // (DesktopScreen) is the first screen: Local Games and Settings are its windows, Steam and Heroic still take the screen.
 struct LauncherView: View {

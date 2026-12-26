@@ -37,7 +37,7 @@ struct SettingsView: View {
     }
 }
 
-// Big Picture's own frame rate and resolution. How hard Big Picture and the games it starts may work the phone. Low Power
+// Big Picture's own frame rate and resolution. How hard Big Picture may work the phone. Low Power
 // Mode runs the UI at 60 Hz and stays cool; uncapped, Chromium drew Big Picture at the panel's 120 Hz and full 3x
 // resolution.
 struct SteamBigPictureSection: View {

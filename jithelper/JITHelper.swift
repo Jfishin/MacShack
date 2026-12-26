@@ -1,11 +1,10 @@
 import Foundation
 import StikJIT
 
-// MacShack's built-in JIT enabler: a hidden share extension that MacShack starts for its own PID
-// (host/ShackJITHelper.m). A debugger client cannot live in MacShack itself: attaching suspends every thread of the
-// target, the client's included. StikJIT connects through LocalDevVPN (10.7.0.1, RemotePairing's port) with the imported pairing
+// MacShack's built-in JIT enabler: a hidden share extension that MacShack starts for MacShack Play's PID
+// (host/ShackJITHelper.m, host/ShackPlay.m). StikJIT connects through LocalDevVPN (10.7.0.1, RemotePairing's port) with the imported pairing
 // file, mounts the Developer Disk Image when needed (cached in this extension's Library), attaches and runs our
-// script, which prepares the RX pool ShackJITPoolSetup asks for and detaches. The log lines go back to MacShack in
+// script, which prepares the RX pool Play's ShackJITPoolSetup asks for and detaches. The log lines go back to MacShack in
 // the completed request; a failure cancels the request with the error.
 @objc(MacShackJITRequestHandler)
 final class MacShackJITRequestHandler: NSObject, NSExtensionRequestHandling {
@@ -42,7 +41,7 @@ final class MacShackJITRequestHandler: NSObject, NSExtensionRequestHandling {
             let cache = fm.urls(for: .libraryDirectory, in: .userDomainMask)[0].appendingPathComponent("StikJIT", isDirectory: true)
             try fm.createDirectory(at: cache, withIntermediateDirectories: true)
             let port = RemotePairingPort.discover()
-            note("attaching to MacShack pid \(pid) (remote pairing port \(port.map { "\($0)" } ?? "49152: no Bonjour answer"))")
+            note("attaching to MacShack Play, pid \(pid) (remote pairing port \(port.map { "\($0)" } ?? "49152: no Bonjour answer"))")
             // forceScript: our script is the whole protocol (pool prepare + detach), whatever TXM detection says.
             try StikJIT.enableJIT(targetPID: pid, pairingFile: pairing, ddiPaths: .default(in: cache),
                                   configuration: .init(rsdPort: port ?? 49152), script: .custom(script), forceScript: true,

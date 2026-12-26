@@ -43,10 +43,6 @@ They start but are not right yet; the notes further down say what was seen.
 - Intel (AArchX): Aragami · CrossCode · Muck · Subnautica
 - Windows: Faeland · FUMES · Hi-Fi Rush · Outer Wilds
 
-**Apps**
-
-Steam: Valve's macOS client (Apple silicon, Chromium/CEF), in Big Picture
-
 ## Windows games (MacShack Play)
 
 Windows games run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, inside MacShack Play. How well a
@@ -54,8 +50,7 @@ Windows game runs mostly depends on Madeira itself. MacShack's Windows support i
 here than in Madeira's own app.
 
 On Madeira 0.2.0 (11-06): Victory Heat Rally plays through Steam (NotProton's steam.exe and lsteamclient), about 51 fps.
-Of the games brought up on 0.1.3, Advent NEON, Pizzapocalypse 2 and Remnant: From the Ashes play again (12-11); Team
-Dehdehbon needs retesting.
+Team Dehdehbon (brought up on 0.1.3) needs retesting.
 
 On the D3DMetal engine ("MacShack Play (D3DMetal)" in the game's Compatibility, Apple's Game Porting Toolkit 4.0
 beta 4; 12-11, iPad Pro M5): Penny's Big Breakaway plays; ANIMAL WELL plays (it imports `xpsprint.dll`, which
@@ -74,7 +69,8 @@ screen, then shows only flat colour on both engines.
 Amazon, from Heroic (12-13, iPad Pro M5): sign-in works and the library shows; installs show Heroic's
 progress. Afterimage (Amazon, Windows 64-bit) installs and plays. Twinkle Star Sprites (Amazon, Windows 32-bit) installs,
 then MacShack Play stopped about 16 s in on Madeira 0.2.0; not retried on 0.3.4, which runs 32-bit games (table below).
-Amazon's variables (12-13): the ones nile sets (FUEL_DIR, AMAZON_GAMES_SDK_PATH, the three AMAZON_GAMES_FUEL_*) are set in the game prefix's registry (not yet tried on a device or with a game that uses Amazon's game SDK): MacShack Play writes them to HKCU\Environment, the two folders as Windows paths under `C:\macshack\amazon`; they are removed when the game ends or is stopped, and after a killed run usually stay until that game's next start. Afterimage does not use the SDK.
+Amazon's SDK variables are set for the game (`play/PlaySetup.h`; not yet tried with a game that uses them); Afterimage does
+not use the SDK.
 
 Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
 needs the iPad on Full Screen Apps.
@@ -98,12 +94,8 @@ after half a minute it has 333 of them, which would be 83 GB of addresses, and i
 
 Mr Records Demo (Steam, Unity IL2CPP; 12-25, iPad Pro M5): plays, about 60 fps.
 
-The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29.
-Native code the game's threads call into (Wine's unix side, Metal, Steam) can leave the CPU flushing denormals to zero,
-and FEX never cleared it: the game's MXCSR read 0x1f80 (no flushing) while `Mathf.Epsilon * 8` came out 0, so Unity's
-`Mathf.Approximately(0, 0)` was false and the menu read "no input" as Down. Play now patches FEX's `xtajit64.dll` to clear
-the flush whenever native code returns to x86 code (`patchDenormalFlush`, `MadeiraEngine.m`; test program
-`prep/probes/fzprobe.c`). Go Mecha Ball's menus take W and S but not the arrow keys, which reach every Windows input
+The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29;
+fixed in Play (`patchDenormalFlush`, `play/MadeiraEngine.m`; test program `prep/probes/fzprobe.c`). Go Mecha Ball's menus take W and S but not the arrow keys, which reach every Windows input
 path as they do on a PC: likely the game's own key map.
 
 SHINOBI: Art of Vengeance (11-28, iPad Pro M5, Unity 2021.3 IL2CPP): plays with launch options
@@ -125,11 +117,11 @@ in Madeira's iOS JIT pool with ARM64 rules (the pool likely counts as ARM64EC co
 128 times. Any game that reads its own stack is affected (Unity's log stack traces are missing too). Fixing it means
 the engine's EC-code check or its stack walk: a patch like `patchDenormalFlush`, a rebuilt piece, or a report upstream.
 
-Not running on the iPad Pro M5 (Madeira 0.2.0), from the engine's log of each run:
+Not right on the iPad Pro M5 with Madeira 0.2.0, not retested on 0.3.4, from the engine's log of each run:
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
-| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0, and 0.3.4 runs 32-bit games. Installs, then Play's engine cannot set up 32-bit Windows (WoW64) on iOS. Madeira's log (12-13): `[va-scan] FAILED window=0x10000..0x80000000 … errno=12`, `[alloc-fail] … STAGE=fixed-map at 0x10000`, then `Assertion failed: (!status), function build_wow64_parameters, file env_ios.c, line 1976`: memory below 2 GB can't be mapped. Likely true of any 32-bit Windows game; Voidigo (above) may be the same, or the missing 32-bit set |
+| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0, and 0.3.4 runs 32-bit games. |
 | Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
 
@@ -150,19 +142,19 @@ differ now, so retest those from Big Picture.
 | Okko The Exiled | Unity 6000.0, stock Mono, FMOD Studio | Plays with audio and controller (10-02) | FMOD with 2 x 256 DSP buffers was silent until HAL units got the Mac's 512-frame IO buffer and the session rate as `nsrt`. Quitting faults after the game ends (IOKit shim notification into UnityPlayer) |
 | Death Must Die | Unity 2021.3, stock Mono | Playable (9-27), about 55 fps | Needed a `Gestalt` (Carbon) shim |
 | Rubinite | Unity | Works (9-27) | |
-| Valheim | Unity, Mono | Plays (10-08) | PlayFab rejected the old stand-in's tickets; from Big Picture it has Valve's Steam |
+| Valheim | Unity, Mono | Plays (10-08) | From Big Picture it has Valve's Steam |
 | Dave the Diver | Unity 6, IL2CPP | Plays (10-08) | |
 | Stray | Unreal 4.27 | Plays (10-08), about 60 fps with audio | Needs project-folder detection and case-insensitive dlopen |
 | Mina the Hollower | SDL2 | Played (9-26) | Falls back to local saves without Steam |
 | Factorio 2.0 | SDL2, Metal | Plays (10-08), 60 fps with audio | |
 | Cosmic Call | Godot 3.5, GLES3 via `ShackGL`, GodotSteam | Playable (9-26) | Needs two data files: an `override.cfg` beside the executable with `[rendering]` `quality/reflections/high_quality_ggx=false`, `texture_array_reflections=false`, `irradiance_max_size=64` (the desktop radiance filter locked up the GPU), and the game's own `savefile.ini` and `config.ini` (from `Contents/Resources/UI/main/`) copied into its Godot user-data folder |
 | Brotato (Epic, from Heroic) | Godot 3.7, GLES via `ShackGL` | Plays (12-13) | Godot 3 draws only with OpenGL: MacShack turns it on for a game whose `.pck` says Godot 3 (`ShackDrawsWithOpenGL`); before that it quit at once with `pixelFormat == nullptr` |
-| Parking Garage Rally Circuit | Godot 4.5, Metal | Playable at 60 fps after a first-run shader compile (9-26) | Needs `--rendering-method` `forward_plus` in `.args` (upstream godot#123060) |
+| Parking Garage Rally Circuit | Godot 4.5, Metal | Playable at 60 fps after a first-run shader compile (9-26) | MacShack passes `--rendering-method forward_plus` itself (upstream godot#123060) |
 | Dome Keeper | Godot 4.3 Compatibility (OpenGL), GodotSteam | Plays (12-25, iPad Pro M5) | Draws with MacShack's OpenGL (ShackGL) on iOS's OpenGL ES 3, into an OpenGL layer and not a Metal one, so the Metal HUD doesn't show; its log has the frame rate (`GL … fps`). It never loaded: `CGDisplayCreateImageForRect` was missing, now in the shim. Then it quit with `Could not initialize native OpenGL.`: Godot 4 opens `OpenGL.framework` through `NSBundle`, and iOS has no such folder. MacShack now answers that lookup, its CGL functions included, while its OpenGL is on (`ShackHooks.m`), and turns OpenGL on for this game (`AutoConfig.known`), as this build has no ANGLE in it. metalgldrv, OpenGL on Metal, is there with `--shack-env=SHACK_GL=metalgldrv` in its launch options (untried on a device). Its Sentry plugin needed three more curl stubs |
 | Coromon | Solar2D / CoronaCards, native GL | Plays (10-08) | Touch input is rough |
 | Crimson Desert | Pearl Abyss BlackSpace, Metal 4, Swift/AppKit | Plays its own save at 960x540 with MetalFX (9-30) | AutoConfig supplies its arguments (`SHACK_MAC_CODESIGN`, a virtual display). Applying settings can hit a GPU InvalidInput error. The touch controller is not seen by it: use a Bluetooth controller |
 | Cyberpunk 2077 (Epic Mac build 2.3.1) | REDengine 4, Metal, MetalFX | Plays its built-in benchmark with an Xbox pad (10-07), ~30 fps GPU-bound, ~5 GB free | Copy the game's whole Mac folder into Staging (the 10 non-English voice packs can stay behind) and Prepare. Prepare quarters its ~139 GB of pool reservations (the phone has ~55 GB of address space); libcurl is stubbed (offline: news, rewards); Epic sign-in fails and the game carries on. Steam/GOG builds untested |
-| Hades II | The Forge, SDL2 | Plays (10-08) | An earlier build was stopped for memory after about 20 s (BC7 textures, heaps) |
+| Hades II | The Forge, SDL2 | Plays (10-08) | |
 | Skate Story | Unity 6000.0, Metal | Plays from Big Picture on the iPhone 17 Pro Max (12-08), just under 60 fps at its lowest settings, GPU-bound (15-17 ms a frame at 956x440) | Unity's `Shader Hidden/fGPUDecalWriteShader ... not supported on this GPU` is the game's own: Decalery's GPU decal shader needs geometry shaders, which Metal has on no device (the same on a Mac). The main menu's black flicker (12-08 frame capture, replayed on the iPad): the scene has the red sphere and the logo, then Unity's post-processing `Hidden/PostProcessing/ScreenSpaceReflections` pass 4 (its composite, a full-screen draw in `CommandBuffer.BeforeImageEffectsOpaque`) writes the sphere's inside black. Fix: turn off Screenspace Reflections in the game's graphics settings (or `"screenspaceReflections":0` in its `SkateStoryMachineSettings.json`, put in through Play's `Documents/copy-in-home`, 12-08). Why SSR goes black on this GPU is not known. Controller (12-09): buttons and the stick stuck held with the virtual HID pad and Rewired's GameController plugin both reading the pad, although every release reached Rewired; MacShack now turns the virtual pad off for a game whose Rewired_MacOS plugin uses GameController. Holds 40 fps on the iPhone with the lowest texture filtering and texture resolution; higher filtering put gameplay at 23-30 ms of GPU a frame (30 fps), and the game sometimes went back to those settings on its own (12-09) |
 | Sly Cooper (Mac port) | raylib / GLFW | Dropped | Needs a JIT its own libs use; 37 ticks/s without it |
 
@@ -172,16 +164,14 @@ differ now, so retest those from Big Picture.
 |---|---|---|---|
 | Cyber Shadow | Chowdren, OpenGL | Title screen at 60 fps | First game up on the phone |
 | Hades | The Forge, Metal | Locked 60 fps (9-27) | Needed inlined SSE integer ops; judders under "thermal serious" |
-| Celeste | MonoKickstart, FNA3D GL | Plays from Big Picture on Valve's Steam API (10-07), ~56 fps; audio fixed (9-27) | A 256 MB pool filled in minutes; MonoKickstart games now get 1 GB. Real fix (shared block prologues or a pool flush) not done |
+| Celeste | MonoKickstart, FNA3D GL | Plays from Big Picture on Valve's Steam API (10-07), ~56 fps; audio fixed (9-27) | A 256 MB pool filled in minutes; MonoKickstart games now get 1 GB. |
 | Akane | Unity 2018.2, Mono | Plays (10-08), 60 fps | `-force-metal`. Its intro quit was Valve's `RestartAppIfNecessary`, fixed by writing `steam_appid.txt` |
 | Subnautica | Unity 2019.4, GL only | Plays (9-28) | BC/DXT re-encoded to ASTC; underwater is black (suspect non-sRGB drawable or RGBA32F targets); needs a GPU trace |
 | Aragami | Unity 2017.2, GL only | Plays (10-08) | CGL layer, GLSL 410 to ES |
-| Cuphead | Unity 2017.4 | Plays with a controller (9-28) | Rewired needs the 2016 Xbox identity. Open: inputs sometimes stick until re-pressed (queue overflow suspected). No DLC |
+| Cuphead | Unity 2017.4 | Plays with a controller (9-28) | Rewired needs the 2016 Xbox identity. Inputs that stuck until re-pressed: fixed 12-09 (a full HID queue) and 12-11 (pad events in the wrong clock), not retested. No DLC |
 | Blasphemous | Unity 2017.4, non-PIE | Plays (10-08), 60 fps | A black screen after the title was seen without a Steam API |
-| BioShock Remastered (Feral) | Feral engine, Metal, Intel/AArchX | Plays with a controller (10-08); menu video is slow | Earlier runs used a Steam stub no longer in MacShack. Registry (`Preferences Data`): `UseMetal=1`, `MetalUseGLToSwap=0` under IndirectX's Direct3D Config (the default Metal-to-GL swap was black), `FullScreen=0` under the game's Setup. Fixes: HFS paths, options window, JIT fusion, ImageIO, FMOD CD probe, subviews, OpenAL thunks, posted events, window geometry. Launcher notes: [compat-playbook.md](compat-playbook.md), Feral section |
-| Shovel Knight | custom engine, GL | Plays (10-08) | An earlier build hit a malloc heap-corruption trap |
-| Gravity Circuit | LÖVE / LuaJIT | Alignment fault (SIGBUS) after 15 log lines on the Mac (9-27) | Not tried on the phone |
-| Enter the Gungeon | Unity, GNU libstdc++ | Not run since the libstdc++ guest existed | |
+| BioShock Remastered (Feral) | Feral engine, Metal, Intel/AArchX | Plays with a controller (10-08); menu video is slow | Registry (`Preferences Data`): `UseMetal=1`, `MetalUseGLToSwap=0` under IndirectX's Direct3D Config (the default Metal-to-GL swap was black), `FullScreen=0` under the game's Setup. Fixes: HFS paths, options window, JIT fusion, ImageIO, FMOD CD probe, subviews, OpenAL thunks, posted events, window geometry. Launcher notes: [compat-playbook.md](compat-playbook.md), Feral section |
+| Shovel Knight | custom engine, GL | Plays (10-08) | |
 | Titan Souls (GOG) | custom engine, SDL 2.0.3, OpenGL (ShackGL) | Plays with a controller at 2868×1320 (11-06) | Stage the GOG folder as it is (the game is inside the GOG launcher's wrapper). Its first start saves the screen it sees (956×440, pixel scale 1: tiny text) in `data/config.txt`; in Options, set RESOLUTION to another size and apply it (A), then to the top one: the menu counts its first entry as applied while the saved size is not in its list. MacShack's Resolution at Full Retina makes the top size 2868×1320 |
 
 ### i386 (32-bit): experimental
@@ -189,7 +179,7 @@ differ now, so retest those from Big Picture.
 AArchX's m32 runs i386-only Mac games ([prep/aarchx/README.md](../prep/aarchx/README.md)). Batman: Arkham Asylum
 (Feral) plays on an iPhone 17 Pro Max in MacShack Play (10-15): menu, cutscenes and gameplay with a pad, about 45 fps,
 falling to the high 30s as the phone heats up; the render thread's CPU is the limit. Its GL runs on
-[metalgldrv](https://github.com/bomberfish/metalgldrv) (`vendor/metalgldrv` with MacShack's patch, built into both apps:
+[metalgldrv](https://github.com/bomberfish/metalgldrv) (`vendor/metalgldrv` with MacShack's patch, built into MacShack Play:
 [prep/metalgldrv/README.md](../prep/metalgldrv/README.md)), and `host/AutoConfig.swift` gives the game the settings it
 needs. Without the driver the game runs on ShackGL's ES layer, which reaches the menu.
 
@@ -205,10 +195,9 @@ start.
 | Moonstone Island | native, NW.js 0.86 (Chromium 123) | Not prepared: "macOS-only framework has no shim mapping: SecurityInterface" (11-14) | An NW.js game: no NW.js game runs yet (CrossCode below). SecurityInterface is only the first thing missing |
 | Muck | Intel, Unity 2019.4.19 | Shelved (11-14). Started on Metal and drew with wrong graphics, the same on the Mac under AArchX, and ended after 25 s on `cabs`; after the `cabs` fix it did not open on the iPad (not looked at) | Two AArchX fixes: `dlsym(RTLD_DEFAULT)` found only the first name asked of a framework loaded on demand (Unity got NULL for `MTLCreateSystemDefaultDevice`: `check_dlsym_ondemand.c`), and `cabs` was an unbridged stub (`check_cabs.c`). Open: the graphics. The log fills with Unity's "Drawing with MeshTopology.Points ... does not have PSIZE output"; `-force-glcore` in Steam's launch options is the cheap thing to compare |
 | Gravity Circuit | Intel, LÖVE | Works (11-14), on metalgldrv. Before: on ShackGL's ES 3 its shaders did not compile; on metalgldrv it crashed calling a NULL `glDebugMessageCallback` | Runs on metalgldrv by default (`AutoConfig.known`). Two fixes: SDL's own NSOpenGLContext subclass is backed by a driver context (`ShackGLDrv.m`), and an Intel game on the driver is shown OpenGL 4.1 without newer extensions, all AArchX can call (`ShackTranslatedArgs`). |
-| CrossCode | Intel, NW.js | One thread at 96%, no frame (11-10) | Same state as other NW.js games: see `nwjs.log` |
+| CrossCode | Intel, NW.js | One thread at 96%, no frame (11-10) | Same state as other NW.js games |
 
 ## Open across games
 
 Unity black boot until rotation; Steam Input outside the Steam client; audio interruption restart after a call or
-Siri; native-resolution selection needs the game's own menu; touch mapping for mouse-first games; sticky inputs in
-Rewired games (Cuphead).
+Siri; native-resolution selection needs the game's own menu; touch mapping for mouse-first games.

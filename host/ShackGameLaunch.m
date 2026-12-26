@@ -108,9 +108,6 @@ BOOL ShackDrawsWithOpenGL(NSString *appPath) {
     return NO;
 }
 
-// Translated x86 fills a pool faster than Mono (Hades: 51 MB in its first 14 s; Celeste's x86 Mono JIT: 256 MB in
-// 4.5 min); a full pool runs new code interpreted, which Celeste did not survive. ponytail: AArchX never reuses its
-// pool; flushing it when full (or sharing block prologues, ~100 words each) is the real fix.
 // The virtual pad's identity for a game (SHACK_HID_PAD, ShackHID.m; NULL: the Xbox Wireless Controller, 045e:02fd).
 // Rewired (Unity) maps the 2019 identity as an unknown controller before 2019 (Cuphead: up/down swapped) and knows the
 // 2016 one in every version. Older Feral ports carry their own list of known pads (Resources/InputDevices/<kind>/<pad>.plist,
@@ -151,6 +148,8 @@ const char *ShackPadIdentity(NSString *appPath) {
     return x360 || OldSDL(appPath) ? "xbox360" : NULL;
 }
 
+// Translated x86 fills a pool faster than Mono (Hades: 51 MB in its first 14 s; Celeste's x86 Mono JIT: 256 MB in
+// 4.5 min); AArchX flushes a full one and translates again.
 static int ShackTranslatedJITMB(NSString *appPath) {
     return [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/monoconfig"]] ? 1024 : 512;
 }
@@ -330,8 +329,7 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     // letterboxed on the phone (shims/ShackDisplay.h). Not overwritten: a game's .args (--shack-env) wins.
     NSString *displaySize = launch[@"displaySize"];
     if (displaySize.length) setenv("SHACK_DISPLAY_SIZE", displaySize.UTF8String, 0);
-    // Prime the shim's cached screen metrics on the main thread (libShackAppKit must be loaded: MacShack links it,
-    // MacShack Play loads it first).
+    // Prime the shim's cached screen metrics on the main thread (MacShack Play has loaded libShackAppKit by now).
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // KVC calls +mainScreen
     // ponytail: UE4-only convention, keyed on Contents/UE4/<Project>: the project folder beside Engine, named after
     // the executable in Lies of P but not in Stray (Hk_project, Stray-Mac-Shipping). FMacPlatformProcess::BaseDir()

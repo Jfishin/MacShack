@@ -2,7 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 // CPython embedded in MacShack: python.org's iOS framework (prep/python/fetch_python.sh), its standard library in the
-// app's python folder. It runs Heroic's store tools (gogdl now) in this process through the kit's macshack_run.py, which
+// app's python folder. It runs Heroic's store tools (gogdl, legendary, nile) in this process through the kit's macshack_run.py, which
 // lets several tool commands run at once on their own threads.
 
 // Starts the interpreter once (isolated configuration; paths go first in sys.path, where macshack_run.py must be), runs
@@ -10,7 +10,7 @@ NS_ASSUME_NONNULL_BEGIN
 // in the call's own environment, not the process's, which the Steam client and games set for themselves. Later calls
 // return YES at once.
 BOOL ShackPythonStart(NSString *home, NSArray<NSString *> *paths, NSError **error);
-// Runs one tool command (macshack_run.run): tool is "gogdl" (later "legendary", "nile") or "module:function", argv
+// Runs one tool command (macshack_run.run): tool is "gogdl", "legendary", "nile" or "module:function", argv
 // its arguments. Blocks until the command ends and returns its exit status (130 when cancelled, 1 when it failed to
 // load or raised); output goes to outFd and errFd, which stay open. Call on a background thread; calls may overlap.
 // The GIL is held only while Python runs, and Python lets it go while a command waits on I/O.

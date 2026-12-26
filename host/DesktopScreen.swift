@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 
 // MacShack's desktop: a picture, a menu bar with no bar, a Liquid Glass dock and MacShack's own screens in windows
-// (DesktopWindow.swift). Only SwiftUI, PadNav and DesktopModel here, like Launcher.swift, so
+// (DesktopWindow.swift). It needs no Steam, so
 // host/probe/test_desktop.swift shows it in the simulator; LauncherView.swift wires it to MacShack.
 
 // What the desktop remembers while MacShack runs: its windows, the Settings pane, the ◆ menu, the dock's controller
@@ -177,10 +177,10 @@ struct DesktopScreen<Content: View>: View {
             }
             .ignoresSafeArea()
         }
-        .ignoresSafeArea(.keyboard)
+        .ignoresSafeArea(.keyboard)   // the keyboard covers the desktop; it doesn't move the dock or shrink the windows
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
             DispatchQueue.main.async { island = Self.islandSide() }   // after the interface has turned
-        }   // the keyboard covers the desktop; it doesn't move the dock or shrink the windows
+        }
         .animation(.snappy(duration: 0.25), value: shell.dockEdge)
         .animation(.snappy(duration: 0.25), value: notice)
         .onChange(of: state.problem) { _, text in if let text { notice = text; state.problem = nil } }

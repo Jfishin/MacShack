@@ -75,7 +75,7 @@ echo 'int ocerz_libstdcxx_shim;' > /tmp/stdcxx.c && G=runtime/guest/usr/lib
 # libgcc_s.1 stand-in (FMOD links it, imports nothing): re-exports the guest libunwind
 clang -arch x86_64 -dynamiclib -install_name /usr/lib/libgcc_s.1.dylib -nostdlib \
   -Wl,-reexport_library,$G/libunwind.1.dylib /tmp/stdcxx.c -o $G/libgcc_s.1.dylib
-TESTS_HERE
+bash tests/run_dynamic_tests.sh && bash tests/run_native_tests.sh && bash tests/run_guest_tests.sh && bash tests/run_native_framework_tests.sh
 # MacShack's own checks
 for t in ssemisc dlsym_ondemand cabs stacksize; do clang -arch x86_64 -mmacosx-version-min=10.9 -framework Foundation \
   -msse4.1 ../../prep/aarchx/check_$t.c -o /tmp/$t.x && ./ocerz -native /tmp/$t.x; done
@@ -89,6 +89,9 @@ After editing `vendor/AArchX`, regenerate the committed patch (it must stay byte
 ```sh
 cd vendor/AArchX && git add -N . && git diff -- . ':!runtime' ':!tests/unit/bin' ':!ocerz' > ../../prep/aarchx/macshack.patch; git reset -q
 ```
+
+After editing sources, `touch src/*.c` before `make`, and `rm src/jit.o` after a quick edit to `jit.c`: macOS `make`
+compares whole seconds.
 
 Other MacShack tools here:
 
@@ -117,19 +120,15 @@ On iOS, AArchX also relies on: bundle identity through MacShack's hooks (`ocerz_
 through), guest `gl*` through `ShackGLGetProcAddress`, and `shims/AppKit/ShackGLLegacy.m` (fixed-function client
 arrays, ARB shader objects, GLSL 1.x, desktop extension names).
 
-Device test: copy the `.app` to `Documents/Staging`, write an `.args` with `--shack-env=SHACK_OPENGL=1` (GL games) and
-`--shack-env=OCERZ_FPS=1` (frame counter), launch with `--prepare "<Name>"`, then `--launch "<Name>"`; the log is
-`Documents/Logs/<exe>.log`, and `pymobiledevice3 developer dvt screenshot` takes a picture.
-
 MacShack integration:
 
 - `project.yml` target `Ocerz` builds `vendor/AArchX/src` as `libOcerz.dylib` (a separate dylib keeps the
   LGPL library replaceable), `main.c`'s `main` renamed `ocerz_main`; the embed phase copies
-  `runtime/apis` and `runtime/guest` (and `apis32`/`guest32` for m32) to `MacShack.app/AArchX/` when they exist.
+  `runtime/apis` and `runtime/guest` (and `apis32`/`guest32` for m32) to `MacShackPlay.app/AArchX/` when they exist.
 - `ShackInstaller`: an x86_64-only (or i386-only) main executable installs as `translate: x86_64` (or `i386`) with
   `requiresJIT`; nothing is prepared or signed, since AArchX reads the original Mach-Os as data and only runs code it
-  generates into the pool. Its code root is its `Documents/Games` folder. (`test_installer.py` checks it.)
-- `ShackLoader`: after `ShackJITPoolSetup`, a translated game runs `ocerz_main -native <exe> <args>` on
+  generates into the pool. Its code root is the game's own folder. (`test_installer.py` checks it.)
+- `play/ShackTranslated.m`: after `ShackJITPoolSetup`, a translated game runs `ocerz_main -native <exe> <args>` on
   the 64 MB `guest-main` thread with `OCERZ_JIT_POOL` (from `SHACK_JIT_POOL`), `OCERZ_ARENA_GB` (the largest of 16, 8
   or 4 GB that leaves 4 GB of address space free beside it), `OCERZ_STUB_MISSING=1` (an import no bridge covers becomes
   a logged stub), `OCERZ_APIDB`/`OCERZ_GUEST_ROOT` in the bundle, and `ocerz_bridge_set_host_open` answering each macOS
@@ -143,6 +142,7 @@ MacShack integration:
 - `OCERZ_BRIDGELOG_MATCH=open|stat` (words separated by `|`) prints each matching call's first argument as a string.
 - Mono's `MONO_LOG_LEVEL=debug MONO_LOG_MASK=dll` (devicectl `--environment-variables`, or `--shack-env=`) shows each
   P/Invoke that fails to resolve.
+- `--shack-env=OCERZ_FPS=1` prints a frame counter.
 - A slow Intel game: `--shack-env=OCERZ_PERFSTAT=1` names the ops left to the interpreter.
 - Unity games on GL log compute and geometry shader errors (Subnautica's Waterscape) that can be harmless: on GL the
   game falls back to what it baked.

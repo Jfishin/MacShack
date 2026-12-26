@@ -57,7 +57,7 @@ import Foundation
         // Unknown game with defaults: untouched, nothing remembered.
         let plain = app(root, "Plain", id: "com.example.plain")
         AutoConfig.prepare(game: plain, store: store)
-        check(text(root.appendingPathComponent("Plain.args")) == nil, "no config: ShackLoader writes defaults")
+        check(text(root.appendingPathComponent("Plain.args")) == nil, "no config: ShackGuestArgs writes defaults")
         check(text(store.appendingPathComponent("com.example.plain.args")) == nil, "defaults not remembered")
 
         // Apply appends the rule's lines.

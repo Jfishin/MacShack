@@ -98,6 +98,8 @@ MacShack stands on these projects:
 | [ZSign](https://github.com/zhlynn/zsign) (on-device signing) | `vendor/zsign`, `prep/zsign-*.patch` | MIT |
 | [StikJIT](https://github.com/StikDebug/StikJIT) (JIT helper), with [idevice](https://github.com/jkcoxson/idevice) inside | `vendor/StikJIT` | MPL-2.0; idevice MIT |
 | [CPython](https://www.python.org) (python.org's iOS framework, for Heroic's store tools) | fetched by `prep/python/fetch_python.sh` into `vendor/Python.xcframework`, embedded in MacShack | PSF License 2.0; the libraries built into it (OpenSSL, libffi, SQLite and others) their own |
+| [metalgldrv](https://github.com/bomberfish/metalgldrv) by bomberfish (OpenGL on Metal) | `vendor/metalgldrv`, `prep/metalgldrv/macshack.patch` | MIT |
+| [OpenSSL](https://www.openssl.org) (on-device signing) | fetched by Xcode (`project.yml`) | Apache-2.0 |
 | [fishhook](https://github.com/facebook/fishhook) | `host/vendor/fishhook.c` | BSD-3-Clause |
 | Unity's Mono fork | `prep/unity-mono` (patch only) | MIT, some third-party parts BSD |
 | GNU libstdc++ (for x86 games) | fetched by `prep/aarchx/guest_libstdcxx.sh` and AArchX's `tools/fetch_guest32_cxx.sh` | GPLv3 with the GCC Runtime Library Exception |
