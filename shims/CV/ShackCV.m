@@ -4,6 +4,7 @@
 #import <UIKit/UIKit.h>
 #import <mach/mach_time.h>
 #import <stdatomic.h>
+#import "../ShackScenes.h"
 
 typedef uint32_t CGDirectDisplayID;
 typedef struct __CVDisplayLink *CVDisplayLinkRef;
@@ -15,7 +16,7 @@ typedef CVReturn (*CVDisplayLinkOutputCallback)(CVDisplayLinkRef displayLink, co
 static double PanelFPS(void) {
     static _Atomic double fps;
     if (fps == 0) {
-        void (^read)(void) = ^{ fps = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen.maximumFramesPerSecond; };
+        void (^read)(void) = ^{ fps = ShackGameScreen().maximumFramesPerSecond; };
         if (NSThread.isMainThread) read(); else dispatch_async(dispatch_get_main_queue(), read);
     }
     return fps > 0 ? fps : 60;

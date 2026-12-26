@@ -1,5 +1,6 @@
 #import "ShackAppKit.h"
 #import "ShackHostView.h"
+#import "../ShackScenes.h"
 #import <objc/message.h>
 
 @interface ShackWindowVC : UIViewController @end
@@ -63,7 +64,7 @@ static void logSceneState(NSString *why, UIWindowScene *scene) {
 // game window. A game with one window never sees a difference.
 static NSMutableArray<NSWindow *> *gFront;
 static UIWindow *GameUIWindow(void) {
-    UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+    UIWindowScene *scene = ShackDeviceScene();
     return scene.windows.firstObject ?: scene.keyWindow;
 }
 // The window that fills the screen; every other one is occluded, as AppKit reports a window under a full-screen one.
@@ -82,11 +83,19 @@ static void TellOcclusion(NSArray<NSWindow *> *windows) {
                                                             userInfo:@{@"WebContentsOcclusionCheckerMac": @YES}];
     });
 }
+// The view that fills a TV or monitor (play/PlayDisplay.m); nil without one. The window that has the screen has it there.
+static __weak UIView *gDisplay;   // main thread
+__attribute__((visibility("default"))) void ShackAppKitSetDisplayView(UIView *view) {   // main thread
+    gDisplay = view;
+    if (gOwner) [gOwner->_host shack_showOn:view];
+}
 static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its view controller
     if (w.rootViewController != to->_vc) w.rootViewController = to->_vc;
     NSWindow *from = gOwner;
     if (from == to) return;
     gOwner = to;
+    if (from && gDisplay) [from->_host shack_showOn:nil];
+    [to->_host shack_showOn:gDisplay];
     TellOcclusion(from ? @[from, to] : @[to]);
 }
 - (void)shack_leaveScreen {
@@ -120,10 +129,11 @@ __attribute__((visibility("default"))) void ShackAppKitSetNoWindows(BOOL on) { g
         if (!gFront) gFront = [NSMutableArray array];
         [gFront removeObject:self]; [gFront addObject:self];
         if (self->_host) { GiveScreen(GameUIWindow(), self); return; }
-        UIWindowScene *scene = (UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject;
+        UIWindowScene *scene = ShackDeviceScene();
         static dispatch_once_t once; dispatch_once(&once, ^{
             for (NSNotificationName n in @[UISceneWillEnterForegroundNotification, UISceneDidActivateNotification, UISceneWillDeactivateNotification, UISceneDidEnterBackgroundNotification])
                 [NSNotificationCenter.defaultCenter addObserverForName:n object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+                    if (note.object != ShackDeviceScene()) return;   // a TV's or monitor's
                     logSceneState([note.name stringByReplacingOccurrencesOfString:@"UIScene" withString:@""], note.object);
                     BOOL background = [n isEqualToString:UISceneDidEnterBackgroundNotification];
                     if ((background || [n isEqualToString:UISceneWillEnterForegroundNotification]) && gBackground != background) {

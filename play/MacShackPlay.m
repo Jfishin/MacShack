@@ -14,6 +14,7 @@
 #import "ShackMask.h"
 #import "ShackMetal.h"
 #import "ShackPlay.h"
+#import "PlayDisplay.h"
 #import "ShackSilence.h"
 #import "ShackTouchPad.h"
 #import "ShackTranslated.h"
@@ -280,14 +281,39 @@ static void showTouchControls(UIView *over) {
     update(nil);
 }
 
+// A Windows program's picture: on the device in g_view, on a TV or monitor in PlayDisplay's view.
+@interface ShackPlayPicture : UIView
+@end
+@implementation ShackPlayPicture
++ (Class)layerClass { return CAMetalLayer.class; }
+@end
+
 @interface ShackPlayView : UIView
+@property (strong) ShackPlayPicture *picture;   // below all else; its touches are this view's
 @property (strong) CADisplayLink *link;
 @property (strong) id<MTLCommandQueue> commands;
 @property (readonly) CGRect pictureRect;
 - (void)startClearing;
 @end
 
-static ShackPlayView *g_view;   // main queue: full screen; a Windows program draws into its CAMetalLayer
+static ShackPlayView *g_view;   // main queue: full screen; a Windows program draws into its picture's CAMetalLayer
+
+static void placePicture(UIView *in) {
+    g_view.picture.frame = in.bounds;
+    [in insertSubview:g_view.picture atIndex:0];
+}
+
+static NSString *sizeText(CGSize s) { return [NSString stringWithFormat:@"%dx%d", (int)s.width, (int)s.height]; }
+static CGSize sizeOf(NSString *text) {   // "WxH"; zero for nil
+    NSArray<NSString *> *wh = [text componentsSeparatedByString:@"x"];
+    return wh.count == 2 ? CGSizeMake(wh[0].doubleValue, wh[1].doubleValue) : CGSizeZero;
+}
+// A TV or monitor came, changed or went (view nil).
+static void noteDisplay(UIView *view) {
+    CGSize p = PlayDisplayPixels();
+    if (view) note(@"external screen: %@ at %ld Hz", sizeText(p), (long)PlayGameHz());
+    else note(@"external screen gone");
+}
 
 // The program's end for Steam (MacShack's stand-in process), once: before going back.
 static void reportExit(int status) {
@@ -730,24 +756,6 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         [NSFileManager.defaultManager copyItemAtPath:test toPath:[driveC stringByAppendingPathComponent:exe] error:NULL];
         request[@"run"] = [@"C:\\" stringByAppendingString:exe];
     }
-    if (query[@"shim"].length) {
-        // NotProton's launch (compat_run.sh): steam.exe with the program as its arguments; it sets ActiveProcess and
-        // Steam's registry, logs on through steamclient64 (lsteamclient), starts the program and waits for it.
-        // The command line goes whole to Play's launcher (windows-kit/helpers/launch.c), in MONO_MACSHACK_LAUNCH, with the
-        // game's folder as the working folder: it makes the desktop that steam.exe and the game need and sets the
-        // loader's guard before it starts steam.exe.
-        NSString *args = request[@"args"], *dir = request[@"game"]
-            ? [@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\" stringByAppendingString:request[@"game"]] : @"C:\\";
-        NSString *program = request[@"game"] ? [NSString stringWithFormat:@"%@\\%@", dir, request[@"run"]] : request[@"run"];
-        setenv("MONO_MACSHACK_LAUNCH", [NSString stringWithFormat:@"\"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%@\"%@", program,
-                                        args.length ? [@" " stringByAppendingString:args] : @""].UTF8String, 1);
-        setenv("MONO_MACSHACK_LAUNCH_DIR", dir.UTF8String, 1);
-        [request removeObjectForKey:@"args"];
-        request[@"run"] = @"C:\\Program Files (x86)\\Steam\\macshack-launch.exe";
-        if (!request[@"steamAppID"] && query[@"appid"].length) request[@"steamAppID"] = query[@"appid"];
-        request[@"wineDefaultShutdown"] = @YES;   // steam.exe exits once the game has (MadeiraEngine.m)
-    }
-    NSArray<NSDictionary *> *setup = request[@"game"] && query[@"setup"].length ? stageSetup(query[@"setup"], request, install) : nil;
     if (query[@"steam"].length) setenv("WINEDLLOVERRIDES", "steamclient=n;steamclient64=n;lsteamclient=b", 1);   // NotProton's
     // An app's free address space lies between 448 GB and the end of its map, 512 GB. On some devices that is 454: no room for the
     // 48 GB in one piece that some games begin with. The engine refused them there, too, which then says nothing.
@@ -766,17 +774,47 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                      "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
         return;
     }
+    note(@"%@", PlayDisplayWait());
     __block CAMetalLayer *layer;
     dispatch_sync(dispatch_get_main_queue(), ^{
-        layer = (CAMetalLayer *)g_view.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
+        layer = (CAMetalLayer *)g_view.picture.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
         startPads();
         ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
-        if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
+        CGSize display = PlayDisplayPixels();
+        if (request[@"game"] && display.width) {   // on a TV or monitor: its shape
+            request[@"screen"] = sizeText(ShackPlayDisplayScreen(display, UIScreen.mainScreen.bounds.size, sizeOf(request[@"screen"]), isLocal ? 1920 * 1080 : 1280 * 720));
+        } else if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
             CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal);
-            request[@"screen"] = [NSString stringWithFormat:@"%dx%d", (int)size.width, (int)size.height];
+            request[@"screen"] = sizeText(size);
         }
     });
-    if (request[@"game"]) note(@"screen %@", request[@"screen"]);
+    if (request[@"game"]) {
+        note(@"screen %@", request[@"screen"]);
+        __block CGSize device;
+        dispatch_sync(dispatch_get_main_queue(), ^{ device = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal); });
+        NSString *args = ShackPlayUnityArguments(exe, request[@"args"], request[@"screen"], sizeText(device), compat);
+        if (args && ![args isEqual:request[@"args"]]) { request[@"args"] = args; note(@"another screen than last time: %@", args); }
+        // The engine writes the registry, where the game keeps it, every 30 s.
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 60 * NSEC_PER_SEC), dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{ ShackPlayRememberScreen(request[@"screen"], compat); });
+    }
+    if (query[@"shim"].length) {
+        // NotProton's launch (compat_run.sh): steam.exe with the program as its arguments; it sets ActiveProcess and
+        // Steam's registry, logs on through steamclient64 (lsteamclient), starts the program and waits for it.
+        // The command line goes whole to Play's launcher (windows-kit/helpers/launch.c), in MONO_MACSHACK_LAUNCH, with the
+        // game's folder as the working folder: it makes the desktop that steam.exe and the game need and sets the
+        // loader's guard before it starts steam.exe.
+        NSString *args = request[@"args"], *dir = request[@"game"]
+            ? [@"C:\\Program Files (x86)\\Steam\\steamapps\\common\\" stringByAppendingString:request[@"game"]] : @"C:\\";
+        NSString *program = request[@"game"] ? [NSString stringWithFormat:@"%@\\%@", dir, request[@"run"]] : request[@"run"];
+        setenv("MONO_MACSHACK_LAUNCH", [NSString stringWithFormat:@"\"C:\\Program Files (x86)\\Steam\\steam.exe\" \"%@\"%@", program,
+                                        args.length ? [@" " stringByAppendingString:args] : @""].UTF8String, 1);
+        setenv("MONO_MACSHACK_LAUNCH_DIR", dir.UTF8String, 1);
+        [request removeObjectForKey:@"args"];
+        request[@"run"] = @"C:\\Program Files (x86)\\Steam\\macshack-launch.exe";
+        if (!request[@"steamAppID"] && query[@"appid"].length) request[@"steamAppID"] = query[@"appid"];
+        request[@"wineDefaultShutdown"] = @YES;   // steam.exe exits once the game has (MadeiraEngine.m)
+    }
+    NSArray<NSDictionary *> *setup = request[@"game"] && query[@"setup"].length ? stageSetup(query[@"setup"], request, install) : nil;
     if (query[@"steam"].length)
         note(@"%@", stagePrefixSteam(request[@"prefix"] ?: [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0]
                                                             stringByAppendingPathComponent:@"wine"]));
@@ -890,6 +928,23 @@ static void loadShims(void) {
     }
 }
 
+static void showMacGameOn(UIView *view) {   // main queue
+    void (*show)(UIView *) = (void (*)(UIView *))dlsym(RTLD_DEFAULT, "ShackAppKitSetDisplayView");   // libShackAppKit; not loaded yet: loadShims' caller
+    if (show) show(view);
+}
+// On a TV or monitor a Mac game gets a virtual display (SHACK_DISPLAY_SIZE) of its shape, 1440 lines high at most, and no more
+// pixels than its render scale gives it on the device.
+static NSDictionary *launchForDisplay(NSDictionary *launch) {   // main queue
+    CGSize display = PlayDisplayPixels(), device = UIScreen.mainScreen.bounds.size;
+    if (!launch || !display.width) return launch;
+    double scale = [launch[@"renderScale"] doubleValue], most = display.width * display.height * MIN(1, pow(1440 / display.height, 2));
+    if (scale > 0) most = MIN(most, device.width * device.height * scale * scale);
+    NSMutableDictionary *with = [launch mutableCopy];
+    with[@"displaySize"] = sizeText(ShackPlayDisplayScreen(display, device, sizeOf(launch[@"displaySize"]), most));
+    note(@"screen %@", with[@"displaySize"]);
+    return with;
+}
+
 // A Mac game MacShack prepared for Play (host/ShackPlayMac.m), started from its launch note (ShackGameLaunch.m), its end
 // reported to MacShack, then back.
 static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
@@ -900,6 +955,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
+        PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); });
     });
     keepRunning();
     waitForGameMode();
@@ -929,11 +985,15 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     }];
     loadShims();
     BOOL translate = [launch[@"translate"] boolValue], jit = translate || [launch[@"requiresJIT"] boolValue];
+    note(@"%@", PlayDisplayWait());
     if (jit) dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:@"Getting JIT ready (a few seconds)…"]; });
     if (jit && met) askJIT();   // MacShack's JIT extension connects while the game is prepared below
     __block NSDictionary *ready;
     __block NSError *error;
-    dispatch_sync(dispatch_get_main_queue(), ^{ ready = ShackGamePrepareProcess(launch, &error); });
+    dispatch_sync(dispatch_get_main_queue(), ^{
+        showMacGameOn(PlayDisplayView());
+        ready = ShackGamePrepareProcess(launchForDisplay(launch), &error);
+    });
     if (!ready) {
         note(@"not started: %@", error.localizedDescription);
         reportExit(126);
@@ -1015,6 +1075,9 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     if ([mode isEqualToString:@"run"]) {
         g_status.hidden = YES;   // the program has the screen
         showTouchControls(g_view);
+        dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
+            PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) { noteDisplay(view); placePicture(view ?: g_view); });
+        });
         dispatch_async(g_queue, ^{ runGame(query); });
     } else if ([mode isEqualToString:@"back"]) {
         g_status.text = @"Opening Steam…";
@@ -1032,18 +1095,16 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 }
 
 @implementation ShackPlayView
-+ (Class)layerClass { return CAMetalLayer.class; }
-
 // The probe's light GPU load, as a game would be: one clear per frame.
 - (void)startClearing {
-    CAMetalLayer *layer = (CAMetalLayer *)self.layer;
+    CAMetalLayer *layer = (CAMetalLayer *)self.picture.layer;
     layer.device = MTLCreateSystemDefaultDevice();
     self.commands = [layer.device newCommandQueue];
     self.link = [CADisplayLink displayLinkWithTarget:self selector:@selector(frame:)];
     [self.link addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 }
 - (void)frame:(CADisplayLink *)link {
-    id<CAMetalDrawable> drawable = [(CAMetalLayer *)self.layer nextDrawable];
+    id<CAMetalDrawable> drawable = [(CAMetalLayer *)self.picture.layer nextDrawable];
     if (!drawable) return;
     MTLRenderPassDescriptor *pass = [MTLRenderPassDescriptor renderPassDescriptor];
     pass.colorAttachments[0].texture = drawable.texture;
@@ -1059,9 +1120,9 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 // Where the program's image is in this view: fit, fill or stretch, as the layer's gravity places it (MadeiraEngine.m).
 // Plain windows (a message box) are drawn over it as the whole Windows screen, always fitted.
 - (CGRect)pictureRect {
-    CAMetalLayer *layer = (CAMetalLayer *)self.layer;
-    BOOL plain = MadeiraEngineShowsPlainWindows();
-    CGSize b = self.bounds.size, f = plain ? MadeiraEngineScreen() : layer.drawableSize;
+    CAMetalLayer *layer = (CAMetalLayer *)self.picture.layer;
+    BOOL plain = MadeiraEngineShowsPlainWindows() || self.picture.superview != self;   // on a TV or monitor: this view is all of it
+    CGSize b = self.bounds.size, f = MadeiraEngineShowsPlainWindows() ? MadeiraEngineScreen() : layer.drawableSize;
     NSString *gravity = plain ? kCAGravityResizeAspect : layer.contentsGravity;
     if (!f.width || !f.height) return CGRectZero;
     CGFloat sx = b.width / f.width, sy = b.height / f.height;
@@ -1105,6 +1166,10 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     UIViewController *controller = [ShackPlayController new];   // locks the pointer for a program that hides its cursor
     g_view = [[ShackPlayView alloc] initWithFrame:self.window.bounds];
     g_view.backgroundColor = UIColor.blackColor;
+    g_view.picture = [ShackPlayPicture new];
+    g_view.picture.userInteractionEnabled = NO;
+    g_view.picture.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    placePicture(g_view);
     controller.view = g_view;
     g_status = [[UILabel alloc] initWithFrame:CGRectInset(g_view.bounds, 40, 40)];
     g_status.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;

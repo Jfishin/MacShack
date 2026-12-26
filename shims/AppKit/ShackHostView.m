@@ -48,6 +48,7 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
 @interface ShackHostView () <UIPointerInteractionDelegate> @end
 @implementation ShackHostView {
     UIView *_guestCanvas;
+    __weak UIView *_display;   // the canvas is there, not here
     CGSize _virtualSize;
     BOOL _virtualTouchActive, _right;   // _right: the pointer's secondary button holds the current click
     NSView *_directView;   // the view whose taker has the current finger
@@ -73,15 +74,28 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
         }
         const char *hide = getenv("SHACK_HIDE_POINTER");   // set for games that draw their own cursor (ShackHooks.m)
         if (hide && !strcmp(hide, "1")) [self addInteraction:[[UIPointerInteraction alloc] initWithDelegate:self]];
-        if (ShackVirtualDisplaySize(&_virtualSize)) {
-            // UIKit owns this host's physical size. Only the guest canvas is transformed;
-            // NSView frames and engine backing buffers keep the virtual desktop dimensions.
-            _guestCanvas = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, _virtualSize}];
-            _guestCanvas.clipsToBounds = YES;
-            [self addSubview:_guestCanvas];
-        }
+        if (ShackVirtualDisplaySize(&_virtualSize)) [self makeCanvas];
     }
     return self;
+}
+// UIKit owns this host's physical size. Only the guest canvas is transformed;
+// NSView frames and engine backing buffers keep the virtual desktop dimensions.
+- (void)makeCanvas {
+    _guestCanvas = [[UIView alloc] initWithFrame:(CGRect){CGPointZero, _virtualSize}];
+    _guestCanvas.clipsToBounds = YES;
+    [self addSubview:_guestCanvas];
+}
+- (void)shack_showOn:(UIView *)display {
+    if (display && !_guestCanvas) {   // the game began without a TV or monitor: it keeps the device's shape there
+        NSArray<UIView *> *guests = self.subviews;
+        _virtualSize = self.bounds.size;
+        [self makeCanvas];
+        for (UIView *v in guests) if (![v isKindOfClass:ShackKeyboardField.class]) [_guestCanvas addSubview:v];
+    }
+    _display = display;
+    if (!_guestCanvas) return;
+    [display ?: self addSubview:_guestCanvas];
+    [self placeCanvas];
 }
 - (void)shack_setGuestView:(UIView *)view {
     if (!_guestCanvas) { [self addSubview:view]; return; }
@@ -91,8 +105,11 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
 }
 - (void)layoutSubviews {
     [super layoutSubviews];
+    [self placeCanvas];
+}
+- (void)placeCanvas {
     if (!_guestCanvas) return;
-    CGRect fitted = ShackDisplayCanvasRect(_virtualSize, self.bounds);
+    CGRect fitted = ShackDisplayCanvasRect(_virtualSize, (_display ?: self).bounds);
     if (fitted.size.width <= 0) return;
     CGFloat scale = fitted.size.width / _virtualSize.width;
     _guestCanvas.bounds = (CGRect){CGPointZero, _virtualSize};

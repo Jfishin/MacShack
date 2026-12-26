@@ -1,8 +1,9 @@
 #import "ShackAppKit.h"
 #import <dlfcn.h>
 #import "../ShackDisplay.h"
-// UIScreen.mainScreen is deprecated since iOS 26; the host has exactly one scene.
-static UIScreen *ShackUIScreen(void) { return ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen; }
+#import "../ShackScenes.h"
+// The device's: on a TV or monitor the game has a virtual display (SHACK_DISPLAY_SIZE) of that one's shape.
+static UIScreen *ShackUIScreen(void) { return ShackDeviceScene().screen; }
 
 // macOS NSGeometry spellings of NSValue (iOS has only the CG ones): Godot reads deviceDescription[NSDeviceSize].sizeValue.
 @implementation NSValue (ShackGeometry)

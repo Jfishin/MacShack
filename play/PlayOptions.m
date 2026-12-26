@@ -4,6 +4,30 @@
 
 CGSize ShackPlayDefaultScreen(CGSize p, BOOL windows) { return ShackPlayScreenAt(p, windows ? 1500 * 1000 : 1280 * 720); }
 
+static double shape(CGSize s) { return MAX(s.width, s.height) / MAX(MIN(s.width, s.height), 1); }
+CGSize ShackPlayDisplayScreen(CGSize display, CGSize device, CGSize chosen, double pixels) {
+    if (chosen.width > 0 && chosen.height > 0) {
+        if (fabs(shape(chosen) / shape(device) - 1) > 0.02) return chosen;
+        pixels = chosen.width * chosen.height;
+    }
+    return pixels >= display.width * display.height ? display : ShackPlayScreenAt(display, pixels);
+}
+
+static NSString *screenMemory(NSString *folder) { return [folder stringByAppendingPathComponent:@"macshack-screen.txt"]; }
+void ShackPlayRememberScreen(NSString *screen, NSString *folder) {
+    [screen writeToFile:screenMemory(folder) atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+}
+NSString *ShackPlayUnityArguments(NSString *exe, NSString *arguments, NSString *screen, NSString *usual, NSString *folder) {
+    BOOL data = NO;   // <Game>_Data beside <Game>.exe
+    if (![NSFileManager.defaultManager fileExistsAtPath:[exe.stringByDeletingPathExtension stringByAppendingString:@"_Data"] isDirectory:&data] || !data) return arguments;
+    NSString *last = [NSString stringWithContentsOfFile:screenMemory(folder) encoding:NSUTF8StringEncoding error:NULL] ?: usual;
+    if ([last isEqualToString:screen]) return arguments;
+    NSArray<NSString *> *wh = [screen componentsSeparatedByString:@"x"];
+    if (wh.count != 2 || [arguments containsString:@"-screen-width"]) return arguments;
+    NSString *ask = [NSString stringWithFormat:@"-screen-width %@ -screen-height %@", wh[0], wh[1]];
+    return arguments.length ? [NSString stringWithFormat:@"%@ %@", arguments, ask] : ask;
+}
+
 void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSString *configPath,
                            void (*set)(const char *, const char *)) {
     NSMutableArray<NSString *> *config = [NSMutableArray array], *dxmt = [NSMutableArray array];

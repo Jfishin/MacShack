@@ -5,6 +5,8 @@
 @property (nonatomic, weak) NSWindow *nsWindow;
 /// Attach guest content; an opt-in virtual desktop is fitted inside the physical host.
 - (void)shack_setGuestView:(UIView *)view;
+/// The game's picture in `display`, a view that fills a TV or monitor; nil: here. Touches here stay the game's either way. Main thread.
+- (void)shack_showOn:(UIView *)display;
 /// Shows or hides the iOS keyboard; what is typed arrives as key events, like a hardware keyboard. Main thread.
 - (void)toggleKeyboard;
 @end

@@ -1,4 +1,5 @@
 #import "MadeiraEngine.h"
+#import "PlayDisplay.h"
 #import "PlayD3DMetal.h"
 #import "PlayOptions.h"
 #import "PlaySetup.h"
@@ -584,7 +585,7 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
         // it is told the panel's rate); without them the game runs at 60, as in Madeira's app.
         void (*panelRate)(int, int) = dlsym(engine, "madeira_set_display_max_fps");
         int (*has30)(void) = dlsym(engine, "madeira_dxmt_has_display_pacing"), (*has40)(void) = dlsym(engine, "madeira_dxmt_has_40_cap");
-        int mode = request[@"fpsMode"] ? [request[@"fpsMode"] intValue] : 1, panel = (int)UIScreen.mainScreen.maximumFramesPerSecond;
+        int mode = request[@"fpsMode"] ? [request[@"fpsMode"] intValue] : 1, panel = (int)PlayGameHz();
         int intent = mode == 1 || mode == 3 ? 60 : panel;
         // The D3DMetal engine presents through Apple's D3DMetal, not DXMT, so DXMT's pacing never caps it (a 60 cap ran at
         // 120, iPad 12-11): D3DMetal's own cap instead, read when it makes its device.

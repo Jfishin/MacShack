@@ -80,6 +80,17 @@ Turn it on, and Steam in MacShack has its games from its next start and plays th
 - A Windows game's C: drive with its saves is new on this device. The one your computer made on the drive is not used or changed.
 - Plug the drive in before you start Steam. Without it, Steam starts without these games, and they are back at its next start with it.
 
+## A TV or monitor
+
+With iOS or iPadOS 27 or later, a game fills a TV or monitor connected by cable or AirPlay, in that screen's own shape. Connect it
+first, then start the game. The touch controls and the island menu stay on the device; a finger there is still the game's mouse.
+
+- Connected in the middle of a game, the screen shows it in the shape it started with. Start the game again to fill it.
+- Disconnected, the game goes on, on the device.
+- A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games draw at most
+  1440 lines, Windows games in Local Games about 1080 and those from Steam or Heroic about 720.
+- MacShack itself, Big Picture and Heroic aren't fitted to it.
+
 ## Per-game settings
 
 Hold the Dynamic Island during a Mac game (on iPad, the middle of the screen's side edge) for MacShack's menu. Each game has

@@ -9,6 +9,19 @@ NS_ASSUME_NONNULL_BEGIN
 // as the screen, and what hangs over the screen's edges can't be tapped. Then one of 1366x768 fits on every device.
 CGSize ShackPlayDefaultScreen(CGSize screenPoints, BOOL windows);
 
+// The same on a TV or monitor of `display` pixels, so the picture fills it: its shape at about `pixels` pixels, never more than
+// it has. `chosen`: the size the player chose, zero for none. One of the device's own shape (`device`, in points) means "the
+// whole screen" and becomes the display's shape with as many pixels; any other stays.
+CGSize ShackPlayDisplayScreen(CGSize display, CGSize device, CGSize chosen, double pixels);
+
+// A Unity game keeps the resolution of its last run, and on a screen of another shape draws that one with black bars. So when
+// `screen` ("WxH") isn't the one of its last run, which `folder` (the game's data folder) remembers, its arguments ask for this
+// one; else, and for any other program, they stay as they are: what the player picked in the game holds on the same screen.
+// `usual`: the screen it had before there was anything to remember.
+NSString *_Nullable ShackPlayUnityArguments(NSString *exe, NSString *_Nullable arguments, NSString *screen, NSString *usual, NSString *folder);
+// The game has run on it, long enough to have saved it.
+void ShackPlayRememberScreen(NSString *screen, NSString *folder);
+
 // A Steam game's settings: the KEY=VALUE tokens of its launch options (NotProton's store; Properties > Compatibility
 // writes them, host/steam-compat-panel.js), space-separated, as MacShack lifted them from the tool's arguments.
 // MacShack's own become the engine request: MACSHACK_SCREEN=WxH -> screen, MACSHACK_SCALING=fill|stretch -> scaling,

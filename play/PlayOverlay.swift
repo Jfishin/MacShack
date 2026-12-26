@@ -29,7 +29,7 @@ final class PlayOverlayModel {
 
     func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
-    var capChoices: [Int] { let hz = UIScreen.main.maximumFramesPerSecond; return [hz / 2, hz / 3, hz / 4, 0] }
+    var capChoices: [Int] { let hz = PlayGameHz(); return [hz / 2, hz / 3, hz / 4, 0] }
     func setCap(_ fps: Int) { cap = fps; PlaySetFrameCap(Int32(fps)) }
     func quit() { quitting = true; PlayRequestGameQuit() }
     // The game drew its first frame: the splash stays 6 s in all and 2.5 s past this, then fades (as MacShack's).
@@ -146,7 +146,7 @@ struct PlayOverlayView: View {
     @MainActor private static var model: PlayOverlayModel?
     // Over the game's window (the AppKit shim fills Play's own), for the whole run; before the game looks for pads.
     @MainActor @objc static func show(name: String, app: String) {
-        guard window == nil, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0.session.role == .windowApplication }) as? UIWindowScene else { return }
         let model = PlayOverlayModel()
         model.name = name
         model.splashApp = URL(fileURLWithPath: app)
@@ -170,6 +170,8 @@ struct PlayOverlayView: View {
             MainActor.assumeIsolated { model.firstFrame() }
         }
     }
+    // Its controller stays in its window for the run, while the game's takes the main window's (PlayDisplayStart).
+    @MainActor @objc static var controller: UIViewController? { window?.rootViewController }
     // The splash's status line (JIT), or why the game did not start; nil: "Starting <name>…".
     @MainActor @objc static func setMessage(_ text: String?) { model?.message = text }
     // The game's main was called: if it never draws through Metal, the splash still goes 45 s later.

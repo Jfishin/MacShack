@@ -87,6 +87,31 @@ int main(void) {
     SCREEN(CGSizeMake(874, 402), YES, 1808, 832);
     SCREEN(CGSizeMake(667, 375), YES, 1640, 920);    // iPhone SE
 
+    #define DISPLAY(display, chosen, pixels, width, height) \
+        CHECK(CGSizeEqualToSize(ShackPlayDisplayScreen(display, CGSizeMake(1376, 1032), chosen, pixels), CGSizeMake(width, height)))
+    CGSize tv = CGSizeMake(3840, 2160), monitor = CGSizeMake(2560, 1440), wide = CGSizeMake(3440, 1440);
+    DISPLAY(tv, CGSizeZero, 1280 * 720, 1280, 720);
+    DISPLAY(monitor, CGSizeZero, 1920 * 1080, 1920, 1080);
+    DISPLAY(tv, CGSizeZero, 2560 * 1440, 2560, 1440);
+    DISPLAY(wide, CGSizeZero, 2560 * 1440, 2960, 1240);
+    DISPLAY(CGSizeMake(1920, 1080), CGSizeZero, 2560 * 1440, 1920, 1080);   // never more than it has
+    DISPLAY(monitor, CGSizeMake(1112, 832), 1, 1280, 720);                  // this iPad's shape: as many pixels, the monitor's
+    DISPLAY(monitor, CGSizeMake(1600, 900), 1, 1600, 900);                  // chosen for itself
+    DISPLAY(wide, CGSizeMake(1600, 900), 1, 1600, 900);
+
+    NSString *unity = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString], *exe = [unity stringByAppendingPathComponent:@"Game.exe"];
+    [NSFileManager.defaultManager createDirectoryAtPath:[unity stringByAppendingPathComponent:@"Game_Data"] withIntermediateDirectories:YES attributes:nil error:NULL];
+    #define UNITY(program, args, screen) ShackPlayUnityArguments(program, args, screen, @"1416x1064", unity)
+    CHECK(UNITY(exe, nil, @"1416x1064") == nil);                                                                  // the screen it always had
+    CHECK(![UNITY([unity stringByAppendingPathComponent:@"Other.exe"], @"-x", @"1920x1080") containsString:@"screen"]);   // not Unity
+    CHECK([UNITY(exe, @"-x", @"1920x1080") isEqual:@"-x -screen-width 1920 -screen-height 1080"]);                // a TV
+    CHECK([UNITY(exe, nil, @"1920x1080") isEqual:@"-screen-width 1920 -screen-height 1080"]);                     // it ended too soon: again
+    ShackPlayRememberScreen(@"1920x1080", unity);
+    CHECK([UNITY(exe, @"-x", @"1920x1080") isEqual:@"-x"]);                                                       // again: the player's choice holds
+    CHECK([UNITY(exe, nil, @"1416x1064") isEqual:@"-screen-width 1416 -screen-height 1064"]);                     // and back
+    CHECK([UNITY(exe, @"-screen-width 800", @"1416x1064") isEqual:@"-screen-width 800"]);                         // its own arguments
+    [NSFileManager.defaultManager removeItemAtPath:unity error:NULL];
+
     NSString *config = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-game-test.cfg"];
     NSDictionary *r = apply(@"MACSHACK_SCREEN=1280x720 MACSHACK_SCALING=fill MACSHACK_FPS=max MTL_HUD_ENABLED=1 MADEIRA_FEX_AVX=1", config);
     CHECK([r[@"screen"] isEqual:@"1280x720"] && [r[@"scaling"] isEqual:@"fill"] && [r[@"fpsMode"] isEqual:@0] && !r[@"hud"]);

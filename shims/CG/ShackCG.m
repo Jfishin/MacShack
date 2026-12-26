@@ -5,6 +5,7 @@
 #import <dlfcn.h>
 #import <objc/message.h>
 #import "../ShackDisplay.h"
+#import "../ShackScenes.h"
 
 typedef uint32_t CGDirectDisplayID;
 typedef struct CGDisplayMode *CGDisplayModeRef;
@@ -18,7 +19,7 @@ typedef void (*CGDisplayReconfigurationCallBack)(CGDirectDisplayID, CGDisplayCha
 + (id<ShackScreen>)mainScreen; - (CGRect)frame; - (CGFloat)backingScaleFactor;
 @end
 
-static UIScreen *MainUIScreen(void) { return ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen; }
+static UIScreen *MainUIScreen(void) { return ShackDeviceScene().screen; }
 
 static void ScreenMetrics(CGSize *points, CGFloat *scale) {
     if (ShackVirtualDisplaySize(points)) { *scale = 1; return; }

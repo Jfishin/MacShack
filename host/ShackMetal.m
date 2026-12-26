@@ -6,6 +6,7 @@
 #import <objc/runtime.h>
 #import "ShackTouchPad.h"
 #import "../shims/ShackDisplay.h"
+#import "../shims/ShackScenes.h"
 #import <objc/message.h>
 #import <os/lock.h>
 #import <os/proc.h>
@@ -251,7 +252,7 @@ static void hookRenderTimestamps(void) {
 void ShackMetalSetFrameCap(int fps) {
     static NSInteger hz;   // read on the main thread by the first call (the loader's); later ones may come from any thread
     if (!hz) {
-        UIScreen *screen = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen;
+        UIScreen *screen = ShackGameScreen();
         hz = screen.maximumFramesPerSecond > 0 ? screen.maximumFramesPerSecond : 60;
     }
     gRefresh = 1.0 / hz;
@@ -466,9 +467,10 @@ static void nopRange(id s, SEL c, NSRange r) {}
 static void nopSyncTex(id s, SEL c, id t, NSUInteger slice, NSUInteger level) {}
 
 void ShackMetalFixups(void) {
-    CGSize nb = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen.nativeBounds.size;
+    UIScreen *screen = ShackGameScreen();
+    CGSize nb = screen.nativeBounds.size;
     gNativePixels = CGSizeMake(MAX(nb.width, nb.height), MIN(nb.width, nb.height));   // games are landscape
-    gNativeScale = ((UIWindowScene *)UIApplication.sharedApplication.connectedScenes.anyObject).screen.nativeScale;
+    gNativeScale = screen.nativeScale;
     gDevice = MTLCreateSystemDefaultDevice();
     if (!gDevice) return;
     Class dev = [gDevice class];
