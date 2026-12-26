@@ -28,7 +28,7 @@ int IODeregisterForSystemPower(io_service_t *notifier) { return 0; }
 // ForceFeedback (macOS rumble for HID joysticks): no device supports it here, so SDL2 and friends skip haptics.
 // ponytail: GameController pads could rumble through GCController haptics; wire FFEffectStart to them when a game needs it.
 typedef int32_t HRESULT;
-enum { FFERR_UNSUPPORTED = (int32_t)0x80040200, FFERR_NOINTERFACE = (int32_t)0x80000004 };
+enum { FFERR_UNSUPPORTED = (int32_t)0x80000001, FFERR_NOINTERFACE = (int32_t)0x80000004 };
 HRESULT FFIsForceFeedback(io_service_t device) { return FFERR_NOINTERFACE; }
 HRESULT FFCreateDevice(io_service_t device, void **deviceRef) { if (deviceRef) *deviceRef = NULL; return FFERR_NOINTERFACE; }
 HRESULT FFReleaseDevice(void *deviceRef) { return FFERR_UNSUPPORTED; }
@@ -42,3 +42,5 @@ HRESULT FFEffectSetParameters(void *effectRef, void *effect, uint32_t flags) { r
 HRESULT FFEffectStart(void *effectRef, uint32_t iterations, uint32_t flags) { return FFERR_UNSUPPORTED; }
 HRESULT FFEffectStop(void *effectRef) { return FFERR_UNSUPPORTED; }
 HRESULT FFEffectGetEffectStatus(void *effectRef, uint32_t *status) { if (status) *status = 0; return FFERR_UNSUPPORTED; }
+HRESULT FFEffectDownload(void *effectRef) { return FFERR_UNSUPPORTED; }
+HRESULT FFDeviceEscape(void *deviceRef, void *escape) { return FFERR_UNSUPPORTED; }

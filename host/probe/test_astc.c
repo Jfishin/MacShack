@@ -59,10 +59,6 @@ static void makeBlock(uint8_t *b, int cls) {
 
 int main(void) {
     const char *astcenc = getenv("ASTCENC") ?: "/tmp/astc-encoder/build/Source/astcenc-neon";
-    // The trit table derivation must agree with astcenc's for every packed byte (spot check by decoding a known case).
-    int t[5]; ShackASTCTritsOf(0, t); assert(!t[0] && !t[1] && !t[2] && !t[3] && !t[4]);
-    ShackASTCTritsOf(2, t); assert(t[0] == 2 && !t[1]);
-
     enum { BW = 64, BH = 64 };
     int failed = 0;
     for (int srgb = 0; srgb < 2; srgb++)

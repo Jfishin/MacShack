@@ -8,8 +8,8 @@
 //   the suffix (framebuffers, blend equations, uniforms).
 // - GLSL 1.x (no #version, or 1xx) becomes GLSL ES 3.00 by whole-word renames (gl_Vertex -> shack_Vertex, ...);
 //   a program linked with only one stage gets the built-in other one.
-// Modern guests are untouched: draws only take this path while a client array is enabled, and shaders with a
-// #version of 130 or above keep ShackGL.m's translation.
+// Modern guests are untouched: draws only take this path while a client array is enabled. ShackGLESSource translates the
+// shaders of every version, for ShackGL.m's glShaderSource too.
 #define GLES_SILENCE_DEPRECATION 1
 #import <Foundation/Foundation.h>
 #import <OpenGLES/EAGL.h>
@@ -653,31 +653,28 @@ static void shack_glGetInfoLogARB(void *o, GLsizei max, GLsizei *len, GLchar *lo
 }
 static GLint shack_glGetUniformLocationARB(void *p, const GLchar *name) { return glGetUniformLocation((GLuint)(uintptr_t)p, name); }
 
-// The ES extensions plus the desktop names these emulations stand behind (S3TC/RGTC: decoded in ShackGLTexture.m).
-const GLubyte *ShackGLLegacyExtensions(void) {
-    static _Atomic(char *) all;   // cached once ES answered (it returns NULL with no context current)
-    char *cached = atomic_load(&all);
-    if (cached) return (const GLubyte *)cached;
-    const char *es = (const char *)glGetString(GL_EXTENSIONS);
-    char *s = NULL;
-    asprintf(&s, "%s GL_ARB_multitexture GL_ARB_shader_objects GL_ARB_vertex_shader GL_ARB_fragment_shader "
-             "GL_ARB_shading_language_100 GL_ARB_texture_non_power_of_two GL_ARB_vertex_buffer_object GL_EXT_framebuffer_object "
-             "GL_ARB_framebuffer_object GL_EXT_blend_equation_separate GL_EXT_blend_func_separate GL_EXT_blend_minmax "
-             "GL_EXT_texture_compression_s3tc GL_EXT_texture_sRGB GL_ARB_texture_compression_rgtc GL_ARB_occlusion_query "
-             "GL_ARB_occlusion_query2", es ? es : "");
-    if (!es) return (const GLubyte *)s;   // ponytail: leaks this one uncached string per early call
-    char *expected = NULL;
-    if (!atomic_compare_exchange_strong(&all, &expected, s)) { free(s); s = expected; }
-    return (const GLubyte *)s;
-}
-
-// GL 3 style queries (SDL_GL_ExtensionSupported on a "3.3" context reads these, not glGetString): the same extras.
+// The desktop names these emulations stand behind, on top of the ES extensions (S3TC/RGTC: converted in ShackGLTexture.m).
 static const char *const kExtra[] = { "GL_ARB_multitexture", "GL_ARB_shader_objects", "GL_ARB_vertex_shader",
     "GL_ARB_fragment_shader", "GL_ARB_shading_language_100", "GL_ARB_texture_non_power_of_two", "GL_ARB_vertex_buffer_object",
     "GL_EXT_framebuffer_object", "GL_ARB_framebuffer_object", "GL_EXT_blend_equation_separate", "GL_EXT_blend_func_separate",
     "GL_EXT_blend_minmax", "GL_EXT_texture_compression_s3tc", "GL_EXT_texture_sRGB", "GL_ARB_texture_compression_rgtc",
     "GL_ARB_occlusion_query", "GL_ARB_occlusion_query2" };
 enum { EXTRA_N = sizeof kExtra / sizeof *kExtra };
+const GLubyte *ShackGLLegacyExtensions(void) {
+    static _Atomic(char *) all;   // cached once ES answered (it returns NULL with no context current)
+    char *cached = atomic_load(&all);
+    if (cached) return (const GLubyte *)cached;
+    const char *es = (const char *)glGetString(GL_EXTENSIONS);
+    NSMutableString *names = [NSMutableString stringWithUTF8String:es ?: ""];
+    for (int i = 0; i < EXTRA_N; i++) [names appendFormat:@" %s", kExtra[i]];
+    char *s = strdup(names.UTF8String);
+    if (!es) return (const GLubyte *)s;   // ponytail: leaks this one uncached string per early call
+    char *expected = NULL;
+    if (!atomic_compare_exchange_strong(&all, &expected, s)) { free(s); s = expected; }
+    return (const GLubyte *)s;
+}
+
+// GL 3 style queries (SDL_GL_ExtensionSupported on a "3.3" context reads these, not glGetString).
 static void shack_glGetIntegerv(GLenum pname, GLint *out) {
     // The version the GL_VERSION string reports (3.3, core profile), not ES's 3.0: Unity refuses below 3.2.
     if (out && (pname == GL_MAJOR_VERSION || pname == GL_MINOR_VERSION)) { *out = 3; return; }

@@ -31,8 +31,8 @@ static NSString *ASBD(const AudioStreamBasicDescription *f) {
                 (unsigned)f->mFormatFlags, (unsigned)f->mChannelsPerFrame, (unsigned)f->mBitsPerChannel, (unsigned)f->mBytesPerFrame] : @"NULL";
 }
 
-// Everything the game has playing. A game that ends with _Exit/exit no longer ends the process (the host returns to
-// MacShack's own screen), so the system would keep calling its audio callbacks; ShackAudioStopAll silences them when the game ends.
+// Everything the app has playing. One that ends with _Exit/exit does not end the process (ShackGuestEnded,
+// host/ShackHooks.m), so the system would keep calling its audio callbacks; ShackAudioStopAll silences them then.
 static NSMutableSet<NSValue *> *gQueues, *gUnits, *gGraphs;
 // Units already disposed: a Mac AudioUnit is a checked handle, so a game may stop one again after disposing it (FMOD
 // Studio tearing down a failed init); here it is freed memory. Such calls get kAudio_ParamError, as on a Mac.
@@ -252,7 +252,7 @@ OSStatus AudioQueueStart(AudioQueueRef q, const AudioTimeStamp *t) { OSStatus s 
 OSStatus AudioQueueReset(AudioQueueRef q) { OSStatus s = REAL(AudioQueueReset)(q); LOG(AudioQueueReset, @"(%p) -> %@", q, FCC(s)); return s; }
 OSStatus AudioQueueDispose(AudioQueueRef q, Boolean immediate) { Track(&gQueues, q, NO); OSStatus s = REAL(AudioQueueDispose)(q, immediate); LOG(AudioQueueDispose, @"(%p) -> %@", q, FCC(s)); return s; }
 
-// The game ended (ShackGuestEnded in the loader): stop whatever it left playing and let other apps' audio resume.
+// The app ended (ShackGuestEnded, host/ShackHooks.m): stop whatever it left playing and let other apps' audio resume.
 void ShackAudioStopAll(void) {
     NSArray<NSValue *> *queues, *units, *graphs;
     @synchronized(NSValue.class) { queues = gQueues.allObjects; units = gUnits.allObjects; graphs = gGraphs.allObjects;

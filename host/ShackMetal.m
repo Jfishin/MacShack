@@ -258,10 +258,9 @@ void ShackMetalSetFrameCap(int fps) {
     long n = fps <= 0 || fps >= hz ? 0 : lround((double)hz / fps);   // whole refreshes per frame; 0 = uncapped
     gHold = n ? (n - 0.5) / hz : 0; gCapFPS = n ? (int)lround((double)hz / n) : 0; gCapN = (int)n;
     gTwoDrawables = n >= 4;
-    // libShackCV's display rate: told directly once it is loaded (no setenv while guest threads may read the environment).
+    // libShackCV's display rate.
     void (*cvRate)(double) = (void (*)(double))dlsym(RTLD_DEFAULT, "ShackCVSetFrameRate");
     if (cvRate) cvRate(gCapFPS);
-    else setenv("SHACK_FRAME_CAP", [NSString stringWithFormat:@"%d", gCapFPS].UTF8String, 1);
     if (!n) { NSLog(@"[MacShack] frame cap off (display %ld Hz)", (long)hz); return; }
     static dispatch_once_t hooked;
     dispatch_once(&hooked, ^{

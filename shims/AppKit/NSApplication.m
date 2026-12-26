@@ -18,9 +18,8 @@ NSArray *ShackNibLaunchWindows(void);   // ShackNib.m
 - (NSArray<NSWindow *> *)windows { return _windows; }
 - (NSWindow *)keyWindow { return _key; }
 - (CFRunLoopRef)shack_appLoop { return _appLoop ?: CFRunLoopGetMain(); }
-// Every app thread's loop: the Steam client's, then a game's it started in this process (each pumps its own events,
-// as two Mac apps would). _appLoop is the newest; the game's took Steam's slot, so steam_osx's own pump got nil at once
-// and spun a core, and Steam's events went to the game's thread even after the game ended (2026-10-04).
+// Every app thread's loop, each pumping its own events (in MacShack steam_osx runs beside Steam Helper). _appLoop is the
+// newest.
 static CFRunLoopRef gAppLoops[4]; static _Atomic int gAppLoopCount;   // append-only, retained
 static void NoteAppLoop(CFRunLoopRef l) {
     for (int i = 0; i < gAppLoopCount; i++) if (gAppLoops[i] == l) return;
@@ -63,7 +62,7 @@ static void KeepAlive(void *info) {}
     [self finishLaunching];
     if (UIKitMainModel()) {
         NSLog(@"[ShackAppKit] -[NSApplication run]: parking guest main thread (delegate on UIKit's main thread)");
-        dispatch_semaphore_wait(_forever, DISPATCH_TIME_FOREVER);   // ponytail: no terminate path yet; iOS kills the process instead
+        dispatch_semaphore_wait(_forever, DISPATCH_TIME_FOREVER);   // for good: -terminate: ends the process (ShackTerminate.m)
     }
     NSLog(@"[ShackAppKit] -[NSApplication run]: app run loop on the guest main thread");
     CFRunLoopSourceContext ctx = { .perform = KeepAlive };   // a loop with no sources returns at once
@@ -200,10 +199,9 @@ void ShackAppKitRequestQuit(void) { if (NSApp) [NSApp shack_requestQuit]; else e
 
 NSString *ShackNibDelegateClass(NSString *nibPath, NSString *appClass);   // ShackNib.m: plist or NIBArchive nibs
 void ShackNibConnect(NSString *nibPath, id delegate, NSString *delegateName);
-NSArray *ShackNibLaunchWindows(void);   // the windows the main nib built
 
 // ponytail: of the main nib the application's delegate, and the window/views connected to it (Solar2D's CoronaView), are
-// honored; menus and controls are dropped. Read more of the archive when a guest needs it.
+// honored, and its menu bar (ShackNibInstallMainMenu); controls are dropped. Read more of the archive when a guest needs it.
 static id MainNibDelegate(NSString *nibPath, NSString *appClass) {
     NSString *name = ShackNibDelegateClass(nibPath, appClass);
     Class cls = name ? NSClassFromString(name) : nil;
@@ -221,13 +219,12 @@ int NSApplicationMain(int argc, const char *argv[]) {
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[contents stringByAppendingPathComponent:@"Info.plist"]];
     Class principal = NSClassFromString(info[@"NSPrincipalClass"]) ?: NSApplication.class;
     NSApplication *app = [(Class)principal performSelector:@selector(sharedApplication)];
-    // A second app on a thread of its own (a game the Steam client starts, beside Steam): it gets its nib and delegate
-    // too, and its -run makes its thread the app thread.
-    BOOL second = app.delegate && app.shack_appLoop != CFRunLoopGetCurrent();
+    // An app that set its delegate before this call, on a thread that is not the app thread yet, still gets its nib.
+    BOOL early = app.delegate && app.shack_appLoop != CFRunLoopGetCurrent();
     [app shack_adoptAppThread];   // views the nib builds draw on this thread
     static id delegate;   // delegate is weak; the nib would own its top-level objects
     NSString *nib = info[@"NSMainNibFile"];
-    if ((!app.delegate || second) && nib) {
+    if ((!app.delegate || early) && nib) {
         // Resources/X.nib, else a localized copy (Base.lproj first, then English, then any language)
         NSString *res = [contents stringByAppendingPathComponent:@"Resources"], *path = [res stringByAppendingFormat:@"/%@.nib", nib];
         NSMutableArray *lprojs = [@[@"Base.lproj", @"en.lproj", @"English.lproj"] mutableCopy];

@@ -137,33 +137,7 @@ OSStatus GetEventParameter(EventRef event, UInt32 name, UInt32 type, UInt32 *out
 // holds a magic and an index into a table of the paths handed out (never freed: a game makes a handful).
 typedef struct { UInt8 hidden[80]; } ShackFSRef;
 static NSMutableArray<NSString *> *gFSPaths;
-OSStatus FSPathMakeRef(const UInt8 *path, ShackFSRef *ref, Boolean *isDirectory) {
-    if (!path || !ref) return -50;   // paramErr
-    NSString *p = [NSString stringWithUTF8String:(const char *)path];
-    BOOL dir = NO;
-    if (!p.length || ![NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir]) return -43;   // fnfErr
-    @synchronized([NSFileManager class]) {
-        if (!gFSPaths) gFSPaths = [NSMutableArray array];
-        [gFSPaths addObject:p.stringByStandardizingPath];
-        memset(ref, 0, sizeof *ref);
-        memcpy(ref->hidden, "SHFS", 4);
-        uint32_t index = (uint32_t)gFSPaths.count - 1;
-        memcpy(ref->hidden + 4, &index, 4);
-    }
-    if (isDirectory) *isDirectory = dir;
-    return noErr;
-}
-OSStatus FSRefMakePath(const ShackFSRef *ref, UInt8 *path, UInt32 maxPathSize) {
-    if (!ref || !path || memcmp(ref->hidden, "SHFS", 4)) return -50;
-    uint32_t index; memcpy(&index, ref->hidden + 4, 4);
-    NSString *p;
-    @synchronized([NSFileManager class]) { p = index < gFSPaths.count ? gFSPaths[index] : nil; }
-    const char *c = p.fileSystemRepresentation;
-    if (!c || strlen(c) + 1 > maxPathSize) return -50;
-    strcpy((char *)path, c);
-    return noErr;
-}
-// The same refs for the other shims and the CFURL hooks (ShackHooks.m): make one from a path, read the path back.
+// Also for the other shims and the CFURL hooks (host/ShackHooks.m): make a ref from a path, read the path back.
 void ShackFSRefMake(NSString *path, void *out) {
     ShackFSRef *ref = out; memset(ref, 0, sizeof *ref);
     @synchronized([NSFileManager class]) {
@@ -179,6 +153,21 @@ NSString *ShackFSRefPath(const void *r) {
     if (!ref || memcmp(ref->hidden, "SHFS", 4)) return nil;
     uint32_t index; memcpy(&index, ref->hidden + 4, 4);
     @synchronized([NSFileManager class]) { return index < gFSPaths.count ? gFSPaths[index] : nil; }
+}
+OSStatus FSPathMakeRef(const UInt8 *path, ShackFSRef *ref, Boolean *isDirectory) {
+    if (!path || !ref) return -50;   // paramErr
+    NSString *p = [NSString stringWithUTF8String:(const char *)path];
+    BOOL dir = NO;
+    if (!p.length || ![NSFileManager.defaultManager fileExistsAtPath:p isDirectory:&dir]) return -43;   // fnfErr
+    ShackFSRefMake(p.stringByStandardizingPath, ref);
+    if (isDirectory) *isDirectory = dir;
+    return noErr;
+}
+OSStatus FSRefMakePath(const ShackFSRef *ref, UInt8 *path, UInt32 maxPathSize) {
+    const char *c = path ? ShackFSRefPath(ref).fileSystemRepresentation : NULL;
+    if (!c || strlen(c) + 1 > maxPathSize) return -50;
+    strcpy((char *)path, c);
+    return noErr;
 }
 // "No default application": the callers open the URL themselves or skip it.
 CFURLRef LSCopyDefaultApplicationURLForURL(CFURLRef url, uint32_t roles, CFErrorRef *error) { if (error) *error = NULL; return NULL; }

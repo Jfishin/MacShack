@@ -10,29 +10,13 @@ FOUNDATION_EXPORT NSString *NSStringFromRect(NSRect r);
 static inline NSPoint NSMakePoint(CGFloat x, CGFloat y) { return CGPointMake(x, y); }
 static inline NSRect NSMakeRect(CGFloat x, CGFloat y, CGFloat w, CGFloat h) { return CGRectMake(x, y, w, h); }
 
-extern NSString *const NSEventTrackingRunLoopMode;
-extern NSString *const NSModalPanelRunLoopMode;
 extern NSString *const NSApplicationDidFinishLaunchingNotification;
 extern NSString *const NSApplicationDidBecomeActiveNotification;
-extern NSString *const NSApplicationWillResignActiveNotification;
 extern NSString *const NSWindowDidResizeNotification;
 extern NSString *const NSWindowDidBecomeKeyNotification;
 extern NSString *const NSWindowWillCloseNotification;
-extern const double NSAppKitVersionNumber;
-extern NSString *const NSAccessibilityAnnouncementKey, *const NSAccessibilityAnnouncementRequestedNotification, *const NSAccessibilityButtonRole,
-    *const NSAccessibilityCheckBoxRole, *const NSAccessibilityComboBoxRole, *const NSAccessibilityImageRole, *const NSAccessibilityLayoutAreaRole,
-    *const NSAccessibilityLinkRole, *const NSAccessibilityPriorityKey, *const NSAccessibilitySecureTextFieldSubrole, *const NSAccessibilitySliderRole,
-    *const NSAccessibilityStaticTextRole, *const NSAccessibilityTextFieldRole, *const NSAccessibilityTextLinkSubrole,
-    *const NSAccessibilityUIElementDestroyedNotification, *const NSAccessibilityUnknownRole, *const NSAccessibilityValueChangedNotification,
-    *const NSAccessibilityWindowRole, *const NSPasteboardTypeFileURL, *const NSPasteboardTypeString,
-    *const NSWindowDidEndLiveResizeNotification, *const NSWindowDidEnterFullScreenNotification, *const NSWindowDidExitFullScreenNotification,
-    *const NSWindowWillStartLiveResizeNotification, *const NSWorkspaceActiveSpaceDidChangeNotification;
-extern NSString *NSCalibratedRGBColorSpace, *NSViewBoundsDidChangeNotification, *NSViewFrameDidChangeNotification, *NSWindowDidMoveNotification,
-    *NSWindowWillMoveNotification, *NSWorkspaceSessionDidBecomeActiveNotification, *NSWorkspaceSessionDidResignActiveNotification;
-NSString *NSAccessibilityRoleDescription(NSString *role, NSString *subrole);
-void NSAccessibilityPostNotification(id element, NSString *notification);
-void NSAccessibilityPostNotificationWithUserInfo(id element, NSString *notification, NSDictionary *userInfo);
-NSInteger NSRunInformationalAlertPanel(NSString *title, NSString *msgFormat, NSString *defaultButton, NSString *alternateButton, NSString *otherButton, ...) NS_FORMAT_FUNCTION(2,6);
+extern NSString *const NSPasteboardTypeString;
+extern NSString *NSWindowDidMoveNotification;
 
 typedef NS_OPTIONS(NSUInteger, NSWindowStyleMask) { NSWindowStyleMaskBorderless = 0, NSWindowStyleMaskTitled = 1, NSWindowStyleMaskClosable = 2, NSWindowStyleMaskMiniaturizable = 4, NSWindowStyleMaskResizable = 8, NSWindowStyleMaskFullScreen = 1 << 14 };
 typedef NS_ENUM(NSUInteger, NSBackingStoreType) { NSBackingStoreBuffered = 2 };

@@ -20,16 +20,12 @@ static double PanelFPS(void) {
     }
     return fps > 0 ? fps : 60;
 }
-// Capped (the loader's SHACK_FRAME_CAP, then ShackCVSetFrameRate), the cap is the display the game sees and the rate the
+// Capped (ShackCVSetFrameRate), the cap is the display the game sees and the rate the
 // link asks the panel for, as Madeira's ProMotion intent does: with the link at 120 the panel stayed at 120 and a 40 fps
 // cap had to hit every third refresh, which a finger on the touch controls broke for a third of the frames (Jackal,
 // 2026-10-03). Running links follow a new cap at their next tick (the island menu changes it mid-game).
-static _Atomic double gCap = -1;   // fps; 0 = the panel's maximum, -1 = SHACK_FRAME_CAP not read yet
-static double CapFPS(void) {
-    if (gCap < 0) { const char *cap = getenv("SHACK_FRAME_CAP"); gCap = cap && atoi(cap) > 0 ? atoi(cap) : 0; }
-    return gCap;
-}
-static double MaxFPS(void) { double cap = CapFPS(); return cap > 0 ? cap : PanelFPS(); }
+static _Atomic double gCap;   // fps; 0 = the panel's maximum
+static double MaxFPS(void) { double cap = gCap; return cap > 0 ? cap : PanelFPS(); }
 
 static mach_timebase_info_data_t Timebase(void) {
     static mach_timebase_info_data_t tb; static dispatch_once_t once;
@@ -43,7 +39,7 @@ static mach_timebase_info_data_t Timebase(void) {
 // (2026-10-04). Exported so libShackCG reports the same number without linking us.
 static _Atomic double gMeasuredFPS;
 __attribute__((visibility("default"))) double ShackCVRefreshRate(void) {
-    double cap = CapFPS(), m = gMeasuredFPS;
+    double cap = gCap, m = gMeasuredFPS;
     return cap > 0 ? cap : m > 0 ? m : PanelFPS();
 }
 
@@ -80,7 +76,7 @@ static _Atomic uint64_t gTickCount;   // callbacks made, for the host's power li
     CVDisplayLinkOutputCallback cb = _callback;
     if (!atomic_load(&_running) || !cb) return;
     double period = link.targetTimestamp - link.timestamp;
-    if (period > 0 && CapFPS() == 0) gMeasuredFPS = round(1 / period);
+    if (period > 0 && gCap == 0) gMeasuredFPS = round(1 / period);
     if (period <= 0) period = 1.0 / ShackCVRefreshRate();
     uint64_t host = mach_absolute_time(), periodNs = (uint64_t)(period * 1e9);
     CVTimeStamp now = {0};
@@ -181,7 +177,7 @@ CVTime CVDisplayLinkGetNominalOutputVideoRefreshPeriod(CVDisplayLinkRef l) {
     return (CVTime){ .timeValue = llround(1e6 / ShackCVRefreshRate()), .timeScale = 1000000, .flags = 0 };
 }
 
-// ponytail: no OpenGL on iOS (libShackOpenGL fails every context), so the GL texture cache never gets made.
+// ponytail: no GL texture cache: every creation fails.
 typedef void *CVOpenGLTextureCacheRef, *CVOpenGLTextureRef;
 CVReturn CVOpenGLTextureCacheCreate(CFAllocatorRef a, CFDictionaryRef cacheAttrs, void *cglContext, void *cglPixelFormat,
                                     CFDictionaryRef textureAttrs, CVOpenGLTextureCacheRef *cacheOut) {

@@ -30,20 +30,11 @@ static void ScreenMetrics(CGSize *points, CGFloat *scale) {
     *points = b.size; *scale = sc;
 }
 
-// ponytail: 60 until the main thread has answered once; refresh-rate changes are not tracked.
-static double MaxFPS(void) {
-    static _Atomic double fps;
-    if (fps == 0) {
-        void (^read)(void) = ^{ fps = MainUIScreen().maximumFramesPerSecond; };
-        if (NSThread.isMainThread) read(); else dispatch_async(dispatch_get_main_queue(), read);
-    }
-    return fps > 0 ? fps : 60;
-}
-// Same number CVDisplayLink reports (libShackCV measures the real tick rate); screen maximum if CV isn't loaded.
+// The number CVDisplayLink reports: libShackCV measures the real tick rate, and is loaded wherever this shim is.
 static double RefreshRate(void) {
     static double (*cv)(void); static dispatch_once_t once;
     dispatch_once(&once, ^{ cv = (double (*)(void))dlsym(RTLD_DEFAULT, "ShackCVRefreshRate"); });
-    return cv ? cv() : MaxFPS();
+    return cv ? cv() : 60;
 }
 
 @interface ShackDisplayMode : NSObject

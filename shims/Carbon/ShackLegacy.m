@@ -1,6 +1,6 @@
 // Carbon Event Manager, Apple Events, File Manager (FSRef), Launch Services and Unicode Utilities calls that macOS games
 // of 2016 still make next to their Cocoa code. iOS has none of them, and no other process to talk to: events never
-// arrive, Apple Event handlers are accepted and never called, FSRefs are not modelled (a lookup fails as "not found").
+// arrive, Apple Event handlers are accepted and never called. FSRefs are ShackCarbon.m's.
 // Feral Interactive's launcher (BioShock Remastered) polls ReceiveNextEvent and installs Apple Event handlers.
 #import <CoreFoundation/CoreFoundation.h>
 #import <Foundation/Foundation.h>
@@ -31,15 +31,14 @@ Boolean GetColor(int32_t where, const unsigned char *prompt, const void *inColor
 int16_t AEInstallEventHandler(UInt32 eventClass, UInt32 eventID, void *handler, long refcon, Boolean isSysHandler) { return 0; }
 int16_t AERemoveEventHandler(UInt32 eventClass, UInt32 eventID, void *handler, Boolean isSysHandler) { return 0; }
 
-// FSRefs are ShackCarbon.m's (a tag and an index into a table of paths); these calls build on them. ponytail: no volumes,
-// no catalog info beyond a ref's parent, no alias resolution.
+// FSRefs are ShackCarbon.m's (a tag and an index into a table of paths); these calls build on them. ponytail: one volume,
+// no alias resolution.
 extern void ShackFSRefMake(NSString *path, void *out);
 extern NSString *ShackFSRefPath(const void *ref);
 int32_t FSCompareFSRefs(const void *a, const void *b) {
     NSString *pa = ShackFSRefPath(a), *pb = ShackFSRefPath(b);
     return pa && [pa isEqual:pb] ? 0 : -1417;   // errFSRefsDifferent
 }
-// Only the parent of an FSRef is answered (Feral's launcher walks up from its bundle); the rest of the record stays zero.
 // macOS's FSCatalogInfo (CarbonCore Files.h, pack 2); m32 converts the i386 one (permissions 4 bytes shorter).
 #pragma pack(push, 2)
 typedef struct { UInt16 high; UInt32 low; UInt16 fraction; } ShackUTCDateTime;   // seconds since 1904, UTC

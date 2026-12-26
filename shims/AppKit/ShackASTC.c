@@ -37,7 +37,6 @@ static void tritsOf(int T, int t[5]) {
     else { t[2] = (C >> 4) & 1; t[1] = (C >> 2) & 3; t[0] = C & 3; }
     t[3] = t3; t[4] = t4;
 }
-int ShackASTCTritsOf(int T, int t[5]) { tritsOf(T, t); return 0; }   // the test compares this with astcenc's table
 
 static void init(void) {
     for (int T = 255; T >= 0; T--) {

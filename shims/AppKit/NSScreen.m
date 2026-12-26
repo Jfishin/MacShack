@@ -14,7 +14,7 @@ static UIScreen *ShackUIScreen(void) { return ((UIWindowScene *)UIApplication.sh
 - (NSRect)rectValue { return self.CGRectValue; }
 @end
 
-@implementation NSScreen { CGRect _frame; CGFloat _scale, _native, _glScale; NSInteger _fps; BOOL _ready; }
+@implementation NSScreen { CGRect _frame; CGFloat _scale, _native, _glScale; BOOL _ready; }
 SHACK_SAFETY_NET
 // A non-Retina GL surface's scale (NSView.m): 1, as in AppKit, until the game switches the display to a mode
 // (CGDisplaySetDisplayMode, ShackCG.m sets it).
@@ -30,7 +30,7 @@ SHACK_SAFETY_NET
     if (!s->_ready) ShackMainSync(^{
         if (s->_ready) return;
         UIScreen *u = ShackUIScreen(); CGSize b = u.bounds.size; s->_frame = CGRectMake(0, 0, MAX(b.width, b.height), MIN(b.width, b.height));   // ponytail: games are landscape-only
-        s->_scale = s->_native = u.nativeScale; s->_fps = u.maximumFramesPerSecond; s->_ready = s->_scale > 0;
+        s->_scale = s->_native = u.nativeScale; s->_ready = s->_scale > 0;
         const char *e = getenv("SHACK_RENDER_SCALE");   // the loader's per-game render scale; only ever lowers it
         if (e && atof(e) > 0 && atof(e) < s->_scale) s->_scale = atof(e);
         CGSize virtualSize;
@@ -58,7 +58,7 @@ SHACK_SAFETY_NET
 - (NSInteger)maximumFramesPerSecond {
     static double (*cv)(void); static dispatch_once_t once;
     dispatch_once(&once, ^{ cv = (double (*)(void))dlsym(RTLD_DEFAULT, "ShackCVRefreshRate"); });
-    return cv ? lround(cv()) : _fps;
+    return cv ? lround(cv()) : 60;
 }
 - (NSString *)localizedName { return @"iPhone"; }
 - (id)colorSpace { return nil; }
@@ -68,10 +68,10 @@ SHACK_SAFETY_NET
              @"NSDeviceResolution": [NSValue valueWithCGSize:CGSizeMake(72 * _scale, 72 * _scale)], @"NSDeviceIsScreen": @"YES",
              @"NSDeviceBitsPerSample": @8, @"NSDeviceColorSpaceName": @"NSCalibratedRGBColorSpace"};
 }
-// The render scale for what starts next (the Steam client's UI, then a game it starts in this process; the host sets it
-// back when the game ends): the backing scale every window and view reports from now on. 0 = the panel's own; never
-// above it. ponytail: no backing-change notifications, so a running guest keeps the scale it started with (layers
-// already attached keep their contentsScale).
+// The render scale for what starts next (the Steam client's UI, host/ShackLoader.m; a game has SHACK_RENDER_SCALE, above):
+// the backing scale every window and view reports from now on. 0 = the panel's own; never above it. ponytail: no
+// backing-change notifications, so what runs keeps the scale it started with (layers already attached keep their
+// contentsScale).
 - (void)shack_setRenderScale:(CGFloat)scale {
     if (!_ready || ShackVirtualDisplaySize(NULL)) return;
     _scale = scale > 0 && scale < _native ? scale : _native;

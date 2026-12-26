@@ -68,7 +68,7 @@ static UIWindow *GameUIWindow(void) {
     return scene.windows.firstObject ?: scene.keyWindow;
 }
 // The window that fills the screen; every other one is occluded, as AppKit reports a window under a full-screen one.
-// Chromium (Steam's UI) stops drawing its page while its window is occluded, so Big Picture idles behind a game.
+// Chromium (Steam's UI) stops drawing its page while its window is occluded.
 static __unsafe_unretained NSWindow *gOwner;   // always in gFront (which keeps it) or nil; main thread writes
 // The app is off the screen (iOS background: another app, e.g. MacShack Play, has it): every window is occluded, as a
 // Mac window behind another app's full-screen one. Chromium then stops drawing, which iOS would refuse the GPU for anyway.
@@ -102,8 +102,8 @@ static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its
         else if (gOwner == self) { gOwner = nil; TellOcclusion(@[self]); }
     });
     if (!next || NSApp.keyWindow != self) return;
-    // Key status and its observers belong to the next window's thread: a game Steam started quits on its own thread, and
-    // Chromium (Steam's windows) checks that it hears NSWindowDidBecomeKey on the main thread.
+    // Key status and its observers belong to the next window's thread: steam_osx orders its windows out on its own thread,
+    // and Chromium (Steam's windows) checks that it hears NSWindowDidBecomeKey on the main thread.
     if (next.shack_mainThreadWindow && !NSThread.isMainThread) dispatch_async(dispatch_get_main_queue(), ^{ [next makeKeyWindow]; });
     else [next makeKeyWindow];
 }

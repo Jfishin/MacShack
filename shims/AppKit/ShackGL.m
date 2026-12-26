@@ -1,9 +1,9 @@
-// Desktop OpenGL for GLFW guests (raylib: Sly Cooper) on OpenGL ES 3, opt-in with SHACK_OPENGL=1
-// (`--shack-env=SHACK_OPENGL=1` in the game's .args). Without it every pixel format and context fails to exist, so
-// SDL2 and Unity keep taking their Metal paths. An EAGL context renders into a CAEAGLLayer on the view; framebuffer
-// 0 means that layer. GLFW finds the gl* functions through the OpenGL bundle, which ShackHooks.m routes to
-// ShackGLGetProcAddress. ponytail: only what raylib's GL 3.3 path needs is translated (GLSL 330 → 300 es, double
-// depth calls, the RGBA swizzle, FBO 0); add translations when another guest's GL log shows errors.
+// Desktop OpenGL on OpenGL ES 3, on with SHACK_OPENGL=1 (host/ShackGameLaunch.m's ShackDrawsWithOpenGL, AutoConfig.swift
+// or a game's .args). Without it every pixel format and context fails to exist, so SDL2 and Unity keep taking their Metal
+// paths. An EAGL context renders into a CAEAGLLayer on the view; framebuffer 0 means that layer. Games find the gl*
+// functions through the OpenGL bundle (host/ShackHooks.m) or link them (shims/OpenGL/ShackOpenGL.c); both end in
+// ShackGLGetProcAddress. Shaders and legacy calls are ShackGLLegacy.m's. ponytail: add translations when a game's GL log
+// shows errors.
 #define GLES_SILENCE_DEPRECATION 1
 #import "ShackAppKit.h"
 #import <OpenGLES/EAGL.h>
@@ -162,7 +162,7 @@ static const GLubyte *shack_glGetString(GLenum name) {
     if (name == GL_EXTENSIONS) return ShackGLLegacyExtensions();   // desktop names ShackGLLegacy.m stands behind
     return glGetString(name);
 }
-static void shack_glShaderSource(GLuint shader, GLsizei count, const GLchar *const *strings, const GLint *lengths) {
+void ShackGLShaderSource(GLuint shader, GLsizei count, const GLchar *const *strings, const GLint *lengths) {
     NSMutableData *all = [NSMutableData data];
     for (GLsizei i = 0; i < count; i++)
         [all appendBytes:strings[i] length:lengths && lengths[i] >= 0 ? (size_t)lengths[i] : strlen(strings[i])];
@@ -232,9 +232,6 @@ int ShackCGLDescribeRenderer(int prop, GLint *value) {
 }
 int ShackCGLEnabled(void) { return enabled(); }
 
-void ShackGLShaderSource(GLuint shader, GLsizei count, const GLchar *const *strings, const GLint *lengths) {
-    shack_glShaderSource(shader, count, strings, lengths);   // glShaderSourceARB (ShackGLLegacy.m)
-}
 static void shack_glClearDepth(double d) { glClearDepthf((GLfloat)d); }
 static void shack_glDepthRange(double n, double f) { glDepthRangef((GLfloat)n, (GLfloat)f); }
 static void shack_glBindFramebuffer(GLenum target, GLuint fb) { glBindFramebuffer(target, fb ? fb : tLayerFBO); }
@@ -333,7 +330,7 @@ static void shack_glTexStorage2D(GLenum t, GLsizei l, GLenum f, GLsizei w, GLsiz
 static void shack_glTexStorage3D(GLenum t, GLsizei l, GLenum f, GLsizei w, GLsizei h, GLsizei dp) {
     f = ShackBCStorageFormat(f); noteTex(t, f); glTexStorage3D(t, l, f, w, h, dp);
 }
-// S3TC/RGTC uploads, decoded on the CPU (ShackGLTexture.m); other compressed formats pass through.
+// S3TC/RGTC uploads, converted in ShackGLTexture.m; other compressed formats pass through.
 static void shack_glCompressedTexImage2D(GLenum t, GLint l, GLenum f, GLsizei w, GLsizei h, GLint b, GLsizei n, const void *d) {
     if (!ShackBCCompressedTexImage2D(t, l, f, w, h, n, d)) glCompressedTexImage2D(t, l, f, w, h, b, n, d);
     else if (!l) noteTex(t, ShackBCStorageFormat(f));
@@ -467,7 +464,7 @@ BOOL ShackGLDrvOn(void); void *ShackGLDrvProc(const char *name);   // ShackGLDrv
 void *ShackGLGetProcAddress(const char *name) {
     if (ShackGLDrvOn()) return ShackGLDrvProc(name);
     static const struct { const char *name; void *fn; } own[] = {
-        {"glGetString", shack_glGetString}, {"glShaderSource", shack_glShaderSource}, {"glClearDepth", shack_glClearDepth},
+        {"glGetString", shack_glGetString}, {"glShaderSource", ShackGLShaderSource}, {"glClearDepth", shack_glClearDepth},
         {"glDepthRange", shack_glDepthRange}, {"glBindFramebuffer", shack_glBindFramebuffer},
         {"glTexParameteriv", shack_glTexParameteriv}, {"glTexImage2D", shack_glTexImage2D}, {"glTexSubImage2D", shack_glTexSubImage2D}, {"glTexImage3D", shack_glTexImage3D},
         {"glTexStorage2D", shack_glTexStorage2D}, {"glTexStorage3D", shack_glTexStorage3D}, {"glRenderbufferStorage", shack_glRenderbufferStorage},

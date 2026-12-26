@@ -1,6 +1,6 @@
 #import "ShackAppKit.h"
 /// The UIView that backs an NSWindow. Touches become mouse events, hardware keys become key events,
-/// both delivered to the window's responder chain on the main thread.
+/// both delivered to the window's responder chain on its app thread (NSApplication's shack_deliver:).
 @interface ShackHostView : UIView
 @property (nonatomic, weak) NSWindow *nsWindow;
 /// Attach guest content; an opt-in virtual desktop is fitted inside the physical host.

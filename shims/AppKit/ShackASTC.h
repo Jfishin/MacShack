@@ -10,8 +10,6 @@ extern "C" {
 void ShackASTCFromBC1(const uint8_t bc[8], int rgbaVariant, uint8_t out[16]);
 // bc: one 16-byte BC3 block.
 void ShackASTCFromBC3(const uint8_t bc[16], uint8_t out[16]);
-// The five trits a packed trit byte stands for (test hook).
-int ShackASTCTritsOf(int T, int t[5]);
 #ifdef __cplusplus
 }
 #endif

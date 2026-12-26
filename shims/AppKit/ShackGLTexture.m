@@ -1,7 +1,7 @@
 // Desktop compressed textures on OpenGL ES: iOS's GL has ASTC and PVRTC but none of S3TC/RGTC, which desktop GL
 // games upload as a matter of course (Unity's desktop build: DXT1/DXT5 everywhere; GPU support is assumed, so the
-// textures stayed black). ShackGL.m sends storage requests and compressed uploads of those formats here: storage is
-// allocated in the decoded format, and each upload is decoded on the CPU and uploaded as plain pixels.
+// textures stayed black). ShackGL.m sends storage requests and compressed uploads of those formats here: DXT1 and
+// DXT5 become ASTC blocks (ShackASTC.c), the others are decoded on the CPU and uploaded as plain pixels.
 // ponytail: BC1-BC5 only; BC7/BC6H (BPTC) are logged once. Unity decompresses BC6H itself when told it is missing.
 #define GLES_SILENCE_DEPRECATION 1
 #import <Foundation/Foundation.h>
