@@ -1,5 +1,4 @@
 #import "ShackAppKit.h"
-#import <pthread.h>
 #import "ShackHostView.h"
 #import <objc/message.h>
 

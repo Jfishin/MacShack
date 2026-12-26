@@ -11,7 +11,6 @@
 #import "ShackHooks.h"
 #import "ShackInstaller.h"
 #import <objc/message.h>
-#import <pthread.h>
 #import <spawn.h>
 #import <sys/event.h>
 #import "ShackSteamProbe.h"

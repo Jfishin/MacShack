@@ -4,7 +4,6 @@
 #import <pthread.h>
 #import <signal.h>
 #import <dlfcn.h>
-#import <mach-o/dyld.h>
 #import <os/proc.h>
 #import "ShackWatch.h"
 #import "ShackSwap.h"

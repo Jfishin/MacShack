@@ -1,6 +1,5 @@
 #import "ShackSteamWeb.h"
 #import "ShackPlay.h"
-#import <fcntl.h>
 #import <unistd.h>
 #if TARGET_OS_IOS
 #import "ShackHooks.h"

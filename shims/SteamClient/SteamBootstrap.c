@@ -11,7 +11,6 @@
 #include <dlfcn.h>
 #include <errno.h>
 #include <mach/mach.h>
-#include <os/log.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -21,7 +20,6 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <dirent.h>
-#include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 
 // <servers/bootstrap.h> is not in the iOS SDK; libxpc exports these as on macOS.

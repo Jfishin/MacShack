@@ -1,7 +1,6 @@
 #import "ShackPython.h"
 #import <Python/Python.h>
 #import <TargetConditionals.h>
-#import <fcntl.h>
 #import <pthread.h>
 #import <stdatomic.h>
 
