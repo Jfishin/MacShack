@@ -188,6 +188,7 @@ targets:
       - path: host/ShackMetal.m
       - path: host/ShackWatch.m
       - path: host/GuestArguments.swift
+      - path: host/ShackDrive.m   # the external drive's folder, opened by each app
       - path: host/ShackHome.m   # the shared home: Library folders linked into the App Group
       - path: host/ShackPrep.m   # the host libraries AArchX's bridged calls open
     entitlements:

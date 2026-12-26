@@ -1,10 +1,12 @@
 #import "MadeiraEngine.h"
 #import "MacShackPlay-Swift.h"
 #import "PlayActions.h"
+#import "PlayDrive.h"
 #import "PlayInput.h"
 #import "PlayOptions.h"
 #import "PlaySetup.h"
 #import "PlaySteam.h"
+#import "ShackDrive.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
 #import "ShackHooks.h"
@@ -28,8 +30,9 @@
 // MacShack Play: the frontmost app games run in, so they get Game Mode (8 GB, CPU/GPU priority) while
 // MacShack keeps Steam running in the background (docs/windows-games.md).
 // MacShack (host/ShackPlay.m) opens <its bundle id>.play://run?exe=... (a Windows program with Madeira's engine,
-// play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`) or ://mac?name=N (a Mac game MacShack
-// prepared, host/ShackPlayMac.m). Either way Play meets MacShack through their App Group's Mach service and has it start
+// play/MadeiraEngine.m), ://probe?minutes=N (the bridge checks, `--play-probe`), ://mac?name=N (a Mac game MacShack
+// prepared, host/ShackPlayMac.m) or ://drive (the external drive's folder is chosen here too, host/ShackDrive.h; no program).
+// Either way Play meets MacShack through their App Group's Mach service and has it start
 // JIT for this pid, reports to Documents/Logs/play-<mode>.txt and the App Group's play-<mode>-play.txt, then goes back to
 // MacShack and exits once iOS moves it to the background, so each program gets a fresh process. Play ends through
 // ShackExitProcess: once a Mac game's hooks are in, a plain exit is the game's.
@@ -585,12 +588,27 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
     };
 }
 
+// A game on the external drive (query drive): Play's own access to it, before anything reads the game. NO: MacShack is told.
+static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queue
+    if (!query[@"drive"]) return YES;
+    NSError *error = nil;
+    NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
+    NSURL *drive = group ? [ShackDrive openInGroup:group play:YES error:&error] : nil;
+    char real[PATH_MAX];
+    note(@"external drive: %@%@", drive.path ?: error.localizedDescription, !drive || realpath(drive.fileSystemRepresentation, real) ? @"" : @" (realpath can't follow it)");
+    if (drive) return YES;
+    if (meetMacShack()) reportExit(ENODEV);
+    backToMacShack();
+    return NO;
+}
+
 static void keepRunning(void);
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     // Before anything asks MadeiraEngineDirectory: which engine this run loads.
     if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
     note(@"MacShack Play: %@ (pid %d), MacShack is %@, engine %@", query[@"exe"], getpid(), g_macshack, MadeiraEngineDirectory().lastPathComponent);
-    copyIn(@"copy-in", [query[@"install"] stringByDeletingLastPathComponent]);
+    if (!openDrive(query)) return;
+    if (!query[@"drive"]) copyIn(@"copy-in", [query[@"install"] stringByDeletingLastPathComponent]);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
     NSString *exe = query[@"exe"] ?: @"cube-x64.exe", *resultName = query[@"result"];
     if ((resultName.length && !plainName(resultName)) || (![exe hasPrefix:@"/"] && !plainName(exe))) {
@@ -875,6 +893,7 @@ static void loadShims(void) {
 // reported to MacShack, then back.
 static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     note(@"MacShack Play: Mac game %@ (pid %d), MacShack is %@", query[@"name"], getpid(), g_macshack);
+    if (!openDrive(query)) return;   // before the splash, which shows the game's icon
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];   // before the hello: the splash needs the note
     NSDictionary *launch = g_group ? [NSDictionary dictionaryWithContentsOfURL:[g_group URLByAppendingPathComponent:@"Launch/current.plist"]] : nil;
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
@@ -962,11 +981,23 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     });
 }
 
+// The external drive's folder, chosen here too (ShackDrive.h). 0: done; ECANCELED: not.
+static void setUpDrive(NSString *folder) {   // g_queue
+    note(@"MacShack Play: the external drive's folder, chosen in MacShack: %@", folder);
+    if (!meetMacShack() || !g_group) { backToMacShack(); return; }
+    say(@"Tap Open to let your games use this folder.");
+    dispatch_async(dispatch_get_main_queue(), ^{
+        PlayDriveChoose(g_view.window.rootViewController, g_group, folder, ^(int status, NSString *line) {
+            dispatch_async(g_queue, ^{ note(@"%@", line); reportExit(status); backToMacShack(); });
+        });
+    });
+}
+
 static void start(UIOpenURLContext *context) {   // main queue: one program per process
     static BOOL started;
     NSURL *url = context.URL;
     NSString *mode = url.host;
-    if (started || !([mode isEqualToString:@"probe"] || [mode isEqualToString:@"run"] || [mode isEqualToString:@"mac"] || [mode isEqualToString:@"back"])) return;
+    if (started || !([mode isEqualToString:@"probe"] || [mode isEqualToString:@"run"] || [mode isEqualToString:@"mac"] || [mode isEqualToString:@"back"] || [mode isEqualToString:@"drive"])) return;
     // iOS sets sourceApplication only for apps of the same team: MacShack opens Play for runs, so another app (or none
     // iOS names) gets nothing, and a program never starts from a link elsewhere. A bare <id>.play:// (no mode) only
     // shows the home, from anyone.
@@ -987,6 +1018,8 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     } else if ([mode isEqualToString:@"back"]) {
         g_status.text = @"Opening Steam…";
         dispatch_async(g_queue, ^{ bounce(); });
+    } else if ([mode isEqualToString:@"drive"]) {
+        dispatch_async(g_queue, ^{ setUpDrive(query[@"folder"]); });
     } else if ([mode isEqualToString:@"mac"]) {
         g_status.hidden = YES;   // the game's window replaces this view; the island menu's own window brings controls later
         dispatch_async(g_queue, ^{ runMacGame(query); });
@@ -1088,6 +1121,8 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 }
 - (void)sceneDidEnterBackground:(UIScene *)scene {
     atomic_store(&g_background, true);
+    // Left in the middle of choosing the drive's folder: suspended, Play would keep MacShack waiting.
+    if (!g_finished && [g_mode isEqualToString:@"drive"]) { dispatch_sync(g_queue, ^{ reportExit(ECANCELED); }); endPlay(); }
     if (!g_finished && !g_noStart) return;   // noStart: the player leaves the message; suspended, Play would miss the next start
     endPlay();
 }
