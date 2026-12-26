@@ -388,6 +388,10 @@ import SwiftUI
         await plays("Mole", "Deep/Down/Mole/Mole.exe")
         pick("in/Mine/Tower.app")
         await plays("Tower.app", "Tower.app")
+        write("in/Yours/Comet/bin/Comet.exe", exe()); write("in/Yours/Comet/data/a")     // the same name in the other folder: a game of its own
+        pick("in/Yours/Comet/bin/Comet.exe")
+        await plays("Comet 2", "Comet/bin/Comet.exe")
+        expect(app.windowsGames[game("Comet")]?.drive?.library == "one" && app.windowsGames[game("Comet 2")]?.drive?.library == "two", "each in its own folder")
         pick("in/Mine/Hive")
         await asked("Which one do you want to add?", "", ["Ant.exe", "Bee.exe"], tap: 1)
         await plays("Bee", "Hive/Bee/Bee.exe")
@@ -403,20 +407,20 @@ import SwiftUI
         let copy = ["Copy to This Device"]
         write("in/Mine 2/Far.exe", exe())
         pick("in/Mine 2/Far.exe")
-        await asked("“Far.exe” will be copied to this device", "It isn't in the folder chosen in Settings > External Drive. To play it from the drive instead, move it into that folder, or choose a folder that holds it.", copy)
+        await asked("“Far.exe” will be copied to this device", "It isn't in a folder chosen in Settings > External Drive. To play it from the drive instead, add the folder that holds it there, or move it into one that is there.", copy)
         await nothing("Far")
         pick("in/Mine 2/Far.exe")
-        await asked("“Far.exe” will be copied to this device", "It isn't in the folder chosen in Settings > External Drive. To play it from the drive instead, move it into that folder, or choose a folder that holds it.", copy, tap: 0)
+        await asked("“Far.exe” will be copied to this device", "It isn't in a folder chosen in Settings > External Drive. To play it from the drive instead, add the folder that holds it there, or move it into one that is there.", copy, tap: 0)
         await done()
         expect(app.windowsGames[game("Far")]?.alone == true && app.windowsGames[game("Far")]?.drive == nil, "copied: \(app.windowsGames)")
         bigZip("in/Mine/Whale.zip", exe())
         pick("in/Mine/Whale.zip")
-        await asked("“Whale.zip” will be copied to this device", "A .zip is unpacked on this device. To play from the drive instead, unpack it there with a computer, into the folder chosen in Settings > External Drive, then add the game's folder.", copy)
+        await asked("“Whale.zip” will be copied to this device", "A .zip is unpacked on this device. To play from the drive instead, unpack it there with a computer, into a folder chosen in Settings > External Drive, then add the game's folder.", copy)
         await nothing("Whale")
         AppModel.hasFolder = false
         pick("in/Mine/Comet/bin/Comet.exe")
         await asked("“Comet.exe” needs its other files", "It looks for SDL2.dll beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip.", ["Choose Folder or .zip", "Add Anyway"], tap: 1)
-        await asked("“Comet.exe” will be copied to this device", "To play it from the drive instead, first choose the folder that holds your games in Settings > External Drive.", copy)
+        await asked("“Comet.exe” will be copied to this device", "To play it from the drive instead, first add the folder that holds your games in Settings > External Drive.", copy)
         await done()
         // Files on this device are none of this
         AppModel.hasDrive = false
@@ -496,19 +500,21 @@ import SwiftUI
     var error: String? { didSet { said += 1 } }
     private(set) var said = 0
     var ended = false
-    var driveState = ShackDriveState.none
-    var driveStatus = ""
-    var scansDrive = false
+    var driveScans = Set<String>()
     @ObservationIgnored var pinned = Set<String>()
     func isAway(_ game: URL) -> Bool { false }
-    // The external drive: in/ is another volume while hasDrive says so, and in/Mine its folder while hasFolder does
-    @ObservationIgnored var driveURL: URL?
+    // The external drives: in/ is another volume while hasDrive says so; its folders in/Mine and in/Yours are chosen while
+    // hasFolder does, and before them one whose drive is away.
     nonisolated(unsafe) static var hasDrive = false, hasFolder = false
+    static let folders = ["gone": "in/Gone", "one": "in/Mine", "two": "in/Yours"]
+    var driveRoots: [FileRoots.Drive] {
+        !Self.hasFolder ? [] : ["gone", "one", "two"].map { .init(library: $0, name: $0, url: AddGameCheck.base.appendingPathComponent(Self.folders[$0]!, isDirectory: true), away: $0 == "gone") }
+    }
     nonisolated static func isExternal(_ url: URL) -> Bool { hasDrive }
-    nonisolated static func openDrive() -> URL? { hasFolder ? AddGameCheck.base.appendingPathComponent("in/Mine", isDirectory: true) : nil }
-    func addFromDrive(_ path: String, keep: Bool = false, done: @escaping (URL) -> Void) {
+    nonisolated static func openDrive(_ library: String) -> URL? { hasFolder && library != "gone" ? AddGameCheck.base.appendingPathComponent(folders[library]!, isDirectory: true) : nil }
+    func addFromDrive(_ path: String, in library: String, keep: Bool = false, done: @escaping (URL) -> Void) {
         do {
-            done(try LocalGames.add(path, on: .init(folder: Self.openDrive()!, library: "one", engine: nil, group: WindowsSetup.group!,
+            done(try LocalGames.add(path, on: .init(folder: Self.openDrive(library)!, library: library, engine: nil, group: WindowsSetup.group!,
                                                     games: Self.documents.appendingPathComponent("Games")) { _ in (false, false) }, keep: keep))
         } catch { self.error = error.localizedDescription }
     }

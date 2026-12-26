@@ -748,7 +748,7 @@ import zlib
         func query() -> [String: String]? { LocalGames.query(at: shifter, drive: drive, engine: "", screen: "", fps: "") }
         func isRight(_ what: String) {
             let q = query(), at = drive.path + "/Shifter"
-            check(q?["exe"] == at + "/bin/Shifter.exe" && q?["install"] == at && q?["workdir"] == at + "/bin" && q?["compat"] == shifter.path && q?["drive"] == "1", "\(what): \(q ?? [:])")
+            check(q?["exe"] == at + "/bin/Shifter.exe" && q?["install"] == at && q?["workdir"] == at + "/bin" && q?["compat"] == shifter.path && q?["drive"] == "one", "\(what): \(q ?? [:])")
             check(LocalGames.program(of: dash, drive: drive) == drive.path + "/Dash/Dash.app", "\(what): \(LocalGames.program(of: dash, drive: drive) ?? "none")")
         }
         isRight("a game on the drive")

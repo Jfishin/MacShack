@@ -8,15 +8,21 @@ import Foundation
 struct FileRoots: Equatable {
     var container: URL
     var group: URL?
-    var drive: URL?          // the folder on the external drive (ShackDrive.h): where it is, or was before it was unplugged
-    var driveAway = false
+    var drives: [Drive] = []
 
-    // A path in that folder ("": the folder itself); nil: elsewhere. By the words alone: the drive may be slow, or gone.
-    func onDrive(_ url: URL) -> String? {
+    // A folder on an external drive (ShackDrive.h). url: where it is, or was before it was unplugged
+    struct Drive: Equatable { var library: String, name: String, url: URL, away = false }
+
+    // The one of those that a path is in, and its path there ("": the folder itself). By the words alone: a drive may be slow, or gone.
+    func onDrive(_ url: URL) -> (drive: Drive, path: String)? {
         func plain(_ path: String) -> String { path.hasPrefix("/private/") ? String(path.dropFirst(8)) : path }
-        guard let drive else { return nil }
-        let start = plain(drive.path), path = plain(url.path)
-        return path == start ? "" : path.hasPrefix(start + "/") ? String(path.dropFirst(start.count + 1)) : nil
+        let path = plain(url.path)
+        for drive in drives {
+            let start = plain(drive.url.path)
+            if path == start { return (drive, "") }
+            if path.hasPrefix(start + "/") { return (drive, String(path.dropFirst(start.count + 1))) }
+        }
+        return nil
     }
 }
 
@@ -103,7 +109,8 @@ enum FilesModel {
     // The root a path is under (the longest match), with its title.
     private static func root(of url: URL, roots: FileRoots) -> (title: String, path: String)? {
         let path = real(url)
-        let candidates = [("MacShack", roots.container), ("Shared", roots.group), (roots.drive?.lastPathComponent ?? "", roots.drive)].compactMap { t, u in u.map { (t, real($0)) } }
+        let drive = (roots.onDrive(url) ?? roots.onDrive(URL(fileURLWithPath: path)))?.drive     // no word to the others: one may hang
+        let candidates = [("MacShack", roots.container), ("Shared", roots.group), (drive?.name ?? "", drive?.url)].compactMap { t, u in u.map { (t, real($0)) } }
         return candidates.filter { path == $0.1 || path.hasPrefix($0.1 + "/") }.max { $0.1.count < $1.1.count }
     }
 
@@ -197,9 +204,9 @@ enum FilesModel {
             // + makes this folder for a Mac game too, which only passes through its .incoming
             if title == "Local Games", (try? fm.contentsOfDirectory(atPath: url.path))?.contains(where: { !$0.hasPrefix(".") }) != true { return nil }
             return FilePlace(title: title, symbol: symbol, url: url, section: section)
-        } + (roots.drive.map {   // unplugged too: it says so
-            [FilePlace(title: $0.lastPathComponent, symbol: roots.driveAway ? "externaldrive.badge.exclamationmark" : "externaldrive", url: $0, section: .locations)]
-        } ?? [])
+        } + roots.drives.map {   // unplugged ones too: they say so
+            FilePlace(title: $0.name, symbol: $0.away ? "externaldrive.badge.exclamationmark" : "externaldrive", url: $0.url, section: .locations)
+        }
     }
 
     // Wine prefixes under the App Group: folders with both drive_c and system.reg, down to `depth`, links not followed,

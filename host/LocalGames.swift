@@ -658,7 +658,7 @@ enum LocalGames {
         var query = ["exe": program, "install": install, "compat": game.path, "engine": engine, "options": options.joined(separator: " "),
                      "args": isGodot4(folder, parts.last!) ? "--rendering-driver opengl3" : ""]     // its default, Vulkan, isn't here
         if folder != install { query["workdir"] = folder }
-        if record.drive != nil { query["drive"] = "1" }     // Play opens it first
+        if let its = record.drive { query["drive"] = its.library }     // Play opens it first
         return query
     }
     private static func isGodot4(_ folder: String, _ file: String) -> Bool {

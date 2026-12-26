@@ -42,15 +42,18 @@ import Foundation
         check(DeskPin.kind(of: onDrive, .app) == .local, "a Mac game on the external drive")
         // The drive itself: programs only, by the path's words (nothing is there)
         var there = roots
-        there.drive = URL(fileURLWithPath: "/private/var/Drive/Games", isDirectory: true)
+        there.drives = [.init(library: "one", name: "Games", url: URL(fileURLWithPath: "/private/var/Drive/Games", isDirectory: true)),
+                        .init(library: "two", name: "Games 2", url: URL(fileURLWithPath: "/private/var/Other/Games", isDirectory: true))]
         func on(_ path: String, _ file: FileKind) -> DeskPin.Kind? { DeskPin.kind(of: URL(fileURLWithPath: path), file, roots: there) }
-        check(there.onDrive(URL(fileURLWithPath: "/var/Drive/Games/A/a.exe")) == "A/a.exe" && there.onDrive(there.drive!) == "" &&
+        check(there.onDrive(URL(fileURLWithPath: "/var/Drive/Games/A/a.exe"))?.path == "A/a.exe" && there.onDrive(there.drives[0].url)?.path == "" &&
+              there.onDrive(URL(fileURLWithPath: "/var/Other/Games/A/a.exe"))?.drive.library == "two" &&
               there.onDrive(URL(fileURLWithPath: "/var/Drive/Games 2/a.exe")) == nil, "a path on the drive, spelled either way")
         check(on("/var/Drive/Games/A/a.exe", .other) == .local && on("/private/var/Drive/Games/B/B.app", .app) == .local, "programs on the drive")
         check(on("/var/Drive/Games/A", .folder) == nil && on("/var/Drive/Games/A/a.txt", .text) == nil, "a folder there, a file")
         check(on("/var/Drive/Games/S/steamapps/common/T/t.exe", .other) == nil, "Steam's games there need Steam")
-        there.driveAway = true
+        there.drives[0].away = true
         check(on("/var/Drive/Games/A/a.exe", .other) == nil, "not while it is unplugged")
+        check(on("/var/Other/Games/A/a.exe", .other) == .local, "the other drive is there")
         check(DeskPin.kind(of: steam.appendingPathComponent("config/config.vdf"), .text) == nil, "a file is not pinned")
 
         // A Windows game: its folder, or any .exe in it.

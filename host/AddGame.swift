@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 
 // + in Local Games: Files, what has to be asked before a copy, the copy, and a Windows game's tile. LocalGames.swift knows
 // what was picked and where it goes; here is the order: pick, look, ask, copy, then a Mac game is prepared and a Windows game
-// has its tile. Nothing is written before the copy, and Cancel ends it anywhere. A game in the external drive's folder is not
-// copied: it is played from there (ExternalDrive.swift).
+// has its tile. Nothing is written before the copy, and Cancel ends it anywhere. A game in a folder on an external drive that
+// was chosen in Settings is not copied: it is played from there (ExternalDrive.swift).
 enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
     case needsFiles(URL, GameChoice.Program, WindowsProgram.Missing)
     case installer(URL, GameChoice.Program)
@@ -35,9 +35,9 @@ enum AddQuestion: Equatable {     // the URL: what was picked; the program in it
         case .taken(_, _, let there) where there.savesOnly: "They were kept when it was deleted. Use them, if this is the same game."
         case .taken: "Replace its files with the new ones? Its saves stay."
         case .which, .program: ""
-        case .copies(let picked, _, _) where picked.pathExtension.lowercased() == "zip": "A .zip is unpacked on this device. To play from the drive instead, unpack it there with a computer, into the folder chosen in Settings > External Drive, then add the game's folder."
-        case .copies(_, _, true): "It isn't in the folder chosen in Settings > External Drive. To play it from the drive instead, move it into that folder, or choose a folder that holds it."
-        case .copies: "To play it from the drive instead, first choose the folder that holds your games in Settings > External Drive."
+        case .copies(let picked, _, _) where picked.pathExtension.lowercased() == "zip": "A .zip is unpacked on this device. To play from the drive instead, unpack it there with a computer, into a folder chosen in Settings > External Drive, then add the game's folder."
+        case .copies(_, _, true): "It isn't in a folder chosen in Settings > External Drive. To play it from the drive instead, add the folder that holds it there, or move it into one that is there."
+        case .copies: "To play it from the drive instead, first add the folder that holds your games in Settings > External Drive."
         }
     }
 }
@@ -60,29 +60,29 @@ extension AppModel {
     func add(_ picked: URL, chosen: GameChoice.Program? = nil, program: GameChoice.Program? = nil, clash: LocalGames.Clash = .ask, copies: Bool = false) {
         guard !busy else { return }
         guard let group = WindowsSetup.group else { error = "MacShack has no App Group container: reinstall MacShack and MacShack Play."; return }
-        let mine = Adding(), tapped = tapped, known = driveURL != nil, engine = ShackWindowsGamesSetUp() ? group.appendingPathComponent("Windows/engine") : nil
+        let mine = Adding(), tapped = tapped, drives = driveRoots, engine = ShackWindowsGamesSetUp() ? group.appendingPathComponent("Windows/engine") : nil
         adding = mine
         preparing = true
         error = nil
         preparationStatus = "Looking at “\(picked.lastPathComponent)”…"
         Task {
-            let at = copies || clash != .ask ? .here : await offMain { Self.whereabouts(picked, known) }
+            let at = copies || clash != .ask ? .here : await offMain { Self.whereabouts(picked, drives) }
             guard adding === mine else { return }
             @MainActor func go(_ program: GameChoice.Program) async {
                 switch at {
                 case .here: await copy(picked, program, clash, group, mine)
-                case .inFolder(let path): play(path.isEmpty ? program.path : path + "/" + program.path)
+                case .inFolder(let library, let path): play(path.isEmpty ? program.path : path + "/" + program.path, library)
                 case .elsewhere(let hasFolder):
                     await ask(.copies(picked, program, hasFolder: hasFolder), mine)
                     if adding === mine { idle() }
                 }
             }
-            @MainActor func play(_ path: String) {
+            @MainActor func play(_ path: String, _ library: String) {
                 idle()
-                addFromDrive(path, keep: true) { _ in self.scanWindows() }
+                addFromDrive(path, in: library, keep: true) { _ in self.scanWindows() }
             }
             // One program there is looked at with what lies around it, as for a pin
-            if case .inFolder(let path) = at, picked.isExe || picked.pathExtension.lowercased() == "app" { return play(path) }
+            if case .inFolder(let library, let path) = at, picked.isExe || picked.pathExtension.lowercased() == "app" { return play(path, library) }
             if let program { return await go(program) }
             let found = await offMain { LocalGames.look(at: picked, engine: engine, tapped: tapped, chosen: chosen) }
             guard adding === mine else { return }   // cancelled meanwhile
@@ -103,19 +103,27 @@ extension AppModel {
         }
     }
 
-    // here: on this device (or the player has said to copy); inFolder: its path in the external drive's folder; elsewhere: on a
-    // drive, not in that folder or a .zip there. known: the drive was there just now. Without it a file of this device's would
-    // wait for a drive that is gone.
-    private enum Whereabouts { case here, inFolder(String), elsewhere(hasFolder: Bool) }
-    private nonisolated static func whereabouts(_ picked: URL, _ known: Bool) -> Whereabouts {
+    // here: on this device (or the player has said to copy); inFolder: its path in one of the folders on external
+    // drives; elsewhere: on a drive, not in one of those or a .zip there. A file of this device's waits for no drive that is gone.
+    private enum Whereabouts { case here, inFolder(library: String, String), elsewhere(hasFolder: Bool) }
+    private nonisolated static func whereabouts(_ picked: URL, _ drives: [FileRoots.Drive]) -> Whereabouts {
         let scoped = picked.startAccessingSecurityScopedResource()
         defer { if scoped { picked.stopAccessingSecurityScopedResource() } }
         let external = isExternal(picked)
-        guard external || known else { return .here }
         var roots = FileRoots(container: URL(fileURLWithPath: NSHomeDirectory()), group: nil)
-        roots.drive = openDrive()?.resolvingSymlinksInPath()
-        guard let path = roots.onDrive(picked.resolvingSymlinksInPath()) else { return external ? .elsewhere(hasFolder: roots.drive != nil) : .here }
-        return picked.pathExtension.lowercased() == "zip" ? .elsewhere(hasFolder: true) : .inFolder(path)
+        // The one it seems to be in is asked first: another may be slow
+        let near = drives.filter { external || !$0.away }, likely = { (one: FileRoots.Drive) in
+            roots.drives = [one]
+            return roots.onDrive(picked) != nil
+        }
+        for var one in near.filter(likely) + near.filter({ !likely($0) }) {
+            guard let folder = openDrive(one.library) else { continue }
+            one.url = folder.resolvingSymlinksInPath()
+            roots.drives = [one]
+            guard let (_, path) = roots.onDrive(picked.resolvingSymlinksInPath()) else { continue }
+            return picked.pathExtension.lowercased() == "zip" ? .elsewhere(hasFolder: true) : .inFolder(library: one.library, path)
+        }
+        return external ? .elsewhere(hasFolder: !drives.isEmpty) : .here
     }
 
     // Goes on behind another app, as a launch of silent Steam does.
@@ -364,28 +372,28 @@ extension AppModel {
             Self.cleaned
         }
     }
-    // MARK: the external drive (ShackDrive.h; its setup is in ExternalDrive.swift)
+    // MARK: the external drives (ShackDrive.h; its setup is in ExternalDrive.swift)
 
     func isOnDrive(_ game: URL) -> Bool { windowsGames[game]?.drive != nil }
-    // Local Games lists what is on this device, and of the external drive what is pinned or was added with +, or all
-    // while its switch is on.
-    func isListed(_ game: URL, _ record: WindowsGame) -> Bool { record.drive == nil || record.drive?.kept == true || scansDrive || pinned.contains(game.path) }
+    // Local Games lists what is on this device, and of a folder on an external drive what is pinned or was added with +, or
+    // all while its switch is on.
+    func isListed(_ game: URL, _ record: WindowsGame) -> Bool {
+        guard let its = record.drive else { return true }
+        return its.kept == true || driveScans.contains(its.library) || pinned.contains(game.path)
+    }
     nonisolated static let playCannotOpenDrive = "MacShack Play can't open the external drive. Check that it is plugged in, then start the game again. "
         + "If it still can't, choose the folder again in Settings > External Drive."
     // The folder on it, open, for a game that is there; nil: the game is on this device. Blocks.
     nonisolated static func drive(for game: URL) throws -> URL? {
         guard let its = LocalGames.windows(at: game)?.drive else { return nil }
         let name = "“\(LocalGames.name(of: game))”", settings = "Settings > External Drive"
-        guard let group = WindowsSetup.group, let library = ShackDrive.library(inGroup: group) else {
-            throw LocalGames.Failure("\(name) is on an external drive. Choose its folder in \(settings), then start it again.")
+        guard let group = WindowsSetup.group, let folder = ShackDrive.folders(inGroup: group).first(where: { $0.library == its.library }) else {
+            throw LocalGames.Failure("\(name) is in a folder that isn't in \(settings) any more. Add its folder there, then start it again.")
         }
-        guard library == its.library else {
-            throw LocalGames.Failure("\(name) is in another folder than the one chosen now. Choose its folder in \(settings), then start it again.")
+        guard folder.state == .ready else {
+            throw LocalGames.Failure("The setup of the folder “\(folder.name)” is not finished. Tap Finish Setup in \(settings), then start \(name) again.")
         }
-        guard ShackDrive.state(inGroup: group) == .ready else {
-            throw LocalGames.Failure("The external drive's setup is not finished. Tap Finish Setup in \(settings), then start \(name) again.")
-        }
-        do { return try ShackDrive.open(inGroup: group, play: false) } catch {
+        do { return try ShackDrive.openLibrary(its.library, inGroup: group, play: false) } catch {
             throw LocalGames.Failure("\(name) is on the external drive, which MacShack can't open. Plug it in, then start the game again. "
                 + "If it is plugged in, choose its folder again in \(settings).")
         }

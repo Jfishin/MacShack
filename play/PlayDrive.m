@@ -5,7 +5,7 @@
 @interface PlayDrivePicker : NSObject <UIDocumentPickerDelegate>
 @property (nonatomic) UIViewController *over;
 @property (nonatomic) NSURL *group;
-@property (nonatomic, copy) NSString *folder;
+@property (nonatomic, copy) NSString *library, *folder;
 @property (nonatomic, copy) void (^done)(int, NSString *);
 @end
 static PlayDrivePicker *gPicker;   // a picker keeps no hold on its delegate
@@ -27,7 +27,7 @@ static PlayDrivePicker *gPicker;   // a picker keeps no hold on its delegate
 - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller { [self end:ECANCELED line:@"no folder chosen"]; }
 - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
     NSError *error = nil;
-    if ([ShackDrive chooseFolder:urls.firstObject group:self.group play:YES error:&error]) {
+    if ([ShackDrive chooseFolder:urls.firstObject library:self.library group:self.group play:YES error:&error]) {
         [self end:0 line:[@"chosen: " stringByAppendingString:urls.firstObject.path ?: @"?"]];
         return;
     }
@@ -46,10 +46,11 @@ static PlayDrivePicker *gPicker;   // a picker keeps no hold on its delegate
 }
 @end
 
-void PlayDriveChoose(UIViewController *over, NSURL *group, NSString *folder, void (^done)(int, NSString *)) {
+void PlayDriveChoose(UIViewController *over, NSURL *group, NSString *library, NSString *folder, void (^done)(int, NSString *)) {
     gPicker = [PlayDrivePicker new];
     gPicker.over = over;
     gPicker.group = group;
+    gPicker.library = library;
     gPicker.folder = folder;
     gPicker.done = done;
     [gPicker show];

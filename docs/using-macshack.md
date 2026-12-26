@@ -43,15 +43,15 @@ choose, and while it runs its menu has **Stop**; add a newer version with **Repl
 ### Games on an external drive
 
 Games can stay on a USB drive and run from there. Open **Settings > External Drive** (on the desktop: **Settings > Games**)
-and tap **Choose Folder…**.
+and tap **Add Folder…**.
 
 1. Pick the folder that holds your games. MacShack adds one small file there, `MacShack Library.plist`, to know it again.
 2. MacShack Play opens and asks for the same folder. Tap **Open**: iOS wants each app to be given it once.
 
-The folder is then in **Files** on the desktop, under Locations. Hold a Windows `.exe` or a Mac `.app` there and choose
-**Pin Game to Desktop**, or tap **+** in Local Games and pick a game in that folder: it is not copied either, and stays listed
-until you remove it. Pinned games are in Local Games too, where you find their settings. To have all of the folder's games
-listed there, also those in subfolders, turn on **Scan this folder for games**. Games in a Steam library on the drive are left
+You can add several folders, also on different drives. Each is then in **Files** on the desktop, under Locations. Hold a Windows `.exe` or a Mac `.app` there and choose
+**Pin Game to Desktop**, or tap **+** in Local Games and pick a game in one of them: it is not copied either, and stays listed
+until you remove it. Pinned games are in Local Games too, where you find their settings. To have all of a folder's
+games listed there, also those in subfolders, turn on its **Scan** switch. Games in a Steam library on the drive are left
 out: they need Steam.
 
 - **+** still copies a `.zip`, and a game elsewhere on a drive. MacShack says so first. If a copy of a game is there already, the
@@ -61,7 +61,11 @@ out: they need Steam.
 - MacShack never moves, changes or deletes the games. Taking a pin off or turning the scan off keeps your saves. A game
   itself may save beside its program, as on a computer; that goes to the drive.
 - While the drive is unplugged, its games have a yellow badge and don't start. Plug it back in and the badge goes. If it
-  stays, choose the folder again in Settings. Keep the drive plugged in while you play.
+  stays, choose the folder again in Settings (its **…** menu, **Choose Again**). Keep the drive plugged in while you play.
+  Games in your other folders go on working.
+- A folder can't be added twice, nor one that is inside another in the list or around it, so that no game is there twice.
+- **Remove** in the **…** menu takes the folder off the list, its games out of Local Games and their pins off the desktop. The
+  games stay on the drive with MacShack's small file, and saves stay on your device. Add the folder again to go on.
 
 ## Per-game settings
 

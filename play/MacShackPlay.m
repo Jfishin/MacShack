@@ -590,10 +590,11 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
 
 // A game on the external drive (query drive): Play's own access to it, before anything reads the game. NO: MacShack is told.
 static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queue
-    if (!query[@"drive"]) return YES;
+    NSString *library = query[@"drive"];   // ShackDrive.h's id
+    if (!library) return YES;
     NSError *error = nil;
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
-    NSURL *drive = group ? [ShackDrive openInGroup:group play:YES error:&error] : nil;
+    NSURL *drive = group ? [ShackDrive openLibrary:library inGroup:group play:YES error:&error] : nil;
     char real[PATH_MAX];
     note(@"external drive: %@%@", drive.path ?: error.localizedDescription, !drive || realpath(drive.fileSystemRepresentation, real) ? @"" : @" (realpath can't follow it)");
     if (drive) return YES;
@@ -981,13 +982,13 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     });
 }
 
-// The external drive's folder, chosen here too (ShackDrive.h). 0: done; ECANCELED: not.
-static void setUpDrive(NSString *folder) {   // g_queue
+// A folder on an external drive, chosen here too (ShackDrive.h). 0: done; ECANCELED: not.
+static void setUpDrive(NSString *library, NSString *folder) {   // g_queue
     note(@"MacShack Play: the external drive's folder, chosen in MacShack: %@", folder);
-    if (!meetMacShack() || !g_group) { backToMacShack(); return; }
+    if (!meetMacShack() || !g_group || !library.length) { backToMacShack(); return; }
     say(@"Tap Open to let your games use this folder.");
     dispatch_async(dispatch_get_main_queue(), ^{
-        PlayDriveChoose(g_view.window.rootViewController, g_group, folder, ^(int status, NSString *line) {
+        PlayDriveChoose(g_view.window.rootViewController, g_group, library, folder, ^(int status, NSString *line) {
             dispatch_async(g_queue, ^{ note(@"%@", line); reportExit(status); backToMacShack(); });
         });
     });
@@ -1019,7 +1020,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
         g_status.text = @"Opening Steam…";
         dispatch_async(g_queue, ^{ bounce(); });
     } else if ([mode isEqualToString:@"drive"]) {
-        dispatch_async(g_queue, ^{ setUpDrive(query[@"folder"]); });
+        dispatch_async(g_queue, ^{ setUpDrive(query[@"library"], query[@"folder"]); });
     } else if ([mode isEqualToString:@"mac"]) {
         g_status.hidden = YES;   // the game's window replaces this view; the island menu's own window brings controls later
         dispatch_async(g_queue, ^{ runMacGame(query); });

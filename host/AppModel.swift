@@ -36,13 +36,12 @@ final class AppModel {
     var question: AddQuestion?
     var adding: Adding?
     var playing: URL?               // a Windows game that is out in MacShack Play
-    var driveState = ShackDriveState.none    // the external drive (ExternalDrive.swift)
+    var drives: [DriveFolder] = []  // the folders on external drives (ExternalDrive.swift)
+    var drivesRead = false          // that list was read
     var driveStatus = ""
-    var driveURL: URL?              // the folder, open; nil: not plugged in (or not looked for yet: driveSeen)
-    var driveSeen = false
-    var drivePath: URL?             // where it is, or was
-    var driveLibrary: String?
-    var scansDrive = UserDefaults.standard.bool(forKey: "drive.scan") { didSet { UserDefaults.standard.set(scansDrive, forKey: "drive.scan") } }
+    var driveScans = Set(UserDefaults.standard.stringArray(forKey: "drive.scans") ?? []) { didSet { UserDefaults.standard.set(driveScans.sorted(), forKey: "drive.scans") } }
+    @ObservationIgnored var looking = Set<String>()     // the drives that are being looked for
+    @ObservationIgnored var unpin: (Set<String>) -> Void = { _ in }     // games, by path: LauncherView has the pins
     @ObservationIgnored var pinned = Set<String>()     // the pinned Local Games, by path
     var scans = 0                   // how often the games were read: the pins read their pictures again too
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for

@@ -102,18 +102,22 @@ struct LauncherView: View {
             app.openPage = nil
         }
         .onChange(of: app.scans) { _, n in desk.scans = n }
-        // The external drive: looked for while MacShack is in front; Files and the pins show what is found (DesktopState).
+        // The external drives: looked for while MacShack is in front; Files and the pins show what is found (DesktopState).
         .task(id: scenePhase) { if scenePhase == .active { await app.watchDrive() } }
         .onChange(of: DriveSight(app), initial: true) { _, now in
-            desk.fileRoots.drive = now.folder
-            desk.fileRoots.driveAway = now.away
+            desk.fileRoots.drives = now.drives
             desk.driveGames = now.games
             desk.away = now.awayGames
         }
         .onChange(of: desk.pins.all, initial: true) { _, all in
             app.pinsAre(Set(all.compactMap { $0.kind == .local ? $0.url(desk.fileRoots)?.path : nil }))
         }
-        .onAppear { desk.addFromDrive = { [app] in app.addFromDrive($0, done: $1) } }
+        .onAppear {
+            desk.addFromDrive = { [app] in app.addFromDrive($1, in: $0, done: $2) }
+            app.unpin = { [desk] games in
+                for pin in desk.pins.all where pin.kind == .local && pin.url(desk.fileRoots).map({ games.contains($0.path) }) == true { desk.pins.remove(pin) }
+            }
+        }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidDisconnect)) { _ in status = Self.menuStatus() }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryLevelDidChangeNotification)) { _ in status = Self.menuStatus() }

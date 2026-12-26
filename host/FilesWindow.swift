@@ -112,7 +112,7 @@ struct FilesWindow: View {
     private struct SortKey: Equatable { let sort: FileSort; let ascending: Bool; let filter: String }
 
     private struct ListKey: Equatable { let folder: URL; let hidden: Bool; let away: Bool }
-    private var away: Bool { roots.driveAway && roots.onDrive(folder) != nil }   // on the external drive, which is unplugged
+    private var away: Bool { roots.onDrive(folder)?.drive.away == true }   // on an external drive that is unplugged
 
     // MARK: reading
 
@@ -121,11 +121,11 @@ struct FilesWindow: View {
     private func load() async {
         loading = true
         let folder = folder, roots = roots, hidden = model.showHidden
-        if away, let drive = roots.drive {   // not a word to it
+        if let drive = roots.onDrive(folder)?.drive, drive.away {   // not a word to it
             (items, shown, selected, failed, loading) = ([], [], nil, "The external drive isn't plugged in.", false)
-            parts = [PathPart(title: drive.lastPathComponent, url: drive)]
-            folderReal = folder == drive ? placeReals[places.first { $0.url == drive }?.id ?? ""] ?? "" : ""
-            if model.title != drive.lastPathComponent { model.title = drive.lastPathComponent }
+            parts = [PathPart(title: drive.name, url: drive.url)]
+            folderReal = folder == drive.url ? folder.path : ""
+            if model.title != drive.name { model.title = drive.name }
             return
         }
         let (result, path, real) = await Task.detached(priority: .userInitiated) {
@@ -165,7 +165,7 @@ struct FilesWindow: View {
         let roots = roots
         let (found, reals) = await Task.detached(priority: .userInitiated) {
             let p = FilesModel.places(roots)
-            return (p, Dictionary(p.map { ($0.id, FilesModel.realPath($0.url)) }, uniquingKeysWith: { a, _ in a }))
+            return (p, Dictionary(p.map { ($0.id, roots.onDrive($0.url)?.drive.away == true ? $0.url.path : FilesModel.realPath($0.url)) }, uniquingKeysWith: { a, _ in a }))
         }.value
         places = found
         placeReals = reals
@@ -268,7 +268,7 @@ struct FilesWindow: View {
     }
 
     private func placeRow(_ place: FilePlace) -> some View {
-        let here = placeReals[place.id] == folderReal, gone = roots.driveAway && place.url == roots.drive
+        let here = placeReals[place.id] == folderReal, gone = roots.onDrive(place.url)?.drive.away == true
         return Button { go(place.url) } label: {
             Label { Text(place.title) } icon: { if gone { Image(systemName: place.symbol).foregroundStyle(.yellow) } else { Image(systemName: place.symbol) } }
                 .lineLimit(1)

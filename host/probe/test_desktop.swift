@@ -139,8 +139,9 @@ struct DesktopPreview: App {
                         try? fm.createDirectory(at: at.deletingLastPathComponent(), withIntermediateDirectories: true)
                         try? Data(text.utf8).write(to: at)
                     }
-                    (desk.fileRoots.drive, desk.fileRoots.driveAway) = (folder, drive == "away")
-                    desk.driveGames = ["Star Hopper/Star Hopper.exe": "LocalGames/Star Hopper"]
+                    desk.fileRoots.drives = [.init(library: "one", name: folder.lastPathComponent, url: folder, away: drive == "away"),
+                                            .init(library: "two", name: "More Games", url: folder.deletingLastPathComponent().appendingPathComponent("More Games"), away: true)]
+                    desk.driveGames = ["one/Star Hopper/Star Hopper.exe": "LocalGames/Star Hopper"]
                     if drive == "away" { desk.away = ["LocalGames/Star Hopper"] }
                     if let pin = try? DeskPin.make(group.appendingPathComponent("LocalGames/Star Hopper"), .folder, roots: desk.fileRoots) { desk.pins.add(pin) }
                 }
@@ -154,7 +155,7 @@ struct DesktopPreview: App {
                 guard let at = UserDefaults.standard.string(forKey: "filesAt"), let group = desk.fileRoots.group else { return }
                 try? await Task.sleep(for: .seconds(1))
                 guard let w = desk.stack.windows.first(where: { $0.app == .files }) else { return }
-                var s = FilesWindowState(history: FileHistory(current: at == "drive" ? desk.fileRoots.drive ?? group : group.appendingPathComponent(at)))
+                var s = FilesWindowState(history: FileHistory(current: at == "drive" ? desk.fileRoots.drives.first?.url ?? group : group.appendingPathComponent(at)))
                 s.view = FilesView(rawValue: UserDefaults.standard.string(forKey: "filesView") ?? "") ?? .list
                 desk.files[w.id] = s
             }

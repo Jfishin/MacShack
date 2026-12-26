@@ -90,8 +90,8 @@ static inline NSString *ShackPlayUsage(void) {
 // "run": a Windows program, query exe and, for a Steam game, install, compat, appid, args, options (its settings,
 // play/PlayOptions.h); for a Heroic game the same without appid, plus workdir (the folder it starts in, inside install)
 // and setup (its macshack-setup.json, steps run first: play/PlaySetup.h); or jitMB, seconds, hud; "probe": the bridge
-// checks (`--play-probe`), query minutes; "drive": the external drive's folder is chosen there too, query folder) with
-// drive in the query: the game is on the external drive, which Play opens first (ENODEV: it can't). With MacShack's
+// checks (`--play-probe`), query minutes; "drive": a folder on an external drive is chosen there too, query library and folder) with
+// drive in the query: the game is in that library on an external drive (ShackDrive.h), which Play opens first (ENODEV: it can't). With MacShack's
 // side of the bridge and silent audio that keeps MacShack (and Steam) running in the background while the program is out. `ended` (optional, on the bridge's queue) gets its exit status: -1 when Play's process ended
 // without reporting one. One program at a time: another while one is out gets EAGAIN at once. Documents/Logs/
 // play-<mode>.txt has MacShack's lines, then Play's report when MacShack is back in front.
@@ -117,7 +117,7 @@ extern NSString *const ShackPlayMissing;   // the words when MacShack Play is no
 // Guests, its settings written as Play's launch note (ShackGameLaunch.h). Returns once Play is asked to open, or the game
 // did not start (ShackGameNotStarted); `ended` (optional, on the bridge's queue) gets its exit status. Any queue but main.
 // A game on the external drive (ShackDrive.h, open already): driveApp, its .app there, which runs from where it is; place, which
-// game of which library that is; its .args is beside its record, LocalGames/<name>.app in the App Group.
+// game of which library that is, the library first; its .args is beside its record, LocalGames/<name>.app in the App Group.
 void ShackPlayMacRun(NSString *name, NSString *_Nullable driveApp, NSString *_Nullable place, void (^_Nullable ended)(int status));
 // MacShack's bundle id, read at load (once a guest runs, mainBundle answers for the guest). Play's: ShackPlayBundleID.
 NSString *ShackPlayHostBundleID(void);
