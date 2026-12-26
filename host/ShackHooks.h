@@ -1,9 +1,9 @@
 #import <Foundation/Foundation.h>
 // Make the process look like the guest: NSBundle.mainBundle, CFBundleGetMainBundle,
 // _NSGetExecutablePath and proc_pidpath all answer with the guest's paths.
-// guestCodePath is the signed copy of the guest's Mach-Os (normally Library/Guests/<Name>/<generation>; Frameworks/Guests
-// is the legacy embed path for developers), same layout as the bundle:
-// a dlopen of a Mach-O inside the guest bundle loads that copy instead (the Documents one is the unsigned Mac file).
+// guestCodePath is the signed copy of the guest's Mach-Os (Guests/Play.<Name>/<generation> in the App Group; the Steam
+// client's in Library/Guests), same layout as the bundle: a dlopen of a Mach-O inside the guest bundle loads that copy
+// instead (the bundle's own one is the unsigned Mac file).
 void ShackHooksInstall(NSString *guestBundlePath, NSString *guestExecPath, NSString *guestCodePath);
 // Guest images prepared under another name: code-relative path -> the bundle-relative original whose name
 // _dyld_get_image_name and dladdr report for it (Steam Helper's private tier0, vstdlib and SDL3).

@@ -281,7 +281,7 @@ def c_symbols(root, repo, shims_dir, apis):
     sdk = subprocess.run(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], capture_output=True, text=True).stdout.strip()
     missing = set()
     try:
-        for p, r in shackprep.gap_report2(root, sdk, shims_dir).items():
+        for p, r in shackprep.gap_report(root, sdk, shims_dir).items():
             missing |= {h for h in r["hard"] if not h.startswith("<")}
     except Exception as e:
         print(f"  arm64 C pass failed on {root}: {e}", file=sys.stderr)

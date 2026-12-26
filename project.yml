@@ -391,7 +391,6 @@ targets:
       - path: host
         excludes:
           - "probe/**"
-          - "Guests/**"
           - "steam-compat-panel.js"
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
         buildPhase: resources
@@ -532,52 +531,7 @@ targets:
           ART="$SRCROOT/build"
           [ -d "$ART/mono-catalog" ] || ART="$(git -C "$SRCROOT" rev-parse --path-format=absolute --git-common-dir)/../build"
           python3 "$SRCROOT/prep/unity-mono/prepare_catalog.py" "$ART/mono-catalog" "$FW/MonoRuntimes" "$EXPANDED_CODE_SIGN_IDENTITY" || exit 1
-          # Guest Mach-Os (shackprep.py embed) ride in the host bundle, signed standalone; data stays in Documents.
-          rm -rf "$FW/Guests"
-          if ls "$SRCROOT/host/Guests"/*/ >/dev/null 2>&1; then
-            cp -R "$SRCROOT/host/Guests" "$FW/Guests"; rm -f "$FW/Guests/.gitkeep"
-            # Sign a standalone copy: in place under .../Contents codesign binds Info.plist bundle-style
-            # and iOS then refuses the dlopen ("code signature invalid").
-            T=$(mktemp -d)
-            find "$FW/Guests" -type f | while read f; do
-              if file "$f" | grep -q Mach-O; then
-                cp "$f" "$T/g" && codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$T/g" && cp "$T/g" "$f" || exit 1
-              fi
-            done || exit 1
-            rm -rf "$T"
-            # A framework's binary must be signed as part of its bundle (iOS refuses a standalone-signed one inside
-            # X.framework). prep flattens them to iOS's shallow layout; innermost first so parents seal signed children.
-            find "$FW/Guests" -type d -name '*.framework' | awk '{ print length($0) "\t" $0 }' | sort -rn | cut -f2- | while read d; do
-              codesign -f -s "$EXPANDED_CODE_SIGN_IDENTITY" "$d" || exit 1
-            done || exit 1
-          fi
-        inputFiles:
-          - $(BUILT_PRODUCTS_DIR)/libShackAppKit.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackCarbon.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackCG.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackCV.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackIOKit.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackCoreAudio.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackAudioToolbox.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackOpenGL.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackSwiftUI.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackGameKit.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackSecurity.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackAVFoundation.dylib
-          - $(BUILT_PRODUCTS_DIR)/libShackSystem.dylib
-        outputFiles:
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackAppKit.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackCarbon.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackCG.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackCV.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackIOKit.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackCoreAudio.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackAudioToolbox.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackOpenGL.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackSecurity.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackAVFoundation.dylib
-          - $(BUILT_PRODUCTS_DIR)/$(FRAMEWORKS_FOLDER_PATH)/libShackSystem.dylib
-        basedOnDependencyAnalysis: false   # host/Guests changes are not tracked as inputs
+        basedOnDependencyAnalysis: false
       - name: Install Python
         script: |
           # Python's iOS documentation's "Process Python libraries" step: the framework's own utils.sh copies the

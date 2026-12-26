@@ -27,8 +27,8 @@ def main():
         return out
     shackprep.bind_targets = bind_targets
     sdk = shackprep.run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip()
-    # gap_report2 walks a folder: node's own (build/node holds only node and text files).
-    gaps = shackprep.gap_report2(os.path.dirname(node), sdk, a.frameworks)[node]["hard"]
+    # gap_report walks a folder: node's own (build/node holds only node and text files).
+    gaps = shackprep.gap_report(os.path.dirname(node), sdk, a.frameworks)[node]["hard"]
     for g in gaps: print(g)
     print(f"hard {len(gaps)}")
     return 1 if gaps else 0

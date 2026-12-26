@@ -81,12 +81,6 @@ class PrepTests(unittest.TestCase):
             shackprep.rewrite_links(self.exe, {})
         self.assertIn("Cocoa", str(cm.exception))
 
-    def test_prep_bundle_end_to_end(self):
-        out = shackprep.prep_bundle(self.app, os.path.join(self.tmp, "Out.app"), link_map={})
-        exe = os.path.join(out, "Contents", "MacOS", "Hello")
-        self.assertIn("platform 2", otool_l(exe))
-        self.assertIn("LC_ID_DYLIB", otool_l(exe))
-
     def test_rewrite_links_makes_executable_path_loader_relative(self):
         fw = os.path.join(self.app, "Contents", "Frameworks"); os.makedirs(fw)
         lib = os.path.join(fw, "Lib.dylib")
@@ -108,34 +102,6 @@ class PrepTests(unittest.TestCase):
         self.assertIn("/usr/lib/libSystem.B.dylib", shackprep.linked_libs(lib))
         self.assertFalse(shackprep.link_libsystem(lib))   # idempotent
         subprocess.check_call(["xcrun", "dyld_info", "-fixups", lib], stdout=subprocess.DEVNULL)   # iOS validation passes
-
-    def test_prep_bundle_binaries_only(self):
-        with open(os.path.join(self.app, "Contents", "Big.pak"), "w") as f: f.write("39 GB of data")
-        out = shackprep.prep_bundle(self.app, os.path.join(self.tmp, "Out.app"), link_map={}, binaries_only=True)
-        files = sorted(os.path.relpath(os.path.join(r, f), out) for r, _, fs in os.walk(out) for f in fs)
-        self.assertEqual(files, ["Contents/Info.plist", "Contents/MacOS/Hello"])
-        self.assertIn("LC_ID_DYLIB", otool_l(os.path.join(out, "Contents", "MacOS", "Hello")))
-
-    def test_embed_copies_machos_and_plist(self):
-        out = shackprep.prep_bundle(self.app, os.path.join(self.tmp, "Out.app"), link_map={})
-        with open(os.path.join(out, "Contents", "Resources.txt"), "w") as f: f.write("data stays in Documents")
-        dest = shackprep.embed(out, os.path.join(self.tmp, "Guests"))
-        self.assertEqual(dest, os.path.join(self.tmp, "Guests", "Out"))
-        self.assertTrue(shackprep.is_macho(os.path.join(dest, "Contents", "MacOS", "Hello")))
-        files = sorted(os.path.relpath(os.path.join(r, f), dest) for r, _, fs in os.walk(dest) for f in fs)
-        self.assertEqual(files, ["Contents/Info.plist", "Contents/MacOS/Hello"])
-
-    def test_gap_report_finds_cocoa_classes_and_ignores_foundation(self):
-        subprocess.run(["clang", "-isysroot", MACSDK, "-target", "arm64-apple-macos13.0",
-                               "-framework", "Cocoa", "-x", "objective-c", "-", "-o", self.exe],
-                              input=b'#import <Cocoa/Cocoa.h>\nint main(){ [NSApplication sharedApplication]; [NSString new]; return CGDisplayBounds(CGMainDisplayID()).size.width > 0; }', check=True)
-        sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
-        gaps = shackprep.gap_report(self.app, sdk, [])
-        missing = gaps[self.exe]
-        self.assertIn("_OBJC_CLASS_$_NSApplication", missing)
-        self.assertIn("_CGDisplayBounds", missing)
-        self.assertNotIn("_OBJC_CLASS_$_NSString", missing)
-        self.assertNotIn("_objc_msgSend", missing)
 
     def test_bind_targets_reads_only_arm64_of_fat(self):
         # Bundled dylibs ship x86_64+arm64; x86_64-only binds (select$1050) must not count as gaps.
@@ -162,7 +128,7 @@ class PrepTests(unittest.TestCase):
         self.assertEqual(out["libc++"]["__ZTVN10__cxxabiv121__vmi_class_type_infoE"], False)
         self.assertEqual(out["libc++"]["__ZTVN10__cxxabiv117__class_type_infoE"], True)
 
-    def test_gaps2_is_library_aware(self):
+    def test_gaps_is_library_aware(self):
         src = (b'#import <Cocoa/Cocoa.h>\nint main(){ [NSApplication sharedApplication]; '
                b'NSLog(@"%@", NSFontAttributeName); return CGDisplayBounds(CGMainDisplayID()).size.width > 0; }')
         subprocess.run(["clang", "-isysroot", MACSDK, "-target", "arm64-apple-macos13.0", "-framework", "Cocoa",
@@ -170,7 +136,7 @@ class PrepTests(unittest.TestCase):
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
         shackprep.rewrite_links(self.exe, {"Cocoa": "@rpath/libShackAppKit.dylib", "AppKit": "@rpath/libShackAppKit.dylib"})
         # no shim dir: everything AppKit-bound is hard unless a re-export covers it
-        r = shackprep.gap_report2(self.app, sdk, shim_dir=None)[self.exe]
+        r = shackprep.gap_report(self.app, sdk, shim_dir=None)[self.exe]
         self.assertIn("AppKit/_OBJC_CLASS_$_NSApplication", r["hard"])
         self.assertNotIn("AppKit/_NSFontAttributeName", r["hard"])          # UIKit re-export covers it
         self.assertIn("CoreGraphics/_CGDisplayBounds", r["hard"])             # CG shim not mapped in this test
@@ -181,7 +147,7 @@ class PrepTests(unittest.TestCase):
         # dyld_info uses this pseudo-library for Unity's aligned C++ allocation imports.
         with patch.object(shackprep, "bind_targets", return_value={"<weak-def-coalesce>": {
             "__ZnwmSt11align_val_t": False, "_macshack_missing_coalesced_symbol": False}}):
-            report = shackprep.gap_report2(self.app, sdk, shim_dir=None)[self.exe]
+            report = shackprep.gap_report(self.app, sdk, shim_dir=None)[self.exe]
         self.assertNotIn("<weak-def-coalesce>/__ZnwmSt11align_val_t", report["hard"])
         self.assertIn("<weak-def-coalesce>/_macshack_missing_coalesced_symbol", report["hard"])
 
@@ -199,18 +165,6 @@ class PrepTests(unittest.TestCase):
         self.assertIn("path @loader_path/../Frameworks ", otool_l(fw))
         self.assertNotIn("@executable_path", otool_l(fw) + otool_l(self.exe))
 
-    def test_embedded_frameworks_become_shallow(self):
-        fw = os.path.join(self.app, "Contents", "MacOS", "Lib.framework")
-        os.makedirs(os.path.join(fw, "Versions", "A", "Resources"))
-        subprocess.check_call(["clang", "-isysroot", MACSDK, "-target", "arm64-apple-macos13.0", "-dynamiclib", "-x", "c", "/dev/null",
-                               "-install_name", "@rpath/Lib.framework/Versions/A/Lib", "-o", os.path.join(fw, "Versions", "A", "Lib")])
-        with open(os.path.join(fw, "Versions", "A", "Resources", "Info.plist"), "w") as f: f.write("<plist/>")
-        os.symlink("A", os.path.join(fw, "Versions", "Current")); os.symlink("Versions/Current/Lib", os.path.join(fw, "Lib"))
-        out = os.path.join(self.tmp, "code"); shackprep.copy_code(self.app, out)
-        got = os.path.join(out, "Contents", "MacOS", "Lib.framework")
-        self.assertTrue(os.path.isfile(os.path.join(got, "Lib")) and os.path.isfile(os.path.join(got, "Info.plist")))
-        self.assertFalse(os.path.exists(os.path.join(got, "Versions")))
-
     def test_skips_dsyms_and_reports_intel_only_plugins(self):
         plug = os.path.join(self.app, "Contents", "PlugIns", "helper.dylib")
         os.makedirs(os.path.dirname(plug))
@@ -220,11 +174,8 @@ class PrepTests(unittest.TestCase):
         os.makedirs(dsym); shutil.copy(self.exe, os.path.join(dsym, "Hello"))
         self.assertNotIn(os.path.join(dsym, "Hello"), list(shackprep.machos_in(self.app)))
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()
-        r = shackprep.gap_report2(self.app, sdk, shim_dir=None)
+        r = shackprep.gap_report(self.app, sdk, shim_dir=None)
         self.assertEqual(r[plug]["hard"], ["<no arm64 slice: cannot run on iOS>"])
-        out = shackprep.prep_bundle(self.app, os.path.join(self.tmp, "out.app"))   # prep drops it from its copy only
-        self.assertFalse(os.path.exists(os.path.join(out, "Contents", "PlugIns", "helper.dylib")))
-        self.assertTrue(os.path.exists(plug))
 
     def test_framework_exports_reads_the_swift_runtime(self):
         sdk = subprocess.check_output(["xcrun", "--sdk", "iphoneos", "--show-sdk-path"], text=True).strip()

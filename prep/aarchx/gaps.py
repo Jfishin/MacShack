@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Intel (x86_64) game gap report, the AArchX counterpart of `shackprep.py gaps2`.
+"""Intel (x86_64) game gap report, the AArchX counterpart of `shackprep.py gaps`.
 
 For every x86_64 Mach-O in a game (main executable, plugins, dylibs) it lists each import and sorts it by what
 native mode would do with it:

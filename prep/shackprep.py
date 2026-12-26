@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""Turn a macOS .app into something MacShack can dlopen on iOS.
+"""The Mach-O edits that make a macOS binary loadable on iOS, for the Mac-side tools and checks (on the device
+host/ShackPrep.m makes them), and a report:
 
-prep  : thin to arm64, set iOS platform, exec -> dylib, redirect frameworks (unsigned; the host build signs).
-embed : copy a prepped app's Mach-Os into host/Guests/<Name> for the host build to embed + sign.
 gaps  : list symbols the iOS SDK + shims do not provide.
-Game data goes to the device separately with prep/devsync.py. Stdlib + Xcode CLI tools only.
+Stdlib + Xcode CLI tools only.
 """
-import argparse, os, plistlib, re, shutil, struct, subprocess, sys
+import argparse, os, re, struct, subprocess, sys
 
 # macOS-only frameworks -> shim install names. Anything macOS-only and not listed is an error.
 LINK_MAP = {
@@ -24,13 +23,13 @@ LINK_MAP = {
     "AudioUnit": "@rpath/libShackAudioToolbox.dylib",   # iOS has the AU API in AudioToolbox, no AudioUnit.framework
     "OpenGL": "@rpath/libShackOpenGL.dylib",
     "AGL": "@rpath/libShackOpenGL.dylib",
-    # ponytail: GameMaker's runner (TetherGeist) links GLUT and binds nothing from it; gaps2 flags any guest that does.
+    # ponytail: GameMaker's runner (TetherGeist) links GLUT and binds nothing from it; gaps flags any guest that does.
     "GLUT": "@rpath/libShackOpenGL.dylib",
     "Security": "@rpath/libShackSecurity.dylib",
     "AVFoundation": "@rpath/libShackAVFoundation.dylib",
     "libSystem": "@rpath/libShackSystem.dylib",          # /usr/lib/libSystem.B.dylib; see framework_name
     "SwiftUI": "@rpath/libShackSwiftUI.dylib",           # re-exports SwiftUI + macOS-only symbols (NSHostingController)
-    # ponytail: InControlNative links ForceFeedback but binds nothing from it; gaps2 flags any guest that does.
+    # ponytail: InControlNative links ForceFeedback but binds nothing from it; gaps flags any guest that does.
     "ForceFeedback": "@rpath/libShackIOKit.dylib",
     # ponytail: Unity's player links these two and binds nothing from them.
     "Quartz": "@rpath/libShackAppKit.dylib",
@@ -85,10 +84,6 @@ def machos_in(app):
 
 def has_arm64(path):
     return "arm64" in run("lipo", "-archs", path).split()
-
-def main_executable(app):
-    with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
-        return os.path.join(app, "Contents", "MacOS", plistlib.load(f)["CFBundleExecutable"])
 
 def thin_arm64(path):
     # ponytail: "arm64" != "arm64e" in lipo's arch names, so an arm64e-only binary is
@@ -218,64 +213,6 @@ def rewrite_links(path, link_map, exe_dir=None):
     if missing: raise PrepError(f"{path}: macOS-only frameworks with no shim mapping: {sorted(set(missing))}")
     return changed
 
-def copy_code(app, dest):
-    """Copy only the Mach-Os and Contents/Info.plist of app into dest, same relative paths. Every .framework also gets
-    an Info.plist at its top level (iOS's shallow layout): Xcode refuses to embed a framework folder without one."""
-    for src in [*machos_in(app), os.path.join(app, "Contents", "Info.plist")]:
-        dst = os.path.join(dest, os.path.relpath(src, app))
-        os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(src, dst)
-    for root, dirs, _ in os.walk(dest):
-        for d in dirs:
-            if not d.endswith(".framework"): continue
-            rel = os.path.relpath(os.path.join(root, d), dest)
-            for cand in ("Info.plist", "Resources/Info.plist", "Versions/A/Resources/Info.plist", "Versions/Current/Resources/Info.plist"):
-                src = os.path.join(app, rel, cand)
-                if os.path.isfile(src): shutil.copy2(src, os.path.join(root, d, "Info.plist")); break
-            flatten_framework(os.path.join(root, d))
-
-def flatten_framework(fw):
-    """macOS deep layout (Versions/A/X) -> iOS shallow (X at the top): iOS only loads a framework binary signed as part
-    of its bundle, and codesign signs only the shallow form. Links to X.framework/Versions/A/X are already rewritten to
-    X.framework/X (rewrite_links). ponytail: a Mach-O nested deeper (Versions/A/Frameworks/...) moves up one level with
-    the rest; an @loader_path link that climbs out of the framework would then be off by two."""
-    versions = os.path.join(fw, "Versions")
-    if not os.path.isdir(versions) or os.path.islink(versions): return
-    cur = next((os.path.join(versions, v) for v in ("A", "Current") if os.path.isdir(os.path.join(versions, v))), None)
-    if cur:
-        for dp, _, fs in os.walk(cur):
-            for f in fs:
-                src = os.path.join(dp, f); dst = os.path.join(fw, os.path.relpath(src, cur))
-                if not os.path.exists(dst): os.makedirs(os.path.dirname(dst), exist_ok=True); shutil.copy2(src, dst)
-    shutil.rmtree(versions)
-
-def prep_bundle(app, out, link_map=LINK_MAP, binaries_only=False):
-    """binaries_only: skip the data (e.g. 39 GB of paks already on the device); prep just the code."""
-    if os.path.exists(out): shutil.rmtree(out)
-    if binaries_only: copy_code(app, out)
-    else: shutil.copytree(app, out, symlinks=True)
-    main = main_executable(out)
-    for p in machos_in(out):
-        if p != main and not has_arm64(p):
-            # An Intel-only plugin (x64 Bink, a crash reporter's old Swift runtime) can never load on iOS, and an
-            # x86-only Mach-O inside the host bundle risks the install. Drop it from this copy; the game fails only if
-            # it actually loads it. The main executable still raises below.
-            os.remove(p); print(f"note: no arm64 slice, dropped: {os.path.relpath(p, out)}", file=sys.stderr); continue
-        thin_arm64(p); set_ios_platform(p)
-        if os.path.realpath(p) == os.path.realpath(main): exec_to_dylib(p)
-        data_const_read_only(p)
-        link_libsystem(p)
-        rewrite_links(p, link_map, os.path.dirname(main))
-    shutil.rmtree(os.path.join(out, "Contents", "_CodeSignature"), ignore_errors=True)   # stale seal from the Mac build
-    return out
-
-def embed(app, guests_dir):
-    """Copy the prepped app's Mach-Os + Info.plist to guests_dir/<Name>/ (same relative paths);
-    the host build embeds and signs that tree, the data stays in Documents/Games/<Name>.app."""
-    dest = os.path.join(guests_dir, os.path.splitext(os.path.basename(os.path.normpath(app)))[0])
-    shutil.rmtree(dest, ignore_errors=True)
-    copy_code(app, dest)
-    return dest
-
 _TBD_LIST = re.compile(r"(symbols|weak-symbols|objc-classes|objc-eh-types|objc-ivars):\s*\[(.*?)\]", re.S)
 
 def _tbd_symbols(text):
@@ -310,17 +247,6 @@ def exported_by(paths):
             parts = ln.split()
             if len(parts) >= 2 and parts[0].startswith("0x") and parts[1].startswith("_"): out.add(parts[1])
     return out
-
-def undefined_in(path):
-    return {ln.split()[-1] for ln in run("nm", "-u", path).splitlines() if ln.strip()}
-
-def gap_report(app, sdk_path, shim_dirs):
-    provided = sdk_exports(sdk_path)
-    shims = [os.path.join(d, f) for d in shim_dirs for f in os.listdir(d) if f.endswith(".dylib")]
-    provided |= exported_by(shims)
-    bundled = list(machos_in(app))
-    provided |= exported_by(bundled)          # a game's own dylibs provide symbols to each other
-    return {p: sorted(undefined_in(p) - provided) for p in bundled}
 
 REEXPORTS = {
     "libShackAppKit.dylib": ["UIKit", "Foundation", "QuartzCore"],
@@ -385,7 +311,7 @@ def framework_exports(sdk_path, name, _seen=None):
             if fw: out |= framework_exports(sdk_path, fw, seen)
     return out
 
-def gap_report2(app, sdk_path, shim_dir, link_map=LINK_MAP, reexports=REEXPORTS):
+def gap_report(app, sdk_path, shim_dir, link_map=LINK_MAP, reexports=REEXPORTS):
     everything = list(machos_in(app))
     bundled = [p for p in everything if has_arm64(p)]; bundled_exports = exported_by(bundled)
     shim_exports = {}
@@ -432,27 +358,13 @@ def gap_report2(app, sdk_path, shim_dir, link_map=LINK_MAP, reexports=REEXPORTS)
 
 def cli(argv):
     ap = argparse.ArgumentParser(); sub = ap.add_subparsers(dest="cmd", required=True)
-    p = sub.add_parser("prep"); p.add_argument("app"); p.add_argument("out")
-    p.add_argument("--binaries-only", action="store_true", help="prep only Mach-Os + Info.plist (data already on device)")
-    e = sub.add_parser("embed"); e.add_argument("app")
-    e.add_argument("--guests", default=os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "host", "Guests"))
-    g = sub.add_parser("gaps"); g.add_argument("app"); g.add_argument("--shims", action="append", default=[])
-    g2 = sub.add_parser("gaps2"); g2.add_argument("app"); g2.add_argument("--shims")
+    g = sub.add_parser("gaps"); g.add_argument("app"); g.add_argument("--shims")
     a = ap.parse_args(argv)
-    if a.cmd == "prep":
-        print("prepped:", prep_bundle(a.app, a.out, binaries_only=a.binaries_only))
-    elif a.cmd == "embed": print("embedded:", embed(a.app, a.guests))
-    elif a.cmd == "gaps":
-        sdk = run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip()
-        for p, missing in gap_report(a.app, sdk, a.shims).items():
-            print(f"{os.path.relpath(p, a.app)}: {len(missing)} missing")
-            for s in missing: print("   ", s)
-    elif a.cmd == "gaps2":
-        sdk = run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip()
-        for p, r in gap_report2(a.app, sdk, a.shims).items():
-            print(f"{os.path.relpath(p, a.app)}: hard {len(r['hard'])} / weak {len(r['weak'])}")
-            for s in r["hard"]: print("    ", s)
-            for s in r["weak"]: print("    weak", s)
+    sdk = run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip()
+    for p, r in gap_report(a.app, sdk, a.shims).items():
+        print(f"{os.path.relpath(p, a.app)}: hard {len(r['hard'])} / weak {len(r['weak'])}")
+        for s in r["hard"]: print("    ", s)
+        for s in r["weak"]: print("    weak", s)
 
 if __name__ == "__main__":
     try: cli(sys.argv[1:])

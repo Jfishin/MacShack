@@ -35,7 +35,7 @@ def main(app, shims):
                 out |= exported_by([os.path.join(shims, f"libShack{s}.dylib") for s in SHIMS])
         return out
     shackprep.exported_by = with_reexported_shims
-    report = shackprep.gap_report2(app, shackprep.run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip(), shims,
+    report = shackprep.gap_report(app, shackprep.run("xcrun", "--sdk", "iphoneos", "--show-sdk-path").strip(), shims,
                                    link_map, reexports)
     total = 0
     for path, gaps in sorted(report.items()):

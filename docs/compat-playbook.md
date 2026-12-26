@@ -59,7 +59,7 @@ Every 10 s the host logs `mem available … N drawables in 10 s`, and once a min
 | A Windows game crashes after a while with memory to spare; in MacShack Play's crash report, Metal adds an empty allocation (`…ResidencySet _commitAddedAllocations:`) | It ran out of addresses: iOS has about 64 GB of them for the game, the engine and Metal together. `Documents/engine-status.txt`, written every 2 s, has the `addresses left` (all gaps together, so a large texture can fail while some are left); `[cage] holdback handed to the allocator` in `madeira-log.txt` says it, too. A game with the 48 GB block gets the 8 GB that Madeira keeps for a web browser (then `[cage] holdback reserve FAILED (errno 12)` is right) |
 | A Windows game on the D3DMetal engine closes within half a minute of its first picture; hardly any `addresses left`, and `madeira-log.txt` has a write to `addr=0x0` in D3DMetal, as in `MPLCommandList12BeginEncoder` | Out of addresses, too: from iOS 27 on, D3DMetal reserves 256 MB of them for every Direct3D 12 command list, without looking whether it got them, and Unreal makes hundreds of lists. MacShack Play makes a list's areas smaller, the fewer addresses are left (`PlayListArea`, `play/PlayD3DMetal.m`). `engine-status.txt` has the number of lists after the `addresses left`, and Play's report says how full they got (`engine: D3DMetal: …`). A crash on the page without access at the end of an area would mean that a list needs more than it got. `D3DM_MTL4=0` in the game's launch options then makes D3DMetal use its older lists, which begin with 4 MB and grow |
 | A Windows game asks to install the "Microsoft Visual C++ 2015-2022 Redistributable" | Unreal's start program wants a newer runtime than the engine has. It looks in the registry, where MacShack registers the engine's newest (`ShackWineVCRuntime`, `host/ShackHome.m`), and then at two files, `msvcp140_2.dll` and `vcruntime140_1.dll`: 14.50.35719 in Madeira 0.3.4, so that is as far as it goes (`test_engine_symbols.sh` prints it). Installing the package doesn't change that: x64 programs get the engine's own two files. Beside the 48 GB block the installer, a 32-bit program, has no room at all. Start the game's own `…-Win64-Shipping.exe` instead: in Local Games, Choose Program… in the tile's menu |
-| Missing symbol or selector at load | `prep/shackprep.py gaps2` (below); for Intel games `prep/aarchx/gaps.py` |
+| Missing symbol or selector at load | `prep/shackprep.py gaps` (below); for Intel games `prep/aarchx/gaps.py` |
 
 ## Launch arguments
 
@@ -92,11 +92,11 @@ game afterwards (`devicectl device process terminate`) when it spins. For a larg
    `Library/Guests/<Name>/<generation>`. The game's data stays untouched (`Documents/Games`, or Steam's library).
 2. **Find link gaps on the Mac before the phone.** No device needed:
    ```sh
-   python3 prep/shackprep.py gaps2 "/path/to/Game.app" --shims build/Build/Products/Release-iphoneos/MacShack.app/Frameworks
+   python3 prep/shackprep.py gaps "/path/to/Game.app" --shims build/Build/Products/Release-iphoneos/MacShack.app/Frameworks
    ```
    A game Steam installed on the device, with no copy on the Mac: when it stops at load on a missing symbol, MacShack
    Play keeps its executable in its own `Documents/Logs/not-started` (one, replaced by the next); copy it off with
-   `devicectl` and point `gaps2` at the folder.
+   `devicectl` and point `gaps` at the folder.
    Any other file of a Steam game (a Windows game's `Assembly-CSharp.dll`, to read with `ikdasm`): start MacShack with
    `--copy-out "<path under steamapps/common>"` and copy `Documents/Logs/copied` off.
    Target: `hard 0`. Every hard gap is a symbol some game binary imports that no shim or iOS framework provides.

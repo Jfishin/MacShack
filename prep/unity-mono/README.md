@@ -26,17 +26,13 @@ With neither variable the runtime behaves exactly as shipped.
 Big Hops Together (Steam build 25046464, Unity 6000.3.21f1) ships 6.13.0 `explicit/dc7ab1aa` =
 `dc7ab1aa0dd66ca15d4ffc9776e058993d53dee5`. Match the revision, not the shared Mono 6.13.0 version.
 
-## Build and embed
+## Build
 
 ```
 prep/unity-mono/build.sh 43035fcf9007b1393dab96463e4a3ef89b3a07b7
-cp prep/unity-mono/build/libmonobdwgc-2.0.dylib <prepped Game.app>/Contents/Frameworks/libmonobdwgc-2.0.dylib
-# then shackprep embed (or, for an already embedded guest, run thin_arm64/set_ios_platform/rewrite_links on the
-# copy in host/Guests/<Name>/Contents/Frameworks/) and rebuild the host.
 ```
 
-Embedding into `host/Guests` is the legacy path; on-device Prepare is the normal one, and it takes the runtime from the
-catalog below.
+Preparing a game on the device takes the runtime from the catalog below.
 
 ## Verify on the Mac (system Mono 6.12 class libs work with this runtime)
 

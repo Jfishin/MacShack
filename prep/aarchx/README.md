@@ -93,7 +93,7 @@ Other MacShack tools here:
 
 - `check_steam_api.c`: an Intel game's own Steam API under AArchX, compared with Rosetta (Steam running; steps in its
   header, expect `steam api ok` and Rosetta's hash).
-- `gaps.py "Game.app"`: the Intel counterpart of `shackprep.py gaps2`. It sorts every import of a game's x86_64 Mach-Os
+- `gaps.py "Game.app"`: the Intel counterpart of `shackprep.py gaps`. It sorts every import of a game's x86_64 Mach-Os
   by what native mode would do with it (bridged, missing on the host, stub, not in the database); usage in its header.
 - `smoke.sh [game...]`: runs the Intel games in its own list (Shovel Knight, Cyber Shadow, Gravity Circuit, Akane,
   Blasphemous, Hades) for 30 s each in native mode, from the Mac's Steam library (`STEAM_LIBRARY` names a second
