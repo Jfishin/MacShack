@@ -2,7 +2,7 @@ import SwiftUI
 
 // One folder on an external drive that games run from. The
 // player picks it in Settings, then MacShack Play opens and asks for the same folder, as iOS gives each app its own access
-// (ShackDrive.h). Files shows it and pins its games; Local Games lists the pinned ones, or all with the switch on.
+// (ShackDrive.h). Files shows it and pins its games; Local Games lists those and the ones added with +, or all with the switch on.
 extension AppModel {
     // MARK: is it there?
 
@@ -70,7 +70,7 @@ extension AppModel {
             Task { @MainActor in
                 await self.lookForDrive()
                 if self.driveState == .ready {
-                    self.driveStatus = "Ready. The folder is in Files, under Locations. Hold a game there to pin it to the desktop."
+                    self.driveStatus = "Ready. The folder is in Files, under Locations. Hold a game there to pin it to the desktop, or add it with + in Local Games."
                     if self.scansDrive { self.scanDrive() }
                 } else if status == EAGAIN { self.driveStatus = "A game is still running in MacShack Play. Quit it, then tap Finish Setup." }
                 else { self.driveStatus = "Not finished: MacShack Play needs the same folder. Tap Finish Setup." }
@@ -87,7 +87,7 @@ extension AppModel {
         }
     }
     private func onDrive<T: Sendable>(_ status: String, _ work: @escaping @Sendable (LocalGames.Drive) throws -> T, done: @escaping (Result<T, Error>) -> Void) {
-        guard !busy, let group = WindowsSetup.group, let library = driveLibrary else { return }
+        guard !busy, let group = WindowsSetup.group, let library = driveLibrary ?? ShackDrive.library(inGroup: group) else { return }
         let engine = ShackWindowsGamesSetUp() ? group.appendingPathComponent("Windows/engine") : nil, macs = Self.documents.appendingPathComponent("Games")
         preparing = true
         preparationStatus = status
@@ -98,10 +98,23 @@ extension AppModel {
         }
     }
 
-    // Files' Pin Game to Desktop: a small record on this device, for the pin to point at.
-    func addFromDrive(_ path: String, done: @escaping (URL) -> Void) {
+    // The chosen folder, if it is there. Blocks.
+    nonisolated static func openDrive() -> URL? { WindowsSetup.group.flatMap { try? ShackDrive.open(inGroup: $0, play: false) } }
+    // On another volume than MacShack's own files.
+    nonisolated static func isExternal(_ url: URL) -> Bool {
+        func volume(_ path: String) -> String? {
+            var info = statfs()
+            guard statfs(path, &info) == 0 else { return nil }
+            return withUnsafeBytes(of: info.f_mntonname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        }
+        guard let its = volume(url.path), let own = volume(NSHomeDirectory()) else { return false }
+        return its != own
+    }
+
+    // Files' Pin Game to Desktop, and + (keep): a small record on this device, for the pin or the tile.
+    func addFromDrive(_ path: String, keep: Bool = false, done: @escaping (URL) -> Void) {
         error = nil
-        onDrive("Reading “\((path as NSString).lastPathComponent)”…", { try LocalGames.add(path, on: $0) }) { result in
+        onDrive("Reading “\((path as NSString).lastPathComponent)”…", { try LocalGames.add(path, on: $0, keep: keep) }) { result in
             switch result {
             case .success(let game): done(game)
             case .failure(let why): self.error = why.localizedDescription
@@ -133,10 +146,10 @@ extension AppModel {
         if fewer { dropUnlisted() }
         scanWindows()
     }
-    // Neither pinned nor scanned for: a game on the drive leaves nothing here but its saves.
+    // Neither pinned, nor added with +, nor scanned for: a game on the drive leaves nothing here but its saves.
     private func dropUnlisted() {
         guard !scansDrive, !busy, !ShackPlayBusy() else { return }
-        for (game, record) in windowsGames where record.drive != nil && !pinned.contains(game.path) {
+        for (game, record) in windowsGames where !isListed(game, record) {
             if game.pathExtension == "app" { delete(game) } else { delete(game, saves: false) }
         }
     }
@@ -193,7 +206,7 @@ struct ExternalDriveSection: View {
             if app.preparing { ProgressView { Text(app.preparationStatus) } }
             else if !app.driveStatus.isEmpty { Text(app.driveStatus).font(.footnote).textSelection(.enabled) }
         } header: { Text("External Drive") } footer: {
-            Text("Games in this folder run from the drive and are not copied to this device. Pin them from Files on the desktop. With the scan on, Local Games lists all of them, also from subfolders. MacShack never moves, changes or deletes them; a game may save beside itself, as on a computer. Keep the drive plugged in while one runs.")
+            Text("Games in this folder run from the drive and are not copied to this device. Pin them from Files on the desktop, or add them with + in Local Games. With the scan on, Local Games lists all of them, also from subfolders. MacShack never moves, changes or deletes them; a game may save beside itself, as on a computer. Keep the drive plugged in while one runs.")
         }
         .task { await app.lookForDrive() }
     }

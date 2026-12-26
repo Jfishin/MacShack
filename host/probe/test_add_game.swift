@@ -82,6 +82,7 @@ import SwiftUI
         await stopping()
         await playing()
         await gone()
+        await driving()
         settings()
     }
 
@@ -365,6 +366,66 @@ import SwiftUI
         UserDefaults.standard.removeObject(forKey: "winFPS.Dash")
     }
 
+    // MARK: an external drive
+
+    @MainActor static func driving() async {
+        (AppModel.hasDrive, AppModel.hasFolder) = (true, true)
+        defer { (AppModel.hasDrive, AppModel.hasFolder) = (false, false) }
+        func plays(_ name: String, _ place: String, line: Int = #line) async {
+            await done(line: line)
+            let record = app.windowsGames[game(name)]
+            expect(record.flatMap(LocalGames.place) == place && record?.drive?.kept == true && app.question == nil && app.error == nil, "\(name): \(app.windowsGames), \(app.error ?? "")", line: line)
+            expect(app.games.contains(game(name)) && !FileManager.default.fileExists(atPath: game(name).path + "/Game"), "\(name): listed with no pin and no scan, and not copied", line: line)
+        }
+        // In its folder: a program, a game's folder, one of several, one that a copy would ask about
+        write("in/Mine/Comet/bin/Comet.exe", exe(["SDL2.dll"])); write("in/Mine/Comet/data/a")
+        write("in/Mine/Deep/Down/Mole/Mole.exe", exe(["SDL2.dll"])); write("in/Mine/Deep/Down/Mole/a.dll")
+        for name in ["Ant", "Bee"] { write("in/Mine/Hive/\(name)/\(name).exe", exe()); write("in/Mine/Hive/\(name)/a.dll") }
+        write("in/Mine/Tower.app/Contents/Info.plist", try! PropertyListSerialization.data(fromPropertyList: ["CFBundleIdentifier": "com.example.tower"], format: .xml, options: 0))
+        pick("in/Mine/Comet/bin/Comet.exe")
+        await plays("Comet", "Comet/bin/Comet.exe")
+        pick("in/Mine/Deep/Down/Mole")
+        await plays("Mole", "Deep/Down/Mole/Mole.exe")
+        pick("in/Mine/Tower.app")
+        await plays("Tower.app", "Tower.app")
+        pick("in/Mine/Hive")
+        await asked("Which one do you want to add?", "", ["Ant.exe", "Bee.exe"], tap: 1)
+        await plays("Bee", "Hive/Bee/Bee.exe")
+        // Its copy is there already: the name says which is which
+        write("in/Mine/Dash/Dash.exe", exe()); write("in/Mine/Dash/a.dll")
+        pick("in/Mine/Dash")
+        await plays("Dash (Drive)", "Dash/Dash.exe")
+        write("in/Mine/Installs/Setup.exe", exe() + Data([0, 0, 0, 0, 0xEF, 0xBE, 0xAD, 0xDE]) + Data("NullsoftInst".utf8))
+        pick("in/Mine/Installs")
+        await nothing("Installs", "“Setup.exe” looks like an installer. MacShack can't run installers yet.")
+        app.error = nil
+        // Not in it, or packed: it is copied, once that has been said
+        let copy = ["Copy to This Device"]
+        write("in/Mine 2/Far.exe", exe())
+        pick("in/Mine 2/Far.exe")
+        await asked("“Far.exe” will be copied to this device", "It isn't in the folder chosen in Settings > External Drive. To play it from the drive instead, move it into that folder, or choose a folder that holds it.", copy)
+        await nothing("Far")
+        pick("in/Mine 2/Far.exe")
+        await asked("“Far.exe” will be copied to this device", "It isn't in the folder chosen in Settings > External Drive. To play it from the drive instead, move it into that folder, or choose a folder that holds it.", copy, tap: 0)
+        await done()
+        expect(app.windowsGames[game("Far")]?.alone == true && app.windowsGames[game("Far")]?.drive == nil, "copied: \(app.windowsGames)")
+        bigZip("in/Mine/Whale.zip", exe())
+        pick("in/Mine/Whale.zip")
+        await asked("“Whale.zip” will be copied to this device", "A .zip is unpacked on this device. To play from the drive instead, unpack it there with a computer, into the folder chosen in Settings > External Drive, then add the game's folder.", copy)
+        await nothing("Whale")
+        AppModel.hasFolder = false
+        pick("in/Mine/Comet/bin/Comet.exe")
+        await asked("“Comet.exe” needs its other files", "It looks for SDL2.dll beside it, and Files only hands over the file you picked. Choose the game's folder (open it, then tap Open) or its .zip.", ["Choose Folder or .zip", "Add Anyway"], tap: 1)
+        await asked("“Comet.exe” will be copied to this device", "To play it from the drive instead, first choose the folder that holds your games in Settings > External Drive.", copy)
+        await done()
+        // Files on this device are none of this
+        AppModel.hasDrive = false
+        write("in/Near.exe", exe())
+        pick("in/Near.exe")
+        await done()
+        expect(app.windowsGames[game("Near")] != nil && app.question == nil, app.error ?? "asked")
+    }
+
     // MARK: the hold menu
 
     /// The same choices as the game's page in Steam, whose script is run here.
@@ -440,6 +501,17 @@ import SwiftUI
     var scansDrive = false
     @ObservationIgnored var pinned = Set<String>()
     func isAway(_ game: URL) -> Bool { false }
+    // The external drive: in/ is another volume while hasDrive says so, and in/Mine its folder while hasFolder does
+    @ObservationIgnored var driveURL: URL?
+    nonisolated(unsafe) static var hasDrive = false, hasFolder = false
+    nonisolated static func isExternal(_ url: URL) -> Bool { hasDrive }
+    nonisolated static func openDrive() -> URL? { hasFolder ? AddGameCheck.base.appendingPathComponent("in/Mine", isDirectory: true) : nil }
+    func addFromDrive(_ path: String, keep: Bool = false, done: @escaping (URL) -> Void) {
+        do {
+            done(try LocalGames.add(path, on: .init(folder: Self.openDrive()!, library: "one", engine: nil, group: WindowsSetup.group!,
+                                                    games: Self.documents.appendingPathComponent("Games")) { _ in (false, false) }, keep: keep))
+        } catch { self.error = error.localizedDescription }
+    }
     var configOffer: (game: URL, rules: [AutoConfig.Rule])?
     var windowsGames: [URL: WindowsGame] = [:]
     var picking = false

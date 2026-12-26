@@ -703,8 +703,21 @@ import zlib
         check(LocalGames.list(group).count == 4 && state(drive) == before && asked == [drive.path + "/Dash/Dash.app"], "four pinned: \(LocalGames.list(group).keys) \(asked)")
         let second = try LocalGames.add("Shifter/bin/other.exe", on: on())
         check(second.lastPathComponent == "other", "another program of the same game: \(second.lastPathComponent)")
+        // With +: listed for good, also one that a pin made before
+        check(LocalGames.windows(at: second)?.drive?.kept == nil, "a pin's is not kept")
+        check(try LocalGames.add("Shifter/bin/other.exe", on: on(), keep: true) == second && LocalGames.windows(at: second)?.drive?.kept == true, "kept")
+        _ = try LocalGames.add("Shifter/bin/other.exe", on: on())
+        check(LocalGames.windows(at: second)?.drive?.kept == true, "a pin leaves it kept")
+        // Beside a copy of it on this device; a second game of that name on the drive has a number
+        write("ssd 3/Copied/Copied.exe", exe()); write("ssd 3/Copied/a.dll"); write("ssd 3/More/Copied/Copied.exe", exe()); write("ssd 3/More/Copied/a.dll")
+        write("DriveGroup/LocalGames/Copied/Game/Copied.exe", exe())
+        write("DriveGroup/LocalGames/Copied/game.json", try JSONEncoder().encode(WindowsGame(exe: "Game/Copied.exe")))
+        let first = drive
+        drive = url("ssd 3")
+        check(try ["Copied/Copied.exe", "More/Copied/Copied.exe"].map { try LocalGames.add($0, on: on("three")).lastPathComponent } == ["Copied (Drive)", "Copied (Drive) 2"], "beside a copy: \(LocalGames.list(group).keys)")
+        drive = first
         fails("looks like an installer", "an installer") { _ = try LocalGames.add("Setup/Setup.exe", on: on()) }
-        fails("already in Local Games", "a Mac game's name is taken") { _ = try LocalGames.add("Taken.app", on: on()) }
+        fails("already in Local Games, copied to this device. Delete it there to play it from the drive", "a Mac game's name is taken") { _ = try LocalGames.add("Taken.app", on: on()) }
         for game in LocalGames.list(group).keys { if game.pathExtension == "app" { try fm.removeItem(at: game) } else { try LocalGames.delete(game, saves: true) } }
 
         var found = try look()

@@ -28,7 +28,7 @@ screen's side edge, where the island would be.
 
 For games you own that come from neither Steam nor Heroic, from itch.io for example. Tap **+** and pick a Windows `.exe`,
 a Mac `.app`, a `.zip`, or the game's whole folder: open the folder in the picker, then tap **Open**. MacShack copies the
-game in, and the original stays where it is.
+game in, and the original stays where it is. Games in your [external drive's folder](#games-on-an-external-drive) are not copied.
 
 - iOS hands MacShack only the file you pick. If an `.exe` needs other files beside it, MacShack says which and asks for
   the folder or the `.zip`.
@@ -49,11 +49,14 @@ and tap **Choose Folder…**.
 2. MacShack Play opens and asks for the same folder. Tap **Open**: iOS wants each app to be given it once.
 
 The folder is then in **Files** on the desktop, under Locations. Hold a Windows `.exe` or a Mac `.app` there and choose
-**Pin Game to Desktop**. Pinned games are in Local Games too, where you find their settings. To have all of the folder's games
+**Pin Game to Desktop**, or tap **+** in Local Games and pick a game in that folder: it is not copied either, and stays listed
+until you remove it. Pinned games are in Local Games too, where you find their settings. To have all of the folder's games
 listed there, also those in subfolders, turn on **Scan this folder for games**. Games in a Steam library on the drive are left
 out: they need Steam.
 
-- On your device are only a pinned game's small entry, its saves (a Windows game's C: drive too) and, for an Apple silicon
+- **+** still copies a `.zip`, and a game elsewhere on a drive. MacShack says so first. If a copy of a game is there already, the
+  one on the drive is called “Name (Drive)”. A Mac game can't be there twice: delete the copy first, its saves stay.
+- On your device are only a game's small entry, its saves (a Windows game's C: drive too) and, for an Apple silicon
   Mac game, its prepared code: about the size of the game's program files, without its data.
 - MacShack never moves, changes or deletes the games. Taking a pin off or turning the scan off keeps your saves. A game
   itself may save beside its program, as on a computer; that goes to the drive.

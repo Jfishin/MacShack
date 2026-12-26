@@ -32,6 +32,7 @@ struct WindowsGame: Codable, Equatable {
         var library: String   // ShackDrive's id: which folder on which drive
         var item: String      // the game's folder or .app there; "": the chosen folder itself, for a program lying in it
         var jit = false, intel = false      // a Mac game's, for its badge
+        var kept: Bool?       // added with +: Local Games lists it, pinned or not. An optional, as older records lack it
     }
 }
 
@@ -393,7 +394,15 @@ enum LocalGames {
         var folder: URL, library: String, engine: URL?, group: URL, games: URL
         var kind: (_ app: String) -> (jit: Bool, intel: Bool)
     }
-    static func add(_ path: String, on drive: Drive) throws -> URL {
+    static func add(_ path: String, on drive: Drive, keep: Bool = false) throws -> URL {
+        let game = try record(path, on: drive)
+        if keep, var its = windows(at: game), its.drive?.kept != true {
+            its.drive?.kept = true
+            try write(its, at: game)
+        }
+        return game
+    }
+    private static func record(_ path: String, on drive: Drive) throws -> URL {
         if let known = list(drive.group).first(where: { $0.value.drive?.library == drive.library && place($0.value) == path }) { return known.key }
         if isApp(path) { return try addMac(path, on: drive) }
         // Its game's folder: the first from the top that holds this game and no others
@@ -455,9 +464,10 @@ enum LocalGames {
     private static func addWindows(_ exe: String, of item: String, on drive: Drive) throws -> URL {
         if exe.utf8.count > 460 { throw Failure("Its folders have too long names for MacShack's Windows engine.") }
         // Another program of a game that is there already is called after itself. A name with a game is taken; what a removed one
-        // left there, its C: drive, is this one's again.
+        // left there, its C: drive, is this one's again. Beside a copy on this device it says which one it is.
         let isSecond = list(drive.group).values.contains { $0.drive?.library == drive.library && $0.drive?.item == item }
-        let title = GameChoice.name(isSecond ? "" : item.parts.last ?? "", program: exe)
+        var title = GameChoice.name(isSecond ? "" : item.parts.last ?? "", program: exe)
+        if let there = windows(at: folder(title, drive.group)), there.drive == nil { title += " (Drive)" }
         var game = folder(title, drive.group), number = 2
         while exists(game.appendingPathComponent("game.json")) { (game, number) = (folder("\(title) \(number)", drive.group), number + 1) }
         try FileManager.default.createDirectory(at: game, withIntermediateDirectories: true)
@@ -471,9 +481,10 @@ enum LocalGames {
         let app = URL(fileURLWithPath: picked.path + inner, isDirectory: true), title = String(app.lastPathComponent.dropLast(4))
         let game = folder(title + ".app", drive.group)
         // Its name is also the key of its prepared code and settings
-        if exists(game.appendingPathComponent("game.json")) || exists(drive.games.appendingPathComponent(title + ".app")) {
-            throw Failure("“\(title)” is already in Local Games.")
+        if exists(drive.games.appendingPathComponent(title + ".app")) {
+            throw Failure("“\(title)” is already in Local Games, copied to this device. Delete it there to play it from the drive; its saves stay.")
         }
+        if exists(game.appendingPathComponent("game.json")) { throw Failure("“\(title)” is already in Local Games.") }
         guard let info = NSDictionary(contentsOf: app.appendingPathComponent("Contents/Info.plist")) else { throw Failure("Its Info.plist can't be read.") }
         let resources = game.appendingPathComponent("Contents/Resources", isDirectory: true)
         try remove(game.appendingPathComponent("Contents"))
