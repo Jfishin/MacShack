@@ -1,14 +1,15 @@
 #import "ShackHome.h"
 #import "ShackMask.h"
+#import "ShackPlay.h"
 #include <errno.h>
 #include <stdio.h>
 
-// MacShack's bundle id (Play's is MacShack's + ".play"), read at load: once a game's hooks are in, mainBundle answers
+// MacShack's bundle id (in Play too), read at load: once a game's hooks are in, mainBundle answers
 // for the game.
 static NSString *gHostID;
 __attribute__((constructor)) static void captureHostID(void) {
-    NSString *mine = NSBundle.mainBundle.bundleIdentifier;
-    gHostID = [mine hasSuffix:@".play"] ? mine.stringByDeletingPathExtension : mine;
+    NSString *mine = NSBundle.mainBundle.bundleIdentifier;   // none in a Mac test program
+    gHostID = mine ? ShackPlayMacShackID(mine) : nil;
 }
 
 // A free name for an item set aside in folder: "<name> (set aside <date and time>)", then " 2", " 3"... (a rename onto a

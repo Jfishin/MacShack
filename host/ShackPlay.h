@@ -53,6 +53,23 @@ static inline CGSize ShackPlayScreenAt(CGSize screenPoints, double pixels) {
     return CGSizeMake(round(h * aspect / 8) * 8, h);
 }
 
+// The two apps' bundle ids: MacShack's X and Play's X.play. SideStore and AltStore sign them as X.<team id> and
+// X.play.<team id>, with the App Group group.X.<team id>; the URL schemes in the Info.plists stay X and X.play.
+static inline NSString *ShackPlayTeamSuffix(NSString *bundleID) {   // ".<team id>" or ""
+    NSRange r = [bundleID rangeOfString:@"\\.[A-Z0-9]{10}$" options:NSRegularExpressionSearch];
+    return r.location == NSNotFound ? @"" : [bundleID substringWithRange:r];
+}
+static inline NSString *ShackPlayMacShackID(NSString *ownBundleID) {   // MacShack's id, from either app's
+    NSString *team = ShackPlayTeamSuffix(ownBundleID), *base = [ownBundleID substringToIndex:ownBundleID.length - team.length];
+    return [[base hasSuffix:@".play"] ? base.stringByDeletingPathExtension : base stringByAppendingString:team];
+}
+static inline NSString *ShackPlayMacShackScheme(NSString *macshackBundleID) {
+    return [macshackBundleID substringToIndex:macshackBundleID.length - ShackPlayTeamSuffix(macshackBundleID).length];
+}
+static inline NSString *ShackPlayScheme(NSString *macshackBundleID) { return [ShackPlayMacShackScheme(macshackBundleID) stringByAppendingString:@".play"]; }
+static inline NSString *ShackPlayBundleID(NSString *macshackBundleID) {
+    return [ShackPlayScheme(macshackBundleID) stringByAppendingString:ShackPlayTeamSuffix(macshackBundleID)];
+}
 static inline NSString *ShackPlayGroup(NSString *macshackBundleID) { return [@"group." stringByAppendingString:macshackBundleID]; }
 static inline NSString *ShackPlayService(NSString *macshackBundleID) { return [ShackPlayGroup(macshackBundleID) stringByAppendingString:@".play"]; }
 
@@ -99,7 +116,7 @@ extern NSString *const ShackPlayMissing;   // the words when MacShack Play is no
 // Guests, its settings written as Play's launch note (ShackGameLaunch.h). Returns once Play is asked to open, or the game
 // did not start (ShackGameNotStarted); `ended` (optional, on the bridge's queue) gets its exit status. Any queue but main.
 void ShackPlayMacRun(NSString *name, void (^_Nullable ended)(int status));
-// MacShack's bundle id, read at load (once a guest runs, mainBundle answers for the guest). Play's is this + ".play".
+// MacShack's bundle id, read at load (once a guest runs, mainBundle answers for the guest). Play's: ShackPlayBundleID.
 NSString *ShackPlayHostBundleID(void);
 // Windows games are set up: Windows/setup.json in the App Group (host/WindowsSetup.swift writes it last). Any thread.
 BOOL ShackWindowsGamesSetUp(void);

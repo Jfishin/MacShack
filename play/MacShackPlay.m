@@ -34,7 +34,7 @@
 // MacShack and exits once iOS moves it to the background, so each program gets a fresh process. Play ends through
 // ShackExitProcess: once a Mac game's hooks are in, a plain exit is the game's.
 
-static NSString *g_macshack;   // MacShack's bundle id: Play's is MacShack's + ".play" (project.yml)
+static NSString *g_macshack;   // MacShack's bundle id
 static NSString *g_mode = @"probe";
 static dispatch_queue_t g_queue;
 static NSMutableArray<NSString *> *g_report;
@@ -143,7 +143,7 @@ static void endPlay(void) {
 static void backToMacShack(void) {   // any queue, once
     if (atomic_exchange(&g_finished, true)) return;
     if (atomic_load(&g_background)) endPlay();
-    NSURL *macshack = [NSURL URLWithString:[g_macshack stringByAppendingString:@"://play-done"]];
+    NSURL *macshack = [NSURL URLWithString:[ShackPlayMacShackScheme(g_macshack) stringByAppendingString:@"://play-done"]];
     dispatch_async(dispatch_get_main_queue(), ^{
         [UIApplication.sharedApplication openURL:macshack options:@{} completionHandler:^(BOOL ok) {
             note(@"open MacShack: %@", ok ? @"ok" : @"FAILED");
@@ -797,7 +797,7 @@ static void showHome(UIView *view) {
         g_home.titleLabel.font = [UIFont systemFontOfSize:20 weight:UIFontWeightSemibold];
         g_home.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleRightMargin | UIViewAutoresizingFlexibleTopMargin;
         [g_home addAction:[UIAction actionWithHandler:^(__kindof UIAction *action) {
-            NSURL *url = [NSURL URLWithString:[g_macshack stringByAppendingString:@"://windows-games"]];
+            NSURL *url = [NSURL URLWithString:[ShackPlayMacShackScheme(g_macshack) stringByAppendingString:@"://windows-games"]];
             [UIApplication.sharedApplication openURL:url options:@{} completionHandler:nil];
         }] forControlEvents:UIControlEventTouchUpInside];
         [view addSubview:g_home];
@@ -1108,7 +1108,7 @@ int main(int argc, char *argv[]) {
     ShackHomeEnsure();   // Play's Library folders: links into the shared home
     ShackHomePrefsSync();
     @autoreleasepool {
-        g_macshack = [NSBundle.mainBundle.bundleIdentifier stringByDeletingPathExtension];
+        g_macshack = ShackPlayMacShackID(NSBundle.mainBundle.bundleIdentifier);
         g_frameworks = NSBundle.mainBundle.privateFrameworksPath;
         g_queue = dispatch_queue_create("macshack.play", DISPATCH_QUEUE_SERIAL);
         g_report = [NSMutableArray array];

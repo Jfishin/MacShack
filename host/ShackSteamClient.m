@@ -321,7 +321,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     say([NSString stringWithFormat:@"Steam starts %@: preparing it for MacShack Play", name]);
     NSString *arch = [ShackInstaller translationForAppPath:app];   // an Intel game: AArchX in Play, nothing prepared
     NSError *failure = nil;
-    NSString *play = [ShackPlayHostBundleID() stringByAppendingString:@".play"];
+    NSString *play = ShackPlayBundleID(ShackPlayHostBundleID());
     NSString *code = group ? [ShackInstaller playCodeRootForAppPath:app guests:[group stringByAppendingPathComponent:@"Guests"] identifier:play
                                                               steam:YES error:&failure] : nil;
     if (!code) {
@@ -400,7 +400,7 @@ static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[],
         // "MacShack Play (D3DMetal)" chosen for the game: Play runs it on the engine in Windows/engine-d3dm.
         @"engine": ShackSteamPlayIsD3DMTool(tool) ? @"d3dm" : @""};
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
-    say([@"Steam Play: " stringByAppendingString:ShackSteamPreparePlayFiles(group, [ShackPlayHostBundleID() stringByAppendingString:@".play"])]);
+    say([@"Steam Play: " stringByAppendingString:ShackSteamPreparePlayFiles(group, ShackPlayBundleID(ShackPlayHostBundleID()))]);
     gWindows.status = 0;
     gWindows.state = 1;
     say([NSString stringWithFormat:@"Steam Play: %s runs in MacShack Play%@ as pid %d", argv[2],
@@ -427,7 +427,7 @@ mach_port_t ShackSteamClientIPCPort(void) {
 void ShackSteamPlaySteamProbe(NSDictionary<NSString *, NSString *> *query) {
     if (gWindows.state == 1) { say(@"Steam client test: something is out in MacShack Play already"); return; }
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
-    say([@"Steam client test: " stringByAppendingString:ShackSteamPreparePlayFiles(group, [ShackPlayHostBundleID() stringByAppendingString:@".play"])]);
+    say([@"Steam client test: " stringByAppendingString:ShackSteamPreparePlayFiles(group, ShackPlayBundleID(ShackPlayHostBundleID()))]);
     gWindows.status = 0;
     gWindows.state = 1;   // Steam sees Play's steamclient as this pid: alive while it is out
     ShackPlayStart(@"run", query, ^(int status) {

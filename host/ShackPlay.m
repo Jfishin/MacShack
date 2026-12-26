@@ -252,7 +252,7 @@ void ShackPlayShow(void) {
     setUp();
     dispatch_async(g_queue, ^{
         if (!g_opened) return;
-        NSURL *play = [NSURL URLWithString:[g_bundleID stringByAppendingString:@".play://"]];
+        NSURL *play = [NSURL URLWithString:[ShackPlayScheme(g_bundleID) stringByAppendingString:@"://"]];
         dispatch_async(dispatch_get_main_queue(), ^{ [UIApplication.sharedApplication openURL:play options:@{} completionHandler:nil]; });
     });
 }
@@ -309,7 +309,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         note(@"App Group: %@", !g_group ? @"NO CONTAINER (entitlement missing?)" : hello ? g_group.path : @"container, but writing failed");
         startSilence();
         NSURLComponents *url = [NSURLComponents new];
-        url.scheme = [g_bundleID stringByAppendingString:@".play"];   // Play's bundle id, its URL scheme
+        url.scheme = ShackPlayScheme(g_bundleID);
         url.host = mode;
         NSMutableArray<NSURLQueryItem *> *items = [NSMutableArray array];
         [query enumerateKeysAndObjectsUsingBlock:^(NSString *k, NSString *v, BOOL *stop) { [items addObject:[NSURLQueryItem queryItemWithName:k value:v]]; }];
@@ -326,6 +326,6 @@ BOOL ShackWindowsGamesSetUp(void) {
 }
 
 BOOL ShackWindowsGamesOn(void) {
-    NSURL *play = [NSURL URLWithString:[ShackPlayHostBundleID() stringByAppendingString:@".play://"]];
+    NSURL *play = [NSURL URLWithString:[ShackPlayScheme(ShackPlayHostBundleID()) stringByAppendingString:@"://"]];
     return ShackWindowsGamesSetUp() && play && [UIApplication.sharedApplication canOpenURL:play];
 }

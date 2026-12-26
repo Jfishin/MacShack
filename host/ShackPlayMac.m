@@ -47,7 +47,7 @@ void ShackPlayMacRun(NSString *name, void (^ended)(int status)) {
     if ([fm fileExistsAtPath:args]) { [fm removeItemAtPath:sharedArgs error:NULL]; [fm copyItemAtPath:args toPath:sharedArgs error:NULL]; }
     NSString *arch = [ShackInstaller translationForAppPath:shared];   // x86_64 or i386: AArchX in Play, nothing prepared
     NSString *code = [ShackInstaller playCodeRootForAppPath:shared guests:[group stringByAppendingPathComponent:@"Guests"]
-                                                identifier:[ShackPlayHostBundleID() stringByAppendingString:@".play"] steam:NO error:&error];
+                                                identifier:ShackPlayBundleID(ShackPlayHostBundleID()) steam:NO error:&error];
     if (!code) {
         refuse([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, error.localizedDescription],
                [@"not prepared for Play: " stringByAppendingString:error.localizedDescription]);

@@ -23,7 +23,7 @@ final class WindowsSetup {
     // A new kit alone is no reason to hold a game back.
     static var outdated: Bool { stamp.map { $0.madeira != WindowsKit.madeiraVersion } ?? false }
     // MacShack Play answers its URL scheme (MacShack's Info.plist lists it under LSApplicationQueriesSchemes).
-    static var playInstalled: Bool { URL(string: ShackPlayHostBundleID() + ".play://").map { UIApplication.shared.canOpenURL($0) } ?? false }
+    static var playInstalled: Bool { URL(string: ShackPlayScheme(ShackPlayHostBundleID()) + "://").map { UIApplication.shared.canOpenURL($0) } ?? false }
     private static let cache = URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Caches/WindowsSetup")
 
     // Windows games in the MacShack Play library (Steam's appmanifest files) and the library's size: Remove's question.
@@ -74,7 +74,7 @@ final class WindowsSetup {
             let libraries = try await offMainThrowing { try WindowsKit.layOut(cache: cache, into: new, unzip: { ShackSteamUnzip($0, $1) }) }
             guard !libraries.isEmpty else { throw WindowsKit.Failure("Madeira's engine has no libraries to sign.") }
             state = .working("Signing for MacShack Play")
-            let identifier = ShackPlayHostBundleID() + ".play"
+            let identifier = ShackPlayBundleID(ShackPlayHostBundleID())
             try await offMainThrowing { for library in libraries { try Self.sign(library, as: identifier) } }
             try JSONEncoder().encode(WindowsKit.stamp).write(to: new.appendingPathComponent("setup.json"))
             // The swap: whatever was there aside, the new folder in.

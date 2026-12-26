@@ -172,7 +172,7 @@ final class AppModel {
         say(pinWait(title, adding != nil ? .adding : signingBusy ? .signing : starting.map { .starting($0) } ?? .preparing)) { self.busy }
         return true
     }
-    func showPlay() { if let url = URL(string: ShackPlayHostBundleID() + ".play://") { UIApplication.shared.open(url) } }
+    func showPlay() { if let url = URL(string: ShackPlayScheme(ShackPlayHostBundleID()) + "://") { UIApplication.shared.open(url) } }
 
     // With a pairing file the MacShackJIT extension gives MacShack Play its JIT (host/ShackPlay.m).
     static var hasPairingFile: Bool { FileManager.default.fileExists(atPath: ShackJITPairingFileURL().path) }
