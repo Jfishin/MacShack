@@ -27,8 +27,6 @@ static void NoteAppLoop(CFRunLoopRef l) {
     if (gAppLoopCount < 4) { gAppLoops[gAppLoopCount] = (CFRunLoopRef)CFRetain(l); gAppLoopCount++; }
 }
 BOOL ShackAppKitIsAppLoop(CFRunLoopRef l) { for (int i = 0; i < gAppLoopCount; i++) if (gAppLoops[i] == l) return YES; return NO; }
-// The Steam client's game ended: the first app thread (steam_osx's) is the app thread again.
-void ShackAppKitRestoreAppLoop(void) { if (gAppLoopCount) NSApp->_appLoop = gAppLoops[0]; }
 static BOOL UIKitMainModel(void);
 - (void)shack_adoptAppThread { if (!UIKitMainModel() && !_appLoop) { _appLoop = CFRunLoopGetCurrent(); NoteAppLoop(_appLoop); } }
 - (NSWindow *)mainWindow { return _key; }

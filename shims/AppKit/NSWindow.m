@@ -13,7 +13,7 @@
 
 @protocol ShackWindowDelegate <NSObject> @optional - (void)windowDidBecomeKey:(NSNotification *)n; @end
 
-@implementation NSWindow { ShackHostView *_host; ShackWindowVC *_vc; NSInteger _number; BOOL _visible, _transparent; CGFloat _alphaValue; NSSize _minSize, _maxSize; NSResponder *_mouseTarget; pthread_t _creator; CFRunLoopRef _creatorLoop; }
+@implementation NSWindow { ShackHostView *_host; ShackWindowVC *_vc; NSInteger _number; BOOL _visible, _transparent; CGFloat _alphaValue; NSSize _minSize, _maxSize; NSResponder *_mouseTarget; CFRunLoopRef _creatorLoop; }
 static NSInteger gWindowCounter = 1;
 - (instancetype)initWithContentRect:(NSRect)r styleMask:(NSWindowStyleMask)m backing:(NSBackingStoreType)b defer:(BOOL)d screen:(id)screen {
     return [self initWithContentRect:r styleMask:m backing:b defer:d];   // one screen
@@ -24,11 +24,10 @@ static NSInteger gWindowCounter = 1;
     // big in points and, at 3x, a Metal drawable nine times the panel (8604x3960; iOS killed it for memory).
     NSSize screen = NSScreen.mainScreen.frame.size;
     if (screen.width > 0 && (r.size.width > screen.width || r.size.height > screen.height)) r = (NSRect){NSZeroPoint, screen};
-    if ((self = [super init])) { _frame = r; _styleMask = m; _number = gWindowCounter++; _alphaValue = 1; _shack_mainThreadWindow = NSThread.isMainThread; _creator = pthread_self(); _creatorLoop = CFRunLoopGetCurrent(); }
+    if ((self = [super init])) { _frame = r; _styleMask = m; _number = gWindowCounter++; _alphaValue = 1; _shack_mainThreadWindow = NSThread.isMainThread; _creatorLoop = CFRunLoopGetCurrent(); }
     return self;
 }
 - (NSInteger)windowNumber { return _number; }
-- (pthread_t)shack_creator { return _creator; }
 - (CFRunLoopRef)shack_creatorLoop { return _creatorLoop; }   // not retained: only compared with the app loops, which are
 - (ShackHostView *)shack_hostView { return _host; }   // ShackAppKitToggleKeyboard
 - (CGFloat)backingScaleFactor { return NSScreen.mainScreen.backingScaleFactor; }
@@ -320,12 +319,6 @@ void ShackAppKitToggleKeyboard(void) {
         NSWindow *w = NSApp.keyWindow ?: NSApp.windows.firstObject;
         [[w valueForKey:@"shack_hostView"] toggleKeyboard];
     });
-}
-
-// A second app's end (a game the Steam client started, in-process): the windows its thread made leave the screen, which
-// goes back to the window behind them (Steam's).
-void ShackAppKitOrderOutWindowsOfThread(pthread_t thread) {
-    for (NSWindow *w in [NSApp.windows copy]) if (pthread_equal(w.shack_creator, thread)) [w orderOut:nil];
 }
 
 // The ordered-front windows, front first (a guest's CGWindowListCopyWindowInfo: Steam finds its focused window this way).

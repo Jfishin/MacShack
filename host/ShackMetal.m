@@ -408,15 +408,11 @@ void ShackMetalCaptureTrace(NSString *path) { @synchronized(CAMetalLayer.class) 
 
 static id sNextDrawable(id s, SEL c) {
     atomic_fetch_add(&gDrawables, 1);
-    static atomic_bool firstFrame;   // the launch splash (GameOverlay.swift) waits for the game to draw
+    static atomic_bool firstFrame;   // the launch splash (play/PlayOverlay.swift) waits for the game to draw
     if (!atomic_exchange(&firstFrame, true)) dispatch_async(dispatch_get_main_queue(), ^{
         [NSNotificationCenter.defaultCenter postNotificationName:@"ShackGameFirstFrame" object:nil];
+        [NSNotificationCenter.defaultCenter postNotificationName:@"ShackLayerFirstFrame" object:nil];   // ShackHooks.m; not sent for OpenGL on ES (ShackGL.m)
     });
-    static char kDrew;   // each layer's first frame: a game started from Big Picture draws on a layer of its own (ShackHooks)
-    if (!objc_getAssociatedObject(s, &kDrew)) {
-        objc_setAssociatedObject(s, &kDrew, @YES, OBJC_ASSOCIATION_RETAIN_NONATOMIC);
-        dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"ShackLayerFirstFrame" object:nil]; });
-    }
     clampDrawable(s);
     // Capped at 4+ refreshes (30 fps on 120 Hz), two drawables: a third would only queue an extra finished frame (one more
     // cap interval of input lag). At 2 refreshes it cannot hold: the next frame's drawable frees only once the last one

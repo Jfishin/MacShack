@@ -146,9 +146,7 @@ static CFTypeID RealTypeID(const char *fn) { CFTypeID (*f)(void) = dlsym(IOKitLi
 @end
 @implementation SHValue TYPEID("IOHIDValueGetTypeID") @end
 
-// Each guest has its own callbacks on a pad, as each Mac process has its own IOHIDDevice objects: the Steam client and a
-// game it started both register on the same pad, and the game's registration replaced Steam's (Big Picture had no pad
-// after the game quit, 2026-10-04). Client 0 is the first guest, 1 a second one (ShackHooksIsSecondCaller).
+// The guest's callbacks on a pad.
 typedef struct {
     CFRunLoopRef rl; CFStringRef mode;
     ReportCB reportCB; ReportTimeCB reportTimeCB; void *reportCtx; uint8_t *reportBuf; CFIndex reportLen;
@@ -158,21 +156,21 @@ typedef struct {
 @interface SHDevice : NSObject {
 @public
     GCController *gc; NSMutableDictionary *props; NSArray<SHElement *> *elements; uint8_t report[REPORT_LEN];
-    SHClient c[2];
+    SHClient c;
 }
 @end
 @implementation SHDevice TYPEID("IOHIDDeviceGetTypeID") @end
 
 @interface SHManager : NSObject {
 @public
-    NSArray<NSDictionary *> *matching; BOOL open; CFRunLoopRef rl; CFStringRef mode; NSMutableSet *announced; int client;
+    NSArray<NSDictionary *> *matching; BOOL open; CFRunLoopRef rl; CFStringRef mode; NSMutableSet *announced;
     DeviceCB matchCB, removeCB; void *matchCtx, *removeCtx; ValueCB valueCB; void *valueCtx; ReportCB reportCB; void *reportCtx;
     NSMutableDictionary *props;
 }
 @end
 @implementation SHManager TYPEID("IOHIDManagerGetTypeID") @end
 
-@interface SHQueue : NSObject { @public SHDevice *device; NSHashTable *elements; NSMutableArray *pending; CFIndex depth; BOOL started; int client;
+@interface SHQueue : NSObject { @public SHDevice *device; NSHashTable *elements; NSMutableArray *pending; CFIndex depth; BOOL started;
     CallbackCB availCB; void *availCtx; CFRunLoopRef rl; CFStringRef mode; }
 @end
 @implementation SHQueue TYPEID("IOHIDQueueGetTypeID") @end
@@ -196,12 +194,6 @@ static void NotifyWatchers(SHDevice *d, BOOL removed);   // IOServiceAddMatching
 static NSHashTable<SHManager *> *gManagers;
 static NSHashTable<SHQueue *> *gQueues;
 
-// Which guest's code called: 0 the first, 1 a second (a game Steam started). The host hands its test over (a Release
-// app exports none of its functions, so a dlsym for it found nothing and every call counted as the first guest's).
-static BOOL (*gIsSecond)(const void *pc);
-void ShackHIDSetSecondGuestTest(BOOL (*isSecond)(const void *pc)) { gIsSecond = isSecond; }
-static int Client(const void *ra) { return gIsSecond && gIsSecond(ra) ? 1 : 0; }
-#define CALLER Client(__builtin_return_address(0))
 static void Post(CFRunLoopRef rl, CFStringRef mode, dispatch_block_t b) {
     if (!rl) { b(); return; }
     CFRunLoopPerformBlock(rl, mode ?: kCFRunLoopDefaultMode, b); CFRunLoopWakeUp(rl);
@@ -226,12 +218,12 @@ static void SetLoop(CFRunLoopRef *rl, CFStringRef *mode, CFRunLoopRef newRL, CFS
         [sources setObject:(__bridge id)src forKey:[NSString stringWithFormat:@"%p/%@", *rl, *mode]]; CFRelease(src);
     }
 }
-static SHManager *OwnerOf(SHDevice *d, int k) {   // a device inherits the run loop of the client's scheduled manager that announced it
-    for (SHManager *m in gManagers) if (m->client == k && m->rl && [m->announced containsObject:d]) return m;
+static SHManager *OwnerOf(SHDevice *d) {   // a device inherits the run loop of the scheduled manager that announced it
+    for (SHManager *m in gManagers) if (m->rl && [m->announced containsObject:d]) return m;
     return nil;
 }
-static void DeviceLoop(SHDevice *d, int k, CFRunLoopRef *rl, CFStringRef *mode) {
-    SHClient *c = &d->c[k]; SHManager *m = c->rl ? nil : OwnerOf(d, k);
+static void DeviceLoop(SHDevice *d, CFRunLoopRef *rl, CFStringRef *mode) {
+    SHClient *c = &d->c; SHManager *m = c->rl ? nil : OwnerOf(d);
     *rl = c->rl ?: (m ? m->rl : NULL); *mode = c->rl ? c->mode : (m ? m->mode : NULL);
 }
 
@@ -314,9 +306,9 @@ static SHValue *CurrentValue(SHElement *e) {
 // The report buffer belongs to the game, which frees it after unregistering or closing (SDL's HIDAPI opens, closes
 // and reopens a pad at startup): a report queued for an older registration must not be written into it (that heap
 // corruption crashed Shovel Knight inside later host mallocs).
-static BOOL CopyIfCurrent(SHDevice *d, int k, NSUInteger gen, uint8_t *buf, NSData *copy, CFIndex n) {
+static BOOL CopyIfCurrent(SHDevice *d, NSUInteger gen, uint8_t *buf, NSData *copy, CFIndex n) {
     [gLock lock];
-    BOOL live = d->c[k].reportGen == gen && d->c[k].reportBuf == buf;
+    BOOL live = d->c.reportGen == gen && d->c.reportBuf == buf;
     if (live) memcpy(buf, copy.bytes, (size_t)n);
     [gLock unlock];
     return live;
@@ -341,14 +333,13 @@ static void DropSuperseded(SHQueue *q, SHValue *next) {
 static void Deliver(SHDevice *d, const uint8_t *next) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
     uint64_t now = GuestTime(), sent = mach_absolute_time();
-    for (int k = 0; k < 2; k++) {
-        SHClient *c = &d->c[k];
-        if (!(c->reportCB || c->reportTimeCB) || !c->reportBuf) continue;
-        CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
+    SHClient *c = &d->c;
+    if ((c->reportCB || c->reportTimeCB) && c->reportBuf) {
+        CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
         ReportCB cb = c->reportCB; ReportTimeCB tcb = c->reportTimeCB; void *ctx = c->reportCtx; uint8_t *buf = c->reportBuf;
         CFIndex n = MIN(c->reportLen, REPORT_LEN); NSData *copy = [NSData dataWithBytes:next length:REPORT_LEN]; NSUInteger gen = c->reportGen;
         Post(rl, mode, ^{
-            if (!CopyIfCurrent(d, k, gen, buf, copy, n)) return;
+            if (!CopyIfCurrent(d, gen, buf, copy, n)) return;
             static uint8_t seen[5];   // diagnostic: hat/button changes a client's report callback really got, when, how late
             static int changes;
             if (n >= 18 && memcmp(seen, buf + 13, 5) && changes++ < 400) {
@@ -368,9 +359,9 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
     for (SHElement *e in d->elements) {
         if (!e->spec || Extract(old, e->spec) == Extract(next, e->spec)) continue;
         SHValue *v = NewValue(e, Extract(next, e->spec), now); e->lastValue = v;
-        for (int k = 0; k < 2; k++) if (d->c[k].valueCB) {
-            CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
-            ValueCB cb = d->c[k].valueCB; void *ctx = d->c[k].valueCtx; Post(rl, mode, ^{ BTRACE(v->element->spec, v->integer, "value callback"); cb(ctx, kSuccess, (__bridge void *)d, (__bridge void *)v); });
+        if (c->valueCB) {
+            CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
+            ValueCB cb = c->valueCB; void *ctx = c->valueCtx; Post(rl, mode, ^{ BTRACE(v->element->spec, v->integer, "value callback"); cb(ctx, kSuccess, (__bridge void *)d, (__bridge void *)v); });
         }
         for (SHManager *m in gManagers) if (m->valueCB && [m->announced containsObject:d]) {
             ValueCB cb = m->valueCB; void *ctx = m->valueCtx; Post(m->rl, m->mode, ^{ BTRACE(v->element->spec, v->integer, "value callback"); cb(ctx, kSuccess, (__bridge void *)m, (__bridge void *)v); });
@@ -386,15 +377,15 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
 }
 
 // The current report once to a newly registered report callback (a real pad reports continuously).
-static void ResendReport(SHDevice *d, int k) {
-    SHClient *c = &d->c[k];
+static void ResendReport(SHDevice *d) {
+    SHClient *c = &d->c;
     if (!(c->reportCB || c->reportTimeCB) || !c->reportBuf) return;
-    CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
+    CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
     ReportCB cb = c->reportCB; ReportTimeCB tcb = c->reportTimeCB; void *ctx = c->reportCtx; uint8_t *buf = c->reportBuf;
     CFIndex n = MIN(c->reportLen, REPORT_LEN); NSData *copy = [NSData dataWithBytes:d->report length:REPORT_LEN]; uint64_t now = GuestTime();
     NSUInteger gen = c->reportGen;
     Post(rl, mode, ^{
-        if (!CopyIfCurrent(d, k, gen, buf, copy, n)) return;
+        if (!CopyIfCurrent(d, gen, buf, copy, n)) return;
         if (cb) cb(ctx, kSuccess, (__bridge void *)d, 0, 1, buf, n); else tcb(ctx, kSuccess, (__bridge void *)d, 0, 1, buf, n, now);
     });
 }
@@ -437,9 +428,9 @@ static void Detach(GCController *gc) {
     [gLock lock];
     for (SHDevice *d in [gDevices copy]) {
         if (d->gc != gc) continue;
-        for (int k = 0; k < 2; k++) if (d->c[k].removalCB) {
-            CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, k, &rl, &mode);
-            CallbackCB cb = d->c[k].removalCB; void *ctx = d->c[k].removalCtx; Post(rl, mode, ^{ cb(ctx, kSuccess, (__bridge void *)d); });
+        if (d->c.removalCB) {
+            CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
+            CallbackCB cb = d->c.removalCB; void *ctx = d->c.removalCtx; Post(rl, mode, ^{ cb(ctx, kSuccess, (__bridge void *)d); });
         }
         for (SHManager *m in gManagers) if ([m->announced containsObject:d]) {
             [m->announced removeObject:d];
@@ -520,7 +511,7 @@ static void Start(void) {
 CFTypeID IOHIDManagerGetTypeID(void) { return RealTypeID("IOHIDManagerGetTypeID"); }
 void *IOHIDManagerCreate(CFAllocatorRef a, uint32_t options) {
     Start();
-    SHManager *m = [SHManager new]; m->announced = [NSMutableSet set]; m->props = [NSMutableDictionary dictionary]; m->client = CALLER;
+    SHManager *m = [SHManager new]; m->announced = [NSMutableSet set]; m->props = [NSMutableDictionary dictionary];
     TRACE("IOHIDManagerCreate -> %p (thread %s)", m, NSThread.isMainThread ? "main" : "other");
     [gLock lock]; [gManagers addObject:m]; [gLock unlock];
     return (void *)CFBridgingRetain(m);
@@ -606,7 +597,7 @@ uint32_t IOIteratorNext(uint32_t it) {
 // not in IOKit's registry: ShackHID tells those watchers itself, each with an iterator holding the pad's service.
 // ponytail: called back on the main queue, not through the guest's notification port; fine for a counter-bumping callback.
 typedef void (*MatchingCB)(void *refcon, uint32_t iterator);
-@interface SHWatcher : NSObject { @public NSDictionary *props; BOOL removals; MatchingCB cb; void *refcon; int client; }
+@interface SHWatcher : NSObject { @public NSDictionary *props; BOOL removals; MatchingCB cb; void *refcon; }
 @end
 @implementation SHWatcher
 @end
@@ -615,7 +606,7 @@ static NSMutableArray<SHWatcher *> *gWatchers;
 int IOServiceAddMatchingNotification(struct IONotificationPort *port, const char *type, CFDictionaryRef matching, MatchingCB cb, void *refcon, uint32_t *iterator) {
     NSDictionary *m = (__bridge NSDictionary *)matching; SHWatcher *w = nil;
     if (cb && type && [m[@"IOProviderClass"] isEqual:@"IOHIDDevice"]) {   // before the real call consumes `matching`
-        w = [SHWatcher new]; w->props = PadMatch(m); w->removals = !strcmp(type, "IOServiceTerminate"); w->cb = cb; w->refcon = refcon; w->client = CALLER;
+        w = [SHWatcher new]; w->props = PadMatch(m); w->removals = !strcmp(type, "IOServiceTerminate"); w->cb = cb; w->refcon = refcon;
     }
     int r = ((int (*)(struct IONotificationPort *, const char *, CFDictionaryRef, MatchingCB, void *, uint32_t *))RealIOKit("IOServiceAddMatchingNotification"))(port, type, matching, cb, refcon, iterator);
     if (w && r == 0) { Start(); [gLock lock]; if (!gWatchers) gWatchers = [NSMutableArray array]; [gWatchers addObject:w]; [gLock unlock]; }
@@ -682,7 +673,7 @@ void *IOHIDDeviceCreate(CFAllocatorRef a, uint32_t service) {   // only a pad's 
 uint32_t IOHIDDeviceGetService(void *dev) { return [LOCKED(OBJ(SHDevice, dev)->props[@"LocationID"]) unsignedIntValue]; }
 IOReturn IOHIDDeviceOpen(void *dev, uint32_t options) { return kSuccess; }
 IOReturn IOHIDDeviceClose(void *dev, uint32_t options) {   // a closed device reports nothing; its buffer may be freed next
-    SHClient *c = &OBJ(SHDevice, dev)->c[CALLER];
+    SHClient *c = &OBJ(SHDevice, dev)->c;
     [gLock lock]; c->reportGen++; c->reportBuf = NULL; c->reportCB = NULL; c->reportTimeCB = NULL; [gLock unlock];
     return kSuccess;
 }
@@ -720,27 +711,27 @@ IOReturn IOHIDDeviceSetReport(void *dev, uint32_t type, CFIndex reportID, const 
 IOReturn IOHIDDeviceSetReportWithCallback(void *dev, uint32_t type, CFIndex reportID, const uint8_t *report, CFIndex len, CFTimeInterval timeout,
                                           void (*cb)(void *, IOReturn, void *, uint32_t, uint32_t, uint8_t *, CFIndex), void *ctx) {
     if (cb) {
-        SHDevice *d = OBJ(SHDevice, dev); CFRunLoopRef rl; CFStringRef mode; int k = CALLER; [gLock lock]; DeviceLoop(d, k, &rl, &mode); [gLock unlock];
+        SHDevice *d = OBJ(SHDevice, dev); CFRunLoopRef rl; CFStringRef mode; [gLock lock]; DeviceLoop(d, &rl, &mode); [gLock unlock];
         Post(rl, mode, ^{ cb(ctx, kSuccess, dev, type, (uint32_t)reportID, (uint8_t *)report, len); });
     }
     return kSuccess;
 }
 void IOHIDDeviceRegisterInputReportCallback(void *dev, uint8_t *buf, CFIndex len, ReportCB cb, void *ctx) {
-    SHDevice *d = OBJ(SHDevice, dev); int k = CALLER; SHClient *c = &d->c[k]; TRACE("RegisterInputReportCallback %p len %ld, client %d", d, (long)len, k);
+    SHDevice *d = OBJ(SHDevice, dev); SHClient *c = &d->c; TRACE("RegisterInputReportCallback %p len %ld", d, (long)len);
     [gLock lock]; c->reportGen++; c->reportBuf = cb ? buf : NULL; c->reportLen = len; c->reportCB = cb; c->reportTimeCB = NULL; c->reportCtx = ctx;
-    ResendReport(d, k); [gLock unlock];
+    ResendReport(d); [gLock unlock];
 }
 void IOHIDDeviceRegisterInputReportWithTimeStampCallback(void *dev, uint8_t *buf, CFIndex len, ReportTimeCB cb, void *ctx) {
-    SHDevice *d = OBJ(SHDevice, dev); int k = CALLER; SHClient *c = &d->c[k];
+    SHDevice *d = OBJ(SHDevice, dev); SHClient *c = &d->c;
     [gLock lock]; c->reportGen++; c->reportBuf = cb ? buf : NULL; c->reportLen = len; c->reportTimeCB = cb; c->reportCB = NULL; c->reportCtx = ctx;
-    ResendReport(d, k); [gLock unlock];
+    ResendReport(d); [gLock unlock];
 }
-void IOHIDDeviceRegisterInputValueCallback(void *dev, ValueCB cb, void *ctx) { SHClient *c = &OBJ(SHDevice, dev)->c[CALLER]; [gLock lock]; c->valueCB = cb; c->valueCtx = ctx; [gLock unlock]; }
-void IOHIDDeviceRegisterRemovalCallback(void *dev, CallbackCB cb, void *ctx) { SHClient *c = &OBJ(SHDevice, dev)->c[CALLER]; [gLock lock]; c->removalCB = cb; c->removalCtx = ctx; [gLock unlock]; }
+void IOHIDDeviceRegisterInputValueCallback(void *dev, ValueCB cb, void *ctx) { SHClient *c = &OBJ(SHDevice, dev)->c; [gLock lock]; c->valueCB = cb; c->valueCtx = ctx; [gLock unlock]; }
+void IOHIDDeviceRegisterRemovalCallback(void *dev, CallbackCB cb, void *ctx) { SHClient *c = &OBJ(SHDevice, dev)->c; [gLock lock]; c->removalCB = cb; c->removalCtx = ctx; [gLock unlock]; }
 void IOHIDDeviceSetInputValueMatching(void *dev, CFDictionaryRef d) {}
 void IOHIDDeviceSetInputValueMatchingMultiple(void *dev, CFArrayRef a) {}
-void IOHIDDeviceScheduleWithRunLoop(void *dev, CFRunLoopRef rl, CFStringRef mode) { SHClient *c = &OBJ(SHDevice, dev)->c[CALLER]; TRACE("DeviceScheduleWithRunLoop %s %s", LoopName(rl), Str(mode)); [gLock lock]; SetLoop(&c->rl, &c->mode, rl, mode); [gLock unlock]; }
-void IOHIDDeviceUnscheduleFromRunLoop(void *dev, CFRunLoopRef rl, CFStringRef mode) { SHClient *c = &OBJ(SHDevice, dev)->c[CALLER]; [gLock lock]; SetLoop(&c->rl, &c->mode, NULL, NULL); [gLock unlock]; }
+void IOHIDDeviceScheduleWithRunLoop(void *dev, CFRunLoopRef rl, CFStringRef mode) { SHClient *c = &OBJ(SHDevice, dev)->c; TRACE("DeviceScheduleWithRunLoop %s %s", LoopName(rl), Str(mode)); [gLock lock]; SetLoop(&c->rl, &c->mode, rl, mode); [gLock unlock]; }
+void IOHIDDeviceUnscheduleFromRunLoop(void *dev, CFRunLoopRef rl, CFStringRef mode) { SHClient *c = &OBJ(SHDevice, dev)->c; [gLock lock]; SetLoop(&c->rl, &c->mode, NULL, NULL); [gLock unlock]; }
 
 
 
@@ -799,7 +790,7 @@ double IOHIDValueGetScaledValue(void *v, uint32_t type) {
 CFTypeID IOHIDQueueGetTypeID(void) { return RealTypeID("IOHIDQueueGetTypeID"); }
 void *IOHIDQueueCreate(CFAllocatorRef a, void *dev, CFIndex depth, uint32_t options) {
     Start(); TRACE("QueueCreate for %p depth %ld", dev, (long)depth);
-    SHQueue *q = [SHQueue new]; q->device = OBJ(SHDevice, dev); q->depth = MAX(depth, 1); q->client = CALLER;
+    SHQueue *q = [SHQueue new]; q->device = OBJ(SHDevice, dev); q->depth = MAX(depth, 1);
     q->elements = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality]; q->pending = [NSMutableArray array];
     [gLock lock]; [gQueues addObject:q]; [gLock unlock];
     return (void *)CFBridgingRetain(q);
@@ -830,35 +821,6 @@ void *IOHIDQueueCopyNextValue(void *q) { return IOHIDQueueCopyNextValueWithTimeo
 void IOHIDQueueRegisterValueAvailableCallback(void *q, CallbackCB cb, void *ctx) { [gLock lock]; Q(q)->availCB = cb; Q(q)->availCtx = ctx; [gLock unlock]; }
 void IOHIDQueueScheduleWithRunLoop(void *q, CFRunLoopRef rl, CFStringRef mode) { TRACE("QueueScheduleWithRunLoop %s %s", LoopName(rl), Str(mode)); [gLock lock]; SetLoop(&Q(q)->rl, &Q(q)->mode, rl, mode); [gLock unlock]; }
 void IOHIDQueueUnscheduleFromRunLoop(void *q, CFRunLoopRef rl, CFStringRef mode) { [gLock lock]; SetLoop(&Q(q)->rl, &Q(q)->mode, NULL, NULL); [gLock unlock]; }
-
-// A second guest (a game the Steam client started) ended: its managers, queues, watchers and pad callbacks are dropped,
-// as a Mac process's are when it exits. Its code stays loaded, and a callback into it after its teardown crashed
-// (the on-screen controller announced to Tunic's HID manager after Tunic quit, 2026-10-04).
-void ShackHIDForgetSecondGuest(void) {
-    if (!gLock) return;
-    [gLock lock];
-    for (SHManager *m in gManagers.allObjects) if (m->client == 1) {
-        m->open = NO; m->matchCB = m->removeCB = NULL; m->valueCB = NULL; m->reportCB = NULL; [m->announced removeAllObjects];
-        [gManagers removeObject:m];
-    }
-    for (SHQueue *q in gQueues.allObjects) if (q->client == 1) { q->started = NO; q->availCB = NULL; [gQueues removeObject:q]; }
-    for (SHDevice *d in gDevices) { SetLoop(&d->c[1].rl, &d->c[1].mode, NULL, NULL); NSUInteger gen = d->c[1].reportGen + 1; d->c[1] = (SHClient){ .reportGen = gen }; }
-    [gWatchers filterUsingPredicate:[NSPredicate predicateWithBlock:^BOOL(SHWatcher *w, NSDictionary *b) { return w->client != 1; }]];
-    [gLock unlock];
-    fprintf(stderr, "[ShackHID] the second guest ended: its pad clients are gone\n");
-}
-
-// The pad identity for a game that starts after the pads exist (the Steam client's, where SHACK_HID_PAD came too late):
-// each pad becomes a new device with it, as if unplugged and plugged in again; the first guest sees that too.
-void ShackHIDSetPad(const char *pad) {   // a SHACK_HID_PAD name, NULL for the default
-    Start();
-    int want = PadNamed(pad);
-    if (gPadsOff || want == gPad) return;
-    [gLock lock];
-    gPad = want;
-    for (SHDevice *d in [gDevices copy]) if (d->gc) { GCController *gc = d->gc; Detach(gc); Attach(gc); }
-    [gLock unlock];
-}
 
 #ifdef SHACK_HID_TEST
 // SHACK_HID_FAKE=1 (Mac repro builds): a pad appears after 15 s and presses A for 0.3 s every 3 s.

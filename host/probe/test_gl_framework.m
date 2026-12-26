@@ -95,8 +95,6 @@ int main(int argc, char **argv) {
         if (argc > 1) on(drv);
         else for (NSString *path in @[kOpenGL, [kOpenGL stringByAppendingString:@"/Versions/A"]])   // OpenGL off: what iOS answers
             check(![NSBundle bundleWithPath:path], [@"OpenGL is off, yet there is a bundle for " stringByAppendingString:path].UTF8String);
-        ShackHooksEnableGL();   // for a later guest; no change when OpenGL is on already
-        on(drv);
         check(game && theirs && [NSBundle bundleWithPath:app] == game && [NSBundle bundleWithPath:own] == theirs && !theirs.executablePath, "every other path: the system's bundle");
         check(![NSBundle bundleWithPath:[kOpenGL stringByAppendingString:@"/Versions/A/Resources/GLEngine.bundle"]], "nor a bundle inside the framework");
         check(![NSBundle bundleWithPath:(id)nil], "no path");

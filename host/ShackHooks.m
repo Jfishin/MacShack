@@ -21,28 +21,18 @@
 static NSBundle *gGuestBundle;
 static char gGuestExec[PATH_MAX];
 static CFBundleRef gGuestCFBundle;
-// A second guest beside the first: a game the Steam client starts runs in-process with Steam (ShackSteamClient.m). Its
-// code (images under its code root) and its main thread see the game's bundle, executable, code, defaults and exit;
-// everything else keeps the first guest's. Inert until ShackHooksAddGuest (code empty).
-static struct { NSBundle *bundle; CFBundleRef cfBundle; char exec[PATH_MAX], root[PATH_MAX], code[PATH_MAX];
-                NSUserDefaults *defaults; CFStringRef prefsID; void (^ended)(int); BOOL translated; } gSecond;
-static __thread BOOL tSecondThread;
-static BOOL isSecondCaller(const void *pc);
-static BOOL redirectSecondGuest(int sig, void *ucv);
-static int (*orig_NSGetExecutablePath)(char *, uint32_t *);
 static int (*orig_proc_pidpath)(int, void *, uint32_t);
 
 static int shack_NSGetExecutablePath(char *buf, uint32_t *size) {
-    const char *exe = isSecondCaller(__builtin_return_address(0)) ? gSecond.exec : gGuestExec;
-    size_t n = strlen(exe) + 1;
+    size_t n = strlen(gGuestExec) + 1;
     if (*size < n) { *size = (uint32_t)n; return -1; }
-    memcpy(buf, exe, n); return 0;
+    memcpy(buf, gGuestExec, n); return 0;
 }
 static int shack_proc_pidpath(int pid, void *buf, uint32_t size) {
     if (pid != getpid()) return orig_proc_pidpath(pid, buf, size);
-    return (int)strlcpy(buf, isSecondCaller(__builtin_return_address(0)) ? gSecond.exec : gGuestExec, size);
+    return (int)strlcpy(buf, gGuestExec, size);
 }
-static CFBundleRef shack_CFBundleGetMainBundle(void) { return isSecondCaller(__builtin_return_address(0)) ? gSecond.cfBundle : gGuestCFBundle; }
+static CFBundleRef shack_CFBundleGetMainBundle(void) { return gGuestCFBundle; }
 
 // Unity's desktop player unconditionally releases this Copy result. The iOS
 // SystemConfiguration export returns NULL because computer names are macOS-only.
@@ -85,7 +75,6 @@ static void logAddr(const char *tag, uintptr_t a) {
 }
 static void shack_fault(int sig, siginfo_t *si, void *ucv) {
     if ((sig == SIGBUS || sig == SIGSEGV) && ShackTrapJITFault(si, ucv)) return;   // stock Mono writing its code
-    BOOL fatal = sig == SIGTRAP || sig == SIGILL;   // a crash, never a fault a handler fixes (a trap is a failed check)
     static _Atomic int logged;
     if (logged++ < 4) {
         ucontext_t *uc = ucv; __typeof__(uc->uc_mcontext->__ss) *ss = &uc->uc_mcontext->__ss;
@@ -102,11 +91,9 @@ static void shack_fault(int sig, siginfo_t *si, void *ucv) {
         uintptr_t *fp = (uintptr_t *)__darwin_arm_thread_state64_get_fp(*ss);
         for (int i = 0; i < 24 && fp && ((uintptr_t)fp & 7) == 0; i++, fp = (uintptr_t *)fp[0]) logAddr("fp", fp[1] & 0x0000FFFFFFFFFFFFull);
     }
-    if (fatal && redirectSecondGuest(sig, ucv)) return;
     struct sigaction *g = &gGuestAct[sig];
     if (g->sa_flags & SA_SIGINFO) g->sa_sigaction(sig, si, ucv);
     else if (g->sa_handler != SIG_DFL && g->sa_handler != SIG_IGN) g->sa_handler(sig);
-    else if (redirectSecondGuest(sig, ucv)) return;
     else { struct sigaction dfl = {0}; orig_sigaction(sig, &dfl, NULL); }   // no guest handler: re-fault into the default
 }
 static int shack_sigaction(int sig, const struct sigaction *act, struct sigaction *old) {
@@ -124,7 +111,7 @@ static int shack_sigaction(int sig, const struct sigaction *act, struct sigactio
         if (old) *old = prev;
         return 0;
     }
-    if (act && (sig == SIGSEGV || sig == SIGBUS || sig == SIGILL || sig == SIGTRAP || sig == SIGFPE) && act->sa_handler != SIG_DFL
+    if (act && (sig == SIGILL || sig == SIGTRAP || sig == SIGFPE) && act->sa_handler != SIG_DFL
         && act->sa_handler != SIG_IGN && act->sa_sigaction != shack_fault) {
         gGuestAct[sig] = *act;
         struct sigaction w = *act; w.sa_sigaction = shack_fault; w.sa_flags |= SA_SIGINFO;
@@ -154,35 +141,12 @@ static void endThisThread(void) {
     if (pthread_main_np()) for (;;) CFRunLoopRun();
     for (;;) pause();
 }
-// The second guest's end goes to whoever started it (Steam hears its child exit); the first guest's ends MacShack's run.
-static void guestEnded(int c, const void *pc) { if (gSecond.ended && isSecondCaller(pc)) gSecond.ended(c); else ShackGuestEnded(c); }
-static void shack_exit(int c) { logExit("exit", c); guestEnded(c, __builtin_return_address(0)); endThisThread(); __builtin_unreachable(); }
-static void shack__exit(int c) { logExit("_exit", c); guestEnded(c, __builtin_return_address(0)); endThisThread(); __builtin_unreachable(); }
-static void shack__Exit(int c) { logExit("_Exit", c); guestEnded(c, __builtin_return_address(0)); endThisThread(); __builtin_unreachable(); }
+static void shack_exit(int c) { logExit("exit", c); ShackGuestEnded(c); endThisThread(); __builtin_unreachable(); }
+static void shack__exit(int c) { logExit("_exit", c); ShackGuestEnded(c); endThisThread(); __builtin_unreachable(); }
+static void shack__Exit(int c) { logExit("_Exit", c); ShackGuestEnded(c); endThisThread(); __builtin_unreachable(); }
 void ShackExitProcess(int code) { if (orig_exit) orig_exit(code); exit(code); }
 void ShackQuickExit(int code) { fflush(NULL); if (orig__exit) orig__exit(code); _exit(code); }
-static void shack_abort(void) {
-    logExit("abort", 0);
-    if (gSecond.ended && isSecondCaller(__builtin_return_address(0))) { gSecond.ended(134); endThisThread(); }   // the game, not MacShack
-    orig_abort(); __builtin_unreachable();
-}
-// A second guest that crashes ends alone (a game the Steam client started must not take Steam down): the crashed thread
-// leaves the signal handler into secondGuestCrashed, which reports the game's end and parks the thread. GameMaker's
-// quit double-frees with pads connected, and Chromium's allocator (the process's malloc in single-process mode) traps.
-static void secondGuestCrashed(int sig) {
-    fprintf(stderr, "[MacShack] the second guest crashed (signal %d): it ends, MacShack and the first guest go on\n", sig);
-    gSecond.ended(128 + sig);
-    endThisThread();
-}
-static BOOL redirectSecondGuest(int sig, void *ucv) {
-    if (!*gSecond.code || !gSecond.ended) return NO;
-    ucontext_t *uc = ucv; __typeof__(uc->uc_mcontext->__ss) *ss = &uc->uc_mcontext->__ss;
-    if (!tSecondThread && !isSecondCaller((void *)((uintptr_t)__darwin_arm_thread_state64_get_pc(*ss) & 0x0000FFFFFFFFFFFFull))) return NO;
-    __darwin_arm_thread_state64_set_sp(*ss, ((uintptr_t)__darwin_arm_thread_state64_get_sp(*ss) - 1024) & ~(uintptr_t)15);
-    __darwin_arm_thread_state64_set_pc_fptr(*ss, secondGuestCrashed);
-    ss->__x[0] = (uint64_t)sig;
-    return YES;
-}
+static void shack_abort(void) { logExit("abort", 0); orig_abort(); __builtin_unreachable(); }
 
 // ponytail: iOS APFS is case-sensitive; UE4 refuses to start on such a volume. Its pak lookups are case-insensitive
 // internally, so claim case-insensitivity; a loose file referenced with the wrong case shows up as a missing file.
@@ -193,12 +157,12 @@ static BOOL redirectSecondGuest(int sig, void *ucv) {
 }
 @end
 
-// What a game gets as OpenGL.framework's bundle while MacShack's OpenGL is on: a stand-in, set by ShackHooksEnableGL.
+// What a game gets as OpenGL.framework's bundle while MacShack's OpenGL is on: a stand-in, set by enableGL.
 static NSBundle *gGLFramework;
 #define GL_FRAMEWORK @"/System/Library/Frameworks/OpenGL.framework"
 
 @implementation NSBundle (Shack)
-+ (NSBundle *)shack_mainBundle { return isSecondCaller(__builtin_return_address(0)) ? gSecond.bundle : gGuestBundle ?: [self shack_mainBundle]; }
++ (NSBundle *)shack_mainBundle { return gGuestBundle ?: [self shack_mainBundle]; }
 // Godot 4 opens OpenGL.framework's bundle, then dlopens its executable (ShackDlopen answers that path). iOS has no such
 // folder: "Could not initialize native OpenGL." (Dome Keeper). In place only while OpenGL is on; whole paths, since a
 // bundle inside the framework, or a game's own folder of that name, is the system's to find.
@@ -208,10 +172,10 @@ static NSBundle *gGLFramework;
 }
 // iOS CFBundle does not resolve a macOS Contents/MacOS executable: executablePath is nil without this.
 - (NSString *)shack_executablePath {
-    return self == gGuestBundle ? @(gGuestExec) : self == gSecond.bundle ? @(gSecond.exec) : self == gGLFramework ? GL_FRAMEWORK @"/OpenGL" : [self shack_executablePath];
+    return self == gGuestBundle ? @(gGuestExec) : self == gGLFramework ? GL_FRAMEWORK @"/OpenGL" : [self shack_executablePath];
 }
 - (NSURL *)shack_executableURL {
-    return self == gGuestBundle || self == gSecond.bundle || self == gGLFramework ? [NSURL fileURLWithPath:self.executablePath] : [self shack_executableURL];
+    return self == gGuestBundle || self == gGLFramework ? [NSURL fileURLWithPath:self.executablePath] : [self shack_executableURL];
 }
 @end
 
@@ -257,27 +221,9 @@ static BOOL isGuestCaller(const void *pc) {
     Dl_info d;
     return (o_dladdr ?: dladdr)(pc, &d) && d.dli_fname && (strstr(d.dli_fname, "/Guests/") || strstr(d.dli_fname, "/libOcerz.dylib"));
 }
-// path under root, either spelling of the container (dyld and realpath keep /private/var, NSString drops it).
-static BOOL underRoot(const char *path, const char *root) {
-    size_t n = strlen(root);
-    if (!n) return NO;
-    if (!strncmp(path, root, n)) return path[n] == '/' || !path[n];
-    if (!strncmp(root, "/private/", 9) && !strncmp(path, root + 8, n - 8)) return path[n - 8] == '/' || !path[n - 8];
-    return NO;
-}
-// An Intel second guest calls through libOcerz or straight from AArchX's JIT pool (no image): Steam never runs there.
-static BOOL isSecondCaller(const void *pc) {
-    if (!*gSecond.code) return NO;
-    if (tSecondThread) return YES;
-    Dl_info d;
-    if (!(o_dladdr ?: dladdr)(pc, &d) || !d.dli_fname) return gSecond.translated;
-    return underRoot(d.dli_fname, gSecond.code) || (gSecond.translated && strstr(d.dli_fname, "/libOcerz.dylib"));
-}
 @implementation NSUserDefaults (Shack)
 + (NSUserDefaults *)shack_standardUserDefaults {
-    const void *pc = __builtin_return_address(0);
-    if (gSecond.defaults && isSecondCaller(pc)) return gSecond.defaults;
-    return gGuestDefaults && isGuestCaller(pc) ? gGuestDefaults : [self shack_standardUserDefaults];
+    return gGuestDefaults && isGuestCaller(__builtin_return_address(0)) ? gGuestDefaults : [self shack_standardUserDefaults];
 }
 @end
 // macOS's main thread is the one that runs main(). A guest's main runs on MacShack's guest-main thread, its app thread
@@ -295,13 +241,12 @@ void ShackHooksAdoptMainThread(void) {
     const char *model = getenv("SHACK_APP_THREAD");
     if (model && !strcmp(model, "guest")) gGuestMainThread = pthread_self();
 }
-// A Mac game starts in a fresh process, so GameController announces every pad (mouse, keyboard) after the game has
-// subscribed. Here they connected to MacShack before the game ran, and a game that builds its pad list only from
-// GCControllerDidConnectNotification (Cyberpunk 2077: it never asks +controllers) saw none. A guest subscribing to a
-// connect notification is told about each device already connected, once a layer that first drew after the game
-// started has drawn (the game's own: a Mac game hears of its pads only after it has started; Cyberpunk's handler writes
-// to its input system and crashed when told 40 ms in; Big Picture's layers drew before), on the subscribing thread's run
-// loop (the game's main thread, which is not UIKit's here).
+// On macOS GameController announces every pad (mouse, keyboard) after the game has subscribed. Here they connected to
+// the app before the game ran, and a game that builds its pad list only from GCControllerDidConnectNotification
+// (Cyberpunk 2077: it never asks +controllers) saw none. A guest subscribing to a connect notification is told about
+// each device already connected, once it has drawn its first Metal frame (a Mac game hears of its pads only after it has
+// started; Cyberpunk's handler writes to its input system and crashed when told 40 ms in), on the subscribing thread's
+// run loop (the game's main thread, which is not UIKit's here).
 // ponytail: a game that also lists +controllers hears of those pads twice (SDL ignores a pad it already has).
 static NSArray *connectedDevices(NSString *name) {
     if ([name isEqualToString:GCControllerDidConnectNotification]) return GCController.controllers;   // with the touch pad
@@ -309,9 +254,8 @@ static NSArray *connectedDevices(NSString *name) {
     if ([name isEqualToString:GCKeyboardDidConnectNotification]) return GCKeyboard.coalescedKeyboard ? @[GCKeyboard.coalescedKeyboard] : @[];
     return nil;
 }
-static CFTimeInterval gGuestStarted, gNewLayerDrew;   // main thread only
+static BOOL gDrew;   // main thread only
 static NSMutableArray<dispatch_block_t> *gAfterGameFrame;
-static void noteGuestStarted(void) { dispatch_async(dispatch_get_main_queue(), ^{ gGuestStarted = CACurrentMediaTime(); }); }
 static void replayConnected(NSString *name, void (^tell)(NSNotification *)) {
     CFRunLoopRef loop = (CFRunLoopRef)CFRetain(CFRunLoopGetCurrent());
     dispatch_block_t go = ^{
@@ -322,7 +266,7 @@ static void replayConnected(NSString *name, void (^tell)(NSNotification *)) {
         CFRelease(loop);
     };
     dispatch_async(dispatch_get_main_queue(), ^{
-        if (gNewLayerDrew > gGuestStarted) go(); else [gAfterGameFrame addObject:go];
+        if (gDrew) go(); else [gAfterGameFrame addObject:go];
     });
 }
 @implementation NSNotificationCenter (Shack)
@@ -346,7 +290,6 @@ static void replayConnected(NSString *name, void (^tell)(NSNotification *)) {
 @end
 static CFStringRef guestApp(CFStringRef app, const void *pc) {
     if (!app || !CFEqual(app, kCFPreferencesCurrentApplication)) return app;
-    if (gSecond.prefsID && isSecondCaller(pc)) return gSecond.prefsID;
     return gGuestPrefsID && isGuestCaller(pc) ? gGuestPrefsID : app;
 }
 static CFPropertyListRef (*orig_CFPreferencesCopyAppValue)(CFStringRef, CFStringRef);
@@ -479,8 +422,8 @@ BOOL ShackResolveCase(const char *path, char *out, size_t n) {
     if (path[0] == '/') {
         strlcpy(folder, gGuestRoot, sizeof folder);
         char *slash = strrchr(folder, '/'); if (slash && slash != folder) *slash = 0;
-        const char *roots[] = {folder, gHome, gHomeReal, gSecond.root};
-        for (int i = 0; i < 4 && !skip; i++)
+        const char *roots[] = {folder, gHome, gHomeReal};
+        for (int i = 0; i < 3 && !skip; i++)
             for (int spelling = 0; spelling < 2 && !skip; spelling++) {   // as realpath gives it, and as NSString does (no /private)
                 const char *r = roots[i];
                 if (spelling && strncmp(r, "/private/", 9)) break;
@@ -560,10 +503,8 @@ static CFURLRef shack_CFBundleCopyExecutableURL(CFBundleRef bundle) {
     NSURL *url = CFBridgingRelease(CFBundleCopyBundleURL(bundle));
     char root[PATH_MAX], executable[PATH_MAX];
     if (!url.isFileURL || !realpath(url.fileSystemRepresentation, root)) return NULL;
-    // The first guest's bundles, or the second guest's (a game the Steam client started: Okko's fmodstudio.bundle).
-    const char *guestRoot = *gSecond.root && underRoot(root, gSecond.root) ? gSecond.root : gGuestRoot;
-    size_t guestLength = strlen(guestRoot);
-    if (strncmp(root, guestRoot, guestLength) || (root[guestLength] && root[guestLength] != '/')) return NULL;
+    size_t guestLength = strlen(gGuestRoot);
+    if (strncmp(root, gGuestRoot, guestLength) || (root[guestLength] && root[guestLength] != '/')) return NULL;
     NSString *path = @(root);
     NSDictionary *info = [NSDictionary dictionaryWithContentsOfFile:[path stringByAppendingPathComponent:@"Contents/Info.plist"]];
     // No Info.plist, or no CFBundleExecutable in it: macOS names the executable after the bundle (Unity's plugin
@@ -646,20 +587,17 @@ static NSDictionary<NSString *, NSString *> *gImageAliases;
 void ShackHooksSetImageAliases(NSDictionary<NSString *, NSString *> *aliases) { gImageAliases = aliases.copy; }
 static const char *dataImageName(const char *name) {
     if (!name || !*gGuestCode) return name;
-    BOOL second = *gSecond.code && underRoot(name, gSecond.code);
-    const char *code = second ? gSecond.code : gGuestCode;
-    size_t n = strlen(code); const char *rest = NULL;
-    if (!strncmp(name, code, n)) rest = name + n;
-    else if (!strncmp(code, "/private/", 9) && !strncmp(name, code + 8, n - 8)) rest = name + n - 8;   // dyld keeps /var
+    size_t n = strlen(gGuestCode); const char *rest = NULL;
+    if (!strncmp(name, gGuestCode, n)) rest = name + n;
+    else if (!strncmp(gGuestCode, "/private/", 9) && !strncmp(name, gGuestCode + 8, n - 8)) rest = name + n - 8;   // dyld keeps /var
     if (!rest || *rest != '/') return name;
     static NSMutableDictionary<NSValue *, NSValue *> *mapped; static dispatch_once_t once; dispatch_once(&once, ^{ mapped = [NSMutableDictionary dictionary]; });
     NSValue *key = [NSValue valueWithPointer:name];
     @synchronized(mapped) {
         if (!mapped[key]) {
-            NSString *alias = second ? nil : gImageAliases[@(rest + 1)];
+            NSString *alias = gImageAliases[@(rest + 1)];
             char data[PATH_MAX]; struct stat st;
-            NSBundle *bundle = second ? gSecond.bundle : gGuestBundle;
-            BOOL ok = (size_t)snprintf(data, sizeof data, "%s/%s", bundle.bundlePath.fileSystemRepresentation, alias ? alias.fileSystemRepresentation : rest + 1) < sizeof data && o_stat(data, &st) == 0;
+            BOOL ok = (size_t)snprintf(data, sizeof data, "%s/%s", gGuestBundle.bundlePath.fileSystemRepresentation, alias ? alias.fileSystemRepresentation : rest + 1) < sizeof data && o_stat(data, &st) == 0;
             mapped[key] = [NSValue valueWithPointer:ok ? strdup(data) : name];   // image names live as long as the process
         }
         return mapped[key].pointerValue;
@@ -712,10 +650,8 @@ void *ShackDlopen(const char *p, int mode, void *caller) {
     char real[PATH_MAX], alt[PATH_MAX], cased[PATH_MAX]; struct stat st; size_t n = strlen(gGuestRoot);
     // Stray asks for libAPEXFramework.dylib and ships libApexFramework.dylib: same case fallback as file opens.
     if (p && o_stat(p, &st) != 0 && ShackResolveCase(p, cased, sizeof cased)) p = cased;
-    const char *root = gGuestRoot, *code = gGuestCode;
-    if (p && realpath(p, real) && *gSecond.root && underRoot(real, gSecond.root)) { root = gSecond.root; code = gSecond.code; n = strlen(root); }
-    if (p && realpath(p, real) && !strncmp(real, root, n) && real[n] == '/'
-        && (size_t)snprintf(alt, sizeof alt, "%s%s", code, real + n) < sizeof alt && o_stat(alt, &st) == 0) {
+    if (p && realpath(p, real) && !strncmp(real, gGuestRoot, n) && real[n] == '/'
+        && (size_t)snprintf(alt, sizeof alt, "%s%s", gGuestCode, real + n) < sizeof alt && o_stat(alt, &st) == 0) {
         fprintf(stderr, "[MacShack] dlopen %s -> prepared code\n", real + n + 1);
         p = alt;
     }
@@ -860,32 +796,7 @@ void *ShackHookForGuestSymbol(const char *name) {
     return gGuestSymbolAnswer ? gGuestSymbolAnswer(name) : NULL;
 }
 
-void ShackHooksAddGuest(NSString *bundlePath, NSString *execPath, NSString *codePath, BOOL translated, void (^ended)(int code)) {
-    noteGuestStarted();
-    gSecond.translated = translated;
-    gSecond.bundle = [NSBundle bundleWithPath:bundlePath];
-    gSecond.cfBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:bundlePath]);
-    strlcpy(gSecond.exec, execPath.fileSystemRepresentation, sizeof gSecond.exec);
-    realpath(bundlePath.fileSystemRepresentation, gSecond.root);
-    gSecond.ended = [ended copy];
-    NSString *prefsID = gSecond.bundle.bundleIdentifier;
-    if (prefsID.length && (gSecond.defaults = [[NSUserDefaults alloc] initWithSuiteName:prefsID])) gSecond.prefsID = CFBridgingRetain(prefsID);
-    int crashes[] = {SIGILL, SIGTRAP};   // its crashes end it alone (secondGuestCrashed)
-    for (int i = 0; i < 2; i++) {
-        int sig = crashes[i];
-        struct sigaction cur = {0}, fault = {0};
-        orig_sigaction(sig, NULL, &cur);
-        if (cur.sa_sigaction == shack_fault) continue;
-        if (cur.sa_handler != SIG_DFL && cur.sa_handler != SIG_IGN) gGuestAct[sig] = cur;
-        fault.sa_sigaction = shack_fault; fault.sa_flags = SA_SIGINFO | SA_ONSTACK;
-        orig_sigaction(sig, &fault, NULL);
-    }
-    realpath(codePath.fileSystemRepresentation, gSecond.code);   // last: a code root makes the second guest live
-    NSLog(@"[MacShack] second guest %@ (code %s, preferences %@)", bundlePath.lastPathComponent, gSecond.code, gSecond.prefsID ? (__bridge NSString *)gSecond.prefsID : @"MacShack's");
-}
-void ShackHooksAdoptGuestThread(void) { tSecondThread = YES; }
-BOOL ShackHooksIsSecondCaller(const void *pc) { return isSecondCaller(pc); }
-void ShackHooksEnableGL(void) {
+static void enableGL(void) {
     if (gGLBundle || !(gGLGetProc = dlsym(RTLD_DEFAULT, "ShackGLGetProcAddress"))) return;
     NSString *es = @"/System/Library/Frameworks/OpenGLES.framework";
     gGLBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:es]);
@@ -922,7 +833,7 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
         realpath(gHome, gHomeReal);
         realpath(codePath.fileSystemRepresentation, gGuestCode);
         const char *gl = getenv("SHACK_OPENGL");
-        if (gl && gl[0] == '1') ShackHooksEnableGL();
+        if (gl && gl[0] == '1') enableGL();
         gTISBundle = CFBundleCreate(NULL, (__bridge CFURLRef)[NSURL fileURLWithPath:@"/System/Library/Frameworks/CoreServices.framework"]);
         Method a = class_getClassMethod(NSBundle.class, @selector(mainBundle));
         Method b = class_getClassMethod(NSBundle.class, @selector(shack_mainBundle));
@@ -934,9 +845,8 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
         method_exchangeImplementations(class_getInstanceMethod(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:)),
                                        class_getInstanceMethod(NSFileManager.class, @selector(shack_containerURLForSecurityApplicationGroupIdentifier:)));
         gAfterGameFrame = [NSMutableArray array];
-        noteGuestStarted();
         [NSNotificationCenter.defaultCenter addObserverForName:@"ShackLayerFirstFrame" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
-            gNewLayerDrew = CACurrentMediaTime();
+            gDrew = YES;
             for (dispatch_block_t go in gAfterGameFrame) go();
             [gAfterGameFrame removeAllObjects];
         }];
@@ -968,7 +878,7 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
             {"CFPreferencesSetAppValue", shack_CFPreferencesSetAppValue, (void **)&orig_CFPreferencesSetAppValue},
             {"CFPreferencesAppSynchronize", shack_CFPreferencesAppSynchronize, (void **)&orig_CFPreferencesAppSynchronize},
             {"CFPreferencesCopyKeyList", shack_CFPreferencesCopyKeyList, (void **)&orig_CFPreferencesCopyKeyList},
-            {"_NSGetExecutablePath", shack_NSGetExecutablePath, (void **)&orig_NSGetExecutablePath},
+            {"_NSGetExecutablePath", shack_NSGetExecutablePath, NULL},
             {"proc_pidpath", shack_proc_pidpath, (void **)&orig_proc_pidpath},
             {"CFBundleGetMainBundle", shack_CFBundleGetMainBundle, NULL},
             {"CFBundleCopyExecutableURL", shack_CFBundleCopyExecutableURL, (void **)&orig_CFBundleCopyExecutableURL},

@@ -70,7 +70,7 @@ static void *guestThread(void *arg) {
 // Intel engine defaults, so a game needs no .args (MacShack's list and the Steam client alike): Unity renders with Metal
 // when its build has Metal shaders (-force-metal for Unity 2018 and older); desktop GL on ES (CGL included) serves the
 // rest: Chowdren, SDL, and Unity builds that ship only GL shaders (Subnautica, Aragami). Sets SHACK_OPENGL, which
-// ShackHooksInstall reads (a later guest calls ShackHooksEnableGL).
+// ShackHooksInstall reads.
 NSArray<NSString *> *ShackTranslatedArgs(NSString *appPath, NSArray<NSString *> *args) {
     BOOL unity = [NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingPathComponent:@"Contents/Resources/Data"]];
     BOOL renderer = NO;

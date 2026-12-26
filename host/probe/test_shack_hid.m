@@ -45,12 +45,6 @@ int IOServiceAddMatchingNotification(struct IONotificationPort *, const char *, 
 static void *gMatched; static uint8_t gReport[64]; static CFIndex gReportLen;
 static void matched(void *ctx, int32_t r, void *sender, void *dev) { gMatched = dev; }
 static void report(void *ctx, int32_t r, void *sender, uint32_t type, uint32_t id, uint8_t *rep, CFIndex len) { gReportLen = len; }
-// The host's answer to "is this the second guest's code" (a game the Steam client started), which ShackHID looks up.
-static BOOL gSecondCaller; static CFIndex gGameLen;
-static BOOL isSecondCaller(const void *pc) { return gSecondCaller; }
-void ShackHIDSetSecondGuestTest(BOOL (*)(const void *));
-void ShackHIDForgetSecondGuest(void);
-static void gameReport(void *ctx, int32_t r, void *sender, uint32_t type, uint32_t id, uint8_t *rep, CFIndex len) { gGameLen = len; }
 // SDL 2.28 HIDAPI's CallbackIOServiceFunc: it rescans only for entries it drains, so an empty iterator changes nothing
 static int gArrivals, gRemovals, gKeyboardArrivals;
 static void hidChanged(void *ctx, uint32_t it) { for (uint32_t o; (o = IOIteratorNext(it)); ) { IOObjectRelease(o); ++*(int *)ctx; } }
@@ -249,18 +243,6 @@ int main(void) { @autoreleasepool {
     for (size_t i = 0; i < sizeof stale; i++) assert(stale[i] == 0xAA);
     assert(gReportLen == 18);
 
-    // Two guests in one process (Steam and a game it started) each keep their own report callback on the pad, as two Mac
-    // processes do; the game's goes when it ends.
-    static uint8_t gameBuf[64]; ShackHIDSetSecondGuestTest(isSecondCaller);
-    gSecondCaller = YES; IOHIDDeviceRegisterInputReportCallback(dev, gameBuf, sizeof gameBuf, gameReport, NULL); gSecondCaller = NO; spin();
-    gReportLen = gGameLen = 0;
-    ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 1); spin();
-    assert(gReportLen == 18 && gGameLen == 18);
-    ShackHIDForgetSecondGuest();
-    gReportLen = gGameLen = 0;
-    ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin();
-    assert(gReportLen == 18 && gGameLen == 0);
-
     // GameController is asked about our device, not real IOKit
     assert(((BOOL (*)(id, SEL, id))objc_msgSend)(NSClassFromString(@"GCController"), NSSelectorFromString(@"supportsHIDDevice:"), (__bridge id)dev));
 
@@ -271,5 +253,5 @@ int main(void) { @autoreleasepool {
     CFRelease(els);
     ShackHIDTestRemovePads(); spin();
     assert(gRemovals == 1 && gArrivals == 1);
-    puts("ShackHID checks passed: matching, open by registry entry id, identity, raw report layout, element values, queues, type ids, arrival/removal notifications, one client per guest.");
+    puts("ShackHID checks passed: matching, open by registry entry id, identity, raw report layout, element values, queues, type ids, arrival/removal notifications.");
 }}

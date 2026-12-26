@@ -5,8 +5,6 @@
 // -O2 as the apps' Release builds: a root pointing into a dead block's array passed at -O0 and failed there.
 #import <Foundation/Foundation.h>
 #include <stdarg.h>
-// ShackHooks.m's second guest (a game Steam started); only its root is read by this block.
-static struct { char root[PATH_MAX]; } gSecond;
 #include "resolve.inc"
 #define CHECK(x) do { if (!(x)) { fprintf(stderr, "FAIL %d: %s (errno %d)\n", __LINE__, #x, errno); return 1; } } while (0)
 
@@ -60,9 +58,9 @@ static int run(const char *vol) {
     char group[PATH_MAX];
     snprintf(group, sizeof group, "%s/Group/Steam/steamapps/common/Game.app/Contents/Resources", vol);
     snprintf(cmd, sizeof cmd, "mkdir -p '%s' && echo hi > '%s/Shaders.metallib'", group, group); CHECK(system(cmd) == 0);
-    snprintf(cmd, sizeof cmd, "%s/Group/Steam/steamapps/common/Game.app", vol); CHECK(realpath(cmd, gSecond.root));
-    CHECK(!strncmp(gSecond.root, "/private/", 9));
-    snprintf(p, sizeof p, "%s/contents/resources/shaders.metallib", gSecond.root + 8);
+    snprintf(cmd, sizeof cmd, "%s/Group/Steam/steamapps/common/Game.app", vol); CHECK(realpath(cmd, gGuestRoot));
+    CHECK(!strncmp(gGuestRoot, "/private/", 9));
+    snprintf(p, sizeof p, "%s/contents/resources/shaders.metallib", gGuestRoot + 8);
     fd = ci_open(p, O_RDONLY); CHECK(fd >= 0); close(fd);
     // Another app's container (MacShack's Steam folder, as Play is told it): the same place under this app's home.
     o_open = sandboxed_open;

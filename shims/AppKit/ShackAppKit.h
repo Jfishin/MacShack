@@ -117,8 +117,7 @@ static inline void ShackMainSync(dispatch_block_t b) { if (NSThread.isMainThread
 - (void)setAcceptsMouseMovedEvents:(BOOL)f; - (void)sendEvent:(NSEvent *)e; - (void)setContentSize:(NSSize)s;
 // Made on UIKit's main thread (Steam Helper's windows, in-process with steam_osx): its events are handled there.
 @property (nonatomic, readonly) BOOL shack_mainThreadWindow;
-@property (nonatomic, readonly) pthread_t shack_creator;   // the thread that made it
-@property (nonatomic, readonly) CFRunLoopRef shack_creatorLoop;   // and its run loop
+@property (nonatomic, readonly) CFRunLoopRef shack_creatorLoop;   // the run loop of the thread that made it
 @property (nonatomic, weak) NSResponder *initialFirstResponder; @property (nonatomic) NSUInteger collectionBehavior;
 // macOS 13: SDL 2.28+ confines the cursor through it whenever a window gains focus (Pepper Grinder). Stored for read-back:
 // iOS has no cursor. A missing method here crashed that Intel game inside AArchX's forwarded send (NSRect argument).
