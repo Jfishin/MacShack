@@ -194,7 +194,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | MacShack Play's record of switches to Steam's menu and back: each step, a main thread that stands still, a Play that iOS stopped | `M=$(xcrun --sdk macosx --show-sdk-path); clang -target arm64-apple-ios26.0-macabi -isysroot $M -iframework $M/System/iOSSupport/System/Library/Frameworks -fobjc-arc -Iplay play/PlaySwitches.m host/probe/test_play_switches.m -framework Foundation -framework UIKit -o /tmp/t && /tmp/t` (about 15 s; expect `play switches ok`) |
 | Steam's popen answers (lsof, ps for Steam's Stop) | `clang shims/SteamClient/SteamProcess.c host/probe/test_steam_process.c -o /tmp/t && /tmp/t` (expect `steam process ok`) |
 | The engine's own folder and executable path in Play | header of `host/probe/test_engine_bundle.m` (expect `engine bundle ok`) |
-| Madeira's engine has every symbol Play uses, calls iOS where Play stands in between, and brings the Visual C++ runtime MacShack registers; the kit's D3DMetal makes its command lists as Play expects | `sh host/probe/test_engine_symbols.sh <Madeira-0.3.4.ipa>`, and once more with `windows-kit/build/kit/d3dmetal/Madeira` for a new kit (expect `engine symbols ok`) |
+| Madeira's engine has every symbol Play uses, calls iOS where Play stands in between, and brings the Visual C++ runtime MacShack registers; the kit's D3DMetal makes its command lists as Play expects | `sh host/probe/test_engine_symbols.sh <Madeira-0.3.23.ipa>`, and once more with `windows-kit/build/kit/d3dmetal/Madeira` for a new kit (expect `engine symbols ok`) |
 | A Windows game's default screen, a game's screen on a TV or monitor, the size a Unity game is asked for when its screen isn't the last one, launch-option settings, and the ones MacShack adds for a game on an external drive (less video memory) and one that begins with 48 GB of address space, as Unreal Engine 5.8 and later do, with the 8 GB its engine then does without (`play/PlayOptions.m`) | `clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t` (expect `play options ok`) |
 | Direct3D 12 command lists on Apple's D3DMetal: smaller areas of addresses than it asks for, given back whole (`play/PlayD3DMetal.m`) | header of `host/probe/test_play_d3dmetal.m`, with its stand-in and, on macOS 27 with CrossOver, with the real D3DMetal (expect `play d3dmetal ok`) |
 | Steam's Compatibility page shown, with MacShack Play's panel, and Resume in Steam's game menu, on the pinned client's script | header of `host/probe/test_steam_web.m` (expect `steam web ok`) |
@@ -225,7 +225,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | On the device | launch with `--heroic` (Heroic at start, from the set-up kit). An unreleased kit is taken from `Library/Caches/HeroicSetup` once `host/HeroicKit.swift` pins its sha256 |
 
 Heroic's pre-launch setup steps for a game (GOG install scripts, registry keys, Epic's `reg add`) reach `macshack-setup.json`
-but cannot run yet: Madeira (0.3.4) has no x86_64 `cmd.exe` (see `play/MacShackPlay.m`), so Play marks them failed and
+but cannot run yet: Madeira (0.3.23) has no x86_64 `cmd.exe` (see `play/MacShackPlay.m`), so Play marks them failed and
 starts the game. Don't document them as working.
 
 ## Rules for changes

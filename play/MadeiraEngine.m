@@ -389,7 +389,7 @@ NSString *MadeiraEngineDirectory(void) {
 // logging GameAssembly.dll: "M 0 1f80 0 0", 1.4e-45 * 8 = 0). FEX's enter_jit, where every return or jump from native
 // code to x86 code passes, now clears FZ and FIZ first (a cave in the zero padding at the end of .text). A game that
 // asks MXCSR for FTZ/DAZ itself gets it back only until its next call into native code; Apple's cores take denormals at
-// full speed. The known xtajit64.dll builds only (0.2.0's, 0.3.4's); any other is left alone. enter_jit's first three
+// full speed. The known xtajit64.dll builds only (0.2.0's, 0.3.4's, 0.3.23's); any other is left alone. enter_jit's first three
 // instructions (mrs x17, TPIDRRO_EL0 / and #~7 / ldr [x17, #0x898]) stay as they are: the engine finds that pattern and
 // changes 0x898 to the thread-slot offset it measures (11-29: a hook inside it read 0 and every program faulted at
 // start). x23 is scratch (no x86 register lives there, and FEX's own way in already overwrites it).
@@ -397,7 +397,7 @@ NSString *MadeiraEngineDirectory(void) {
 // (IOC lands on FIZ). 0.3.4 has the fix, off unless MADEIRA_IOS_CALLBACK_FPCR=1, which MadeiraEngineRun sets.
 static uint32_t branch(NSUInteger from, NSUInteger to) { return 0x14000000 | (((uint32_t)(to - from) >> 2) & 0x03ffffff); }
 static NSString *patchDenormalFlush(NSString *engine) {
-    static const struct { NSUInteger enter, cave; } builds[] = {{0x117cf4, 0x20dc00}, {0x14f98c, 0x265200}};   // 0.2.0, 0.3.4
+    static const struct { NSUInteger enter, cave; } builds[] = {{0x117cf4, 0x20dc00}, {0x14f98c, 0x265200}, {0x15082c, 0x266f00}};   // 0.2.0, 0.3.4, 0.3.23
     NSString *path = [engine stringByAppendingPathComponent:@"arm64ec-windows/xtajit64.dll"];
     NSMutableData *d = [NSMutableData dataWithContentsOfFile:path];
     if (!d) return @"xtajit64.dll missing";

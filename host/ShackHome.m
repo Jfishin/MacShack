@@ -98,7 +98,7 @@ NSString *ShackWineVCRuntime(NSString *prefix) {
     NSString *reg = [prefix stringByAppendingPathComponent:@"system.reg"];
     NSString *text = [NSString stringWithContentsOfFile:reg encoding:NSUTF8StringEncoding error:NULL];
     if (!text) return @"VC++ runtime entries: no system.reg yet";
-    NSString *const version = @"14.51.36247";   // Madeira 0.3.4's newest, as its wine.inf has it; test_engine_symbols.sh compares
+    NSString *const version = @"14.51.36247";   // Madeira 0.3.23's newest, as its wine.inf has it; test_engine_symbols.sh compares
     NSArray<NSString *> *part = [version componentsSeparatedByString:@"."];
     NSMutableString *add = [NSMutableString string];
     for (NSString *view in @[@"", @"Wow6432Node\\\\"])

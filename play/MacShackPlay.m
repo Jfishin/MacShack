@@ -547,7 +547,7 @@ static NSArray<NSDictionary *> *stageSetup(NSString *setupPath, NSMutableDiction
     for (NSDictionary *step in steps) if (!step[@"error"]) runnable++;
     note(@"setup: %lu step%@ from %@ (%lu runnable)", (unsigned long)steps.count, steps.count == 1 ? @"" : @"s", setupPath, (unsigned long)runnable);
     // The engine takes a launch's Windows programs from one folder, chosen by the first program's architecture: Play's
-    // launcher is x86_64, so arm64ec-windows. Madeira 0.3.4 ships cmd.exe (and regedit.exe) in aarch64-windows only,
+    // launcher is x86_64, so arm64ec-windows. Madeira 0.3.23 ships cmd.exe (and regedit.exe) in aarch64-windows only,
     // and the prefix has no system32 copies, so the launcher's CreateProcess of cmd failed and the game never started
     // (12-12, Death's Door). Without cmd there, the steps fail here and the game starts directly. MadeiraEngineDirectory
     // is this run's engine (runGame set MACSHACK_ENGINE first); the D3DMetal engine is a copy of the first with GPTK's

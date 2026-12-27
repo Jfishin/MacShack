@@ -4,7 +4,7 @@
 # where Play stands in between, and still asks for the 8 GB that Play refuses it (ShackPlayEngineMap, play/PlayOptions.m).
 # The newest Visual C++ runtime it gives x64 games is the one MacShack registers (ShackWineVCRuntime, host/ShackHome.m); the
 # version Unreal's start program finds in two of its files is printed.
-#   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.4.ipa
+#   sh host/probe/test_engine_symbols.sh ~/Library/Caches/MacShackWindowsSetupTest/Madeira-0.3.23.ipa
 # The same for the D3DMetal engine, an executable of its own in the Windows kit. The D3DMetal beside it still asks for 64 MB
 # for each area of a command list and gives them back as such (play/PlayD3DMetal.m):
 #   sh host/probe/test_engine_symbols.sh windows-kit/build/kit/d3dmetal/Madeira

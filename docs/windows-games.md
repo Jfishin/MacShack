@@ -13,7 +13,7 @@ see [If a game doesn't run](#if-a-game-doesnt-run).
 
    | Piece | Downloaded from |
    |---|---|
-   | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.3.4 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
+   | Windows engine: [Madeira](https://github.com/willfaust/Madeira) 0.3.23 by Will Faust (Wine, FEX-Emu, DXMT) | Will Faust's own release; on the device its app executable becomes a library (the Mach-O header only, the code unchanged) |
    | Windows kit: Steam bridge, `steam.exe` and helpers ([windows-kit/](../windows-kit/)); the D3DMetal engine's pieces: Madeira with a small patch, and Apple's Game Porting Toolkit files, unmodified | this repository's `windows-kit` release |
    | Steam's Windows files | Valve's servers |
 
