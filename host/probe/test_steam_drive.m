@@ -227,6 +227,27 @@ int main(void) {
         CHECK(!mkdir([apps stringByAppendingPathComponent:@"compatdata/100"].fileSystemRepresentation, 0755) && !mkdir([apps stringByAppendingPathComponent:@"shadercache"].fileSystemRepresentation, 0755) && !unlink(outside));
         CHECK([ShackSteamDriveReport() containsString:@"IS state (null)"], @"a changed manifest is told: %@", ShackSteamDriveReport());
 
+        // The drive drops out under a running Steam, which then looks for a game's program: opened again, wherever it is now
+        struct stat info;
+        const char *program = exe.fileSystemRepresentation, *app = [apps stringByAppendingPathComponent:@"common/Knight/Knight.app"].fileSystemRepresentation,
+                   *data = [apps stringByAppendingPathComponent:@"common/Doom/bin/no.dat"].fileSystemRepresentation;
+        CHECK(lstat([apps stringByAppendingPathComponent:@"common/Doom/no.exe"].fileSystemRepresentation, &info) && errno == ENOENT, @"a missing file stays missing");
+        NSURL *second = gDrive, *third = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"ssd 3"] isDirectory:YES];
+        CHECK(!rename(second.fileSystemRepresentation, third.fileSystemRepresentation));
+        gDrive = third;
+        CHECK(!lstat(program, &info) && S_ISREG(info.st_mode) && info.st_ino && [[fm destinationOfSymbolicLinkAtPath:[apps stringByAppendingPathComponent:@"common/Doom"] error:NULL] hasPrefix:third.path]);
+        CHECK(!lstat(app, &info) && S_ISDIR(info.st_mode) && info.st_ino);
+        REFUSED(unlink([gDrive.path stringByAppendingPathComponent:@"Lib/steamapps/common/Doom/bin/Doom.exe"].fileSystemRepresentation));
+        // Away for good: its programs count as there, so that the start gets as far as MacShack's own words; nothing else does
+        CHECK(!rename(third.fileSystemRepresentation, second.fileSystemRepresentation));
+        gDrive = nil;
+        CHECK(!lstat(program, &info) && S_ISREG(info.st_mode) && !info.st_ino && !lstat(app, &info) && S_ISDIR(info.st_mode));
+        CHECK(lstat(data, &info) && errno == ENOENT && stat(program, &info) && errno == ENOENT && lstat([steam stringByAppendingPathComponent:@"no.exe"].fileSystemRepresentation, &info));
+        CHECK(!ShackSteamDriveResolve(exe, &library, NULL, &why) && [why containsString:@"isn't plugged in"]);
+        [NSThread sleepForTimeInterval:1.1];     // it asks for the drive once a second at most
+        gDrive = second;
+        CHECK(!stat(program, &info) && info.st_ino && [read_(log.path) containsString:@"can't be opened"] && [read_(log.path) containsString:@"opened again at"]);
+
         // Steam's own binaries call nothing else that changes a file by its path. (By an open file: that was opened for it.)
         NSString *macos = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"];
         NSSet *guarded = [NSSet setWithArray:ShackSteamDriveGuarded()];

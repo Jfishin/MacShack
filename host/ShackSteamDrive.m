@@ -365,16 +365,25 @@ static NSString *below(NSString *path, NSString *folder) {     // what follows i
 }
 static void guardRoots(void);
 
+// The library's folder on the drive, opened again if it has to be, with the links as they must be now; nil: away. Blocks, 10 s at most.
+static NSString *reopen(ShackSteamDriveLibrary *one) {
+    NSURL *group = [NSURL fileURLWithPath:one->path.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent isDirectory:YES];
+    NSURL *open = [ShackDrive openLibrary:one->library inGroup:group play:NO error:NULL];
+    if (!open) return nil;
+    NSString *root = one->folder.length ? [open.path stringByAppendingPathComponent:one->folder] : open.path;
+    @synchronized (one) {
+        if (![root isEqual:one->root]) { one->root = root; link_(one); guardRoots(); }
+    }
+    return root;
+}
+
 NSString *ShackSteamDriveResolve(NSString *path, NSString **library, NSString **place, NSString **why) {
     *library = nil;
     for (ShackSteamDriveLibrary *one in gReady) {
         NSString *rest = below(path, one->path);
         if (![rest.lowercaseString hasPrefix:@"/steamapps/common/"] || [rest hasPrefix:[NSString stringWithFormat:@"/steamapps/common/%@/", kSharedFolder]]) continue;
-        NSURL *group = [NSURL fileURLWithPath:one->path.stringByDeletingLastPathComponent.stringByDeletingLastPathComponent isDirectory:YES];
-        NSURL *open = [ShackDrive openLibrary:one->library inGroup:group play:NO error:NULL];
-        if (!open) { *why = @"The external drive isn't plugged in. Plug it back in, then start the game again."; return nil; }
-        NSString *root = one->folder.length ? [open.path stringByAppendingPathComponent:one->folder] : open.path;
-        if (![root isEqual:one->root]) { one->root = root; link_(one); guardRoots(); }
+        NSString *root = reopen(one);
+        if (!root) { *why = @"The external drive isn't plugged in. Plug it back in, then start the game again."; return nil; }
         NSString *there = [root stringByAppendingString:rest];
         if (![files() fileExistsAtPath:there]) { *why = [NSString stringWithFormat:@"“%@” isn't on the external drive any more.", path.lastPathComponent]; return nil; }
         *library = one->library;
@@ -387,6 +396,7 @@ NSString *ShackSteamDriveResolve(NSString *path, NSString **library, NSString **
 NSString *ShackSteamDriveReport(void) {
     NSMutableArray *lines = [NSMutableArray array];
     for (ShackSteamDriveLibrary *one in gReady) {
+        reopen(one);
         NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"], *theirs = [one->root stringByAppendingPathComponent:@"steamapps"];
         NSArray *now = manifests(mine);
         for (NSString *name in [one->made.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
@@ -488,6 +498,8 @@ static int (*n_chmod)(const char *, mode_t), (*n_lchmod)(const char *, mode_t), 
 static int (*n_utimes)(const char *, const struct timeval *), (*n_removexattr)(const char *, const char *, int);
 static int (*n_setxattr)(const char *, const char *, const void *, size_t, uint32_t, int);
 
+static int (*n_stat)(const char *, struct stat *), (*n_lstat)(const char *, struct stat *);
+
 static bool writes(int flags) { return (flags & O_ACCMODE) != O_RDONLY || (flags & (O_CREAT | O_TRUNC)); }
 static int g_open(const char *p, int f, ...) {
     va_list ap; va_start(ap, f); int m = (f & O_CREAT) ? va_arg(ap, int) : 0; va_end(ap);
@@ -523,10 +535,61 @@ static int g_utimes(const char *p, const struct timeval *t) { return SKIPPED(p) 
 static int g_removexattr(const char *p, const char *name, int o) { return SKIPPED(p) n_removexattr(p, name, o); }
 static int g_setxattr(const char *p, const char *name, const void *v, size_t n, uint32_t at, int o) { return SKIPPED(p) n_setxattr(p, name, v, n, at, o); }
 
+// Steam looks for a game's program right before it starts it, and gives up ("missing executable", then its files count as missing)
+// before MacShack is asked. The drive can have dropped out since Steam's start (iPad, 2026-12-26: Hollow Knight, 10 s after Go
+// Mecha Ball ended): then it is opened again. 1: look again; 0: the path is none of these; -1: the drive is away.
+static int cameBack(const char *call, const char *path) {
+    if (gOurs || !path || *path != '/' || !atomic_load(&gRootCount)) return 0;
+    int e = errno, answer = 0;
+    @autoreleasepool {
+        NSString *asked = @(path);
+        for (ShackSteamDriveLibrary *one in asked ? gReady : nil) {
+            NSArray *parts = [below(asked, one->path).lowercaseString componentsSeparatedByString:@"/"];     // "", steamapps, common, game, …
+            if (parts.count < 5 || ![parts[1] isEqual:@"steamapps"] || ![parts[2] isEqual:@"common"] || [parts[3] isEqual:kSharedFolder.lowercaseString]) continue;
+            static NSObject *turn;
+            static dispatch_once_t once;
+            dispatch_once(&once, ^{ turn = [NSObject new]; });
+            @synchronized (turn) {
+                static uint64_t gone;     // Steam asks for many files in a row
+                struct stat info;
+                NSString *was = one->root;
+                if (!n_stat([was stringByAppendingPathComponent:@"steamapps"].fileSystemRepresentation, &info)) { answer = 1; break; }     // there, or another thread just opened it
+                int why = errno;
+                uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC);
+                if (gone && now - gone < NSEC_PER_SEC) { answer = -1; break; }
+                NSString *root = reopen(one);
+                gone = root ? 0 : clock_gettime_nsec_np(CLOCK_MONOTONIC);
+                answer = root ? 1 : -1;
+                static _Atomic int said;
+                if (atomic_fetch_add(&said, 1) < 50)
+                    say([NSString stringWithFormat:@"the drive had dropped out (%s: %s; its folder: %s), %@: %s", call, strerror(e), strerror(why),
+                         !root ? @"and can't be opened" : [root isEqual:was] ? @"opened again at the same path" : [@"opened again at " stringByAppendingString:root], path]);
+            }
+            break;
+        }
+    }
+    errno = e;
+    return answer;
+}
+static int g_stat(const char *p, struct stat *b) { int r = n_stat(p, b); return r && cameBack("stat", p) > 0 ? n_stat(p, b) : r; }
+static int g_lstat(const char *p, struct stat *b) {
+    int r = n_lstat(p, b), back = r ? cameBack("lstat", p) : 0;
+    if (back > 0) return n_lstat(p, b);
+    const char *dot = back < 0 ? strrchr(p, '.') : NULL;
+    bool app = dot && !strcasecmp(dot, ".app");
+    if (!app && !(dot && !strcasecmp(dot, ".exe"))) return r;
+    // A program on a drive that is away: "there", so that the start goes on to ShackSteamDriveResolve, which tells the user to plug it in.
+    memset(b, 0, sizeof *b);
+    b->st_mode = app ? S_IFDIR | 0755 : S_IFREG | 0755;
+    b->st_nlink = 1;
+    return 0;
+}
+
 #define HOOK(name) {#name, g_##name, (void **)&n_##name}
 static struct rebinding kGuards[] = {
     HOOK(open), {"open$NOCANCEL", g_open, NULL}, HOOK(openat), HOOK(fopen), {"fopen$DARWIN_EXTSN", g_fopen, NULL}, HOOK(mkdir), HOOK(mkstemp), HOOK(mkfifo), HOOK(unlink), HOOK(rmdir), HOOK(remove),
     HOOK(rename), HOOK(symlink), HOOK(link), HOOK(copyfile), HOOK(chmod), HOOK(lchmod), HOOK(chown), HOOK(utime), HOOK(utimes), HOOK(removexattr), HOOK(setxattr),
+    HOOK(stat), HOOK(lstat),
 };
 enum { kGuardCount = sizeof kGuards / sizeof *kGuards };
 
