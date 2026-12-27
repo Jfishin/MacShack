@@ -23,7 +23,7 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
         wheel.allowedScrollTypesMask = .all
         wheel.allowedTouchTypes = []
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
-        let click = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        let click = UITapGestureRecognizer(target: self, action: #selector(clicked))
         click.allowedTouchTypes = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]   // a finger's are the controls'
         for g in [wheel, hover, click] { addGestureRecognizer(g) }
         addInteraction(UIPointerInteraction(delegate: self))
@@ -59,7 +59,8 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
         guard !(ScreenMouse.captured && ScreenMouse.scrolls) else { return }
         scroll(at, CGPoint(x: -t.x * gain, y: -t.y * gain))
     }
-    @objc fileprivate func tapped() { click(at) }
+    @objc private func clicked() { if !ScreenMouse.captured { click(at) } }   // locked, ScreenMouse has the click already
+    fileprivate func tapped() { click(at) }
     fileprivate func scroll(by d: CGPoint) { scroll(at, d) }
 
     // x, y and dx, dy are CSS pixels of the page.

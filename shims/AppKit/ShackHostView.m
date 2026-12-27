@@ -221,6 +221,8 @@ BOOL ShackCursorHidden(void);   // NSCursor.m
 // A touch makes the game view first responder (hardware keys, pads), except while the on-screen keyboard is up: tapping
 // the game's text field must not dismiss it.
 - (void)touchesBegan:(NSSet<UITouch *> *)ts withEvent:(UIEvent *)ev {
+    // Locked for a TV or monitor, UIKit still sends the clicks, where it hid the pointer; remote: has them already.
+    if (ts.anyObject.type == UITouchTypeIndirectPointer && self.pointerIsRemote) return;
     if (_guestCanvas) {
         if (!CGRectContainsPoint(ShackDisplayCanvasRect(_virtualSize, self.bounds), [ts.anyObject locationInView:self])) return;
         _virtualTouchActive = YES;

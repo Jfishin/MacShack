@@ -87,7 +87,7 @@ final class DeskStage: NSObject, ScreenInput {
     var press: (PadNav.Press) -> Void = { _ in }
     weak var device: UIView? { didSet { host.device = device } }
     var at = CGPoint.zero        // the pointer, in the screen's points
-    private var leftDown = false, wheel: CGPoint?, wheelEnd: Timer?
+    private(set) var leftDown = false, wheel: CGPoint?, wheelEnd: Timer?
 
     // Read from further away: laid out as on a screen 900 points high, as sharp as this one is.
     private final class Area: UIView {
@@ -232,17 +232,19 @@ final class DeskControls: UIView, UIPointerInteractionDelegate {
         g.setTranslation(.zero, in: self)
         if t != .zero, !(ScreenMouse.captured && ScreenMouse.scrolls) { stage.scroll(t.x, t.y) }
     }
-    private var right = false
+    // Locked, UIKit still sends the clicks, at the place where it hid the pointer: ScreenMouse has them already (iPad, 12-26).
+    private var right = false, held = false
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
-        guard let t = touches.first, t.type == .indirectPointer else { return }
+        guard let t = touches.first, t.type == .indirectPointer, !ScreenMouse.captured else { return }
+        held = true
         right = event?.buttonMask.contains(.secondary) ?? false
         stage.put(there(t.location(in: self)))
         stage.button(right ? 1 : 0, true)
     }
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        if let t = touches.first, t.type == .indirectPointer { stage.put(there(t.location(in: self))) }
+        if let t = touches.first, held, !ScreenMouse.captured { stage.put(there(t.location(in: self))) }
     }
-    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { if touches.first?.type == .indirectPointer { stage.button(right ? 1 : 0, false) } }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { if held { held = false; stage.button(right ? 1 : 0, false) } }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { touchesEnded(touches, with: event) }
 
     override var canBecomeFirstResponder: Bool { true }

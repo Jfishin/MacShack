@@ -25,7 +25,8 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
     @MainActor private static var input: ScreenInput?, timer: Timer?, patched: Set<ObjectIdentifier> = [], undo: [() -> Void] = [], down: Set<Int> = []
     @MainActor static var wanted = false
     @MainActor @objc static var log: (String) -> Void = { NSLog("[MacShack] %@", $0) }
-    @MainActor @objc static var captured: Bool { wanted && controls?.window?.windowScene?.pointerLockState?.isLocked == true }
+    @MainActor static var locked = { controls?.window?.windowScene?.pointerLockState?.isLocked == true }   // a check sets its own
+    @MainActor @objc static var captured: Bool { wanted && locked() }
     // GCMouse has said something about scrolling: UIKit's scrolls would be the same ones again.
     @MainActor @objc private(set) static var scrolls = false
 

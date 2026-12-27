@@ -166,7 +166,7 @@ static void attachMouse(GCMouse *mouse) {
         if (!gActive) return;
         if (gLocked) moveRaw(dx, -dy); else [ScreenMouse movedX:dx y:-dy];   // on a TV or monitor: the arrow there
     };
-    // Locked, UIKit sends no pointer touches: the buttons and the wheel come from here. Unlocked they come from the
+    // Locked, UIKit's pointer touches are ignored (their place is where it hid the pointer): the buttons and the wheel come from here. Unlocked they come from the
     // game view's own events (ShackPlayInputPointerTouch, the scroll recogniser), which carry where the pointer is.
     GCControllerButtonValueChangedHandler button = ^(GCControllerButtonInput *b, float value, BOOL pressed) {
         if (gActive && (gLocked || ScreenMouse.captured)) setButtons(mouseButtons(m));

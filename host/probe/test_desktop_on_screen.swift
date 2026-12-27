@@ -11,6 +11,11 @@
 // xcrun simctl install booted $A && xcrun simctl launch --console-pty booted com.example.desktop-preview
 import SwiftUI
 
+final class PointerTouch: UITouch {
+    override var type: UITouch.TouchType { .indirectPointer }
+    override func location(in view: UIView?) -> CGPoint { CGPoint(x: 5, y: 200) }
+}
+
 @main
 struct DeskOnScreenCheck: App {
     @State private var pad = PadNav()
@@ -76,6 +81,19 @@ struct DeskOnScreenCheck: App {
             for _ in 0..<10 { await wait(0.016); stage.move(dx * z / 10, dy * z / 10) }
             await wait(0.05); stage.button(0, false); await wait(0.4)
         }
+        // A real mouse's click, as UIKit sends it: at its place when free, nothing at all while the mouse is locked for the screen.
+        let mouse: Set<UITouch> = [PointerTouch()], real = ScreenMouse.locked
+        stage.put(CGPoint(x: 700, y: 400))
+        ScreenMouse.wanted = true; ScreenMouse.locked = { true }
+        controls.touchesBegan(mouse, with: nil); controls.touchesMoved(mouse, with: nil)
+        let stayed = stage.at == CGPoint(x: 700, y: 400) && !stage.leftDown
+        controls.touchesEnded(mouse, with: nil)
+        ScreenMouse.wanted = false; ScreenMouse.locked = real
+        controls.touchesBegan(mouse, with: nil)
+        let went = stage.at != CGPoint(x: 700, y: 400) && stage.leftDown
+        controls.touchesCancelled(mouse, with: nil)
+        expect(stayed && went && !stage.leftDown, "a locked mouse's click leaves the arrow where it is \(stayed) \(went)")
+        await wait(0.5)
         desk.open(.games)
         await wait(0.6)
         guard let w = desk.stack.frontWindow else { print("FAILED no window"); return }
