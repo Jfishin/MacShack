@@ -83,6 +83,7 @@ import SwiftUI
         await gone()
         await driving()
         settings()
+        await controller()
     }
 
     // MARK: +
@@ -456,6 +457,25 @@ import SwiftUI
         expect(WindowsSettings.options("Old") == "", "back to the defaults")
         WindowsSettings.forget("Old")
         expect(UserDefaults.standard.string(forKey: "winOptions.Old") == nil && WindowsSettings.options("Old") == "", "forgotten")
+    }
+
+    /// A controller in the Compatibility panel itself: every press works on what is set by then, not on what was set as it opened.
+    @MainActor static func controller() async {
+        write("Group/Windows/engine-d3dm/MadeiraEngine.dylib")
+        let pad = PadNav(), window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+        window.rootViewController = UIHostingController(rootView: CompatibilityPanel(name: "Pad").environment(app).environment(pad))
+        window.isHidden = false
+        window.layoutIfNeeded()
+        try? await Task.sleep(for: .milliseconds(300))
+        pad.dispatch(.right)   // the first only shows the focus
+        for (press, engine) in [(PadNav.Press.right, "d3dm"), (.right, "d3dm"), (.left, ""), (.left, ""), (.right, "d3dm")] {
+            pad.dispatch(press)
+            try? await Task.sleep(for: .milliseconds(50))
+            expect(WindowsSettings.engine("Pad") == engine, "\(press): \(WindowsSettings.engine("Pad")), not \(engine)")
+        }
+        window.isHidden = true
+        WindowsSettings.forget("Pad")
+        try? FileManager.default.removeItem(at: base.appendingPathComponent("Group/Windows/engine-d3dm"))
     }
 
     // MARK: files

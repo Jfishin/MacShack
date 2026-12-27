@@ -154,8 +154,10 @@ struct CompatibilityPanel: View {
         }
         .presentationBackground(.clear)
         .onAppear { engine = WindowsSettings.engine(name); options = WindowsSettings.options(name) }
-        .padHandler { press in
-            let field = fields[min(row, fields.count - 1)]
+        .padHandler { press in   // kept as it was when the panel opened (PadNav): what is set now is read at each press
+            let fields = self.sections.flatMap(\.fields)
+            row = min(row, fields.count - 1)   // the other engine may have fewer
+            let field = fields[row]
             switch press {
             case .up: row = max(row - 1, 0)
             case .down: row = min(row + 1, fields.count - 1)
