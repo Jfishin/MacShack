@@ -211,6 +211,22 @@ int main(void) {
             check([adds(saved(all[1], v)) isEqual:but(1)], "VC++ runtime: a newer one is not lowered");
         check([adds(saved([all[3] stringByReplacingOccurrencesOfString:@"Software" withString:@"SOFTWARE"], newer)) isEqual:but(3)], "VC++ runtime: a key's case does not count");
         check([adds([saved(all[1], newer) stringByAppendingString:saved(all[1], old)]) isEqual:all], "VC++ runtime: an older entry below a newer one is raised");
+        // "Controller as DirectInput": the pad's device entry, whose id a game looks up for Windows' Xbox mark, IG_. Read as
+        // Wine's WMI (get_pnp_entities) and then Microsoft's sample (IsXInputDevice) read it.
+        check([ShackWineXboxPad([scratch stringByAppendingPathComponent:@"nopfx"]) containsString:@"no system.reg"], "Xbox pad entry: no prefix yet, nothing written");
+        writeText(reg, empty);
+        check([ShackWineXboxPad(pfx) hasSuffix:@"added"] && [readText(reg) hasPrefix:empty], "Xbox pad entry: added below what was there");
+        NSString *padded = readText(reg);
+        NSArray<NSString *> *padID = [[[padded substringFromIndex:empty.length] componentsSeparatedByString:@"]"][0] componentsSeparatedByString:@"\\\\"];
+        unsigned vid = 0, pid = 0;
+        check(padID.count == 6 && [[[padID subarrayWithRange:NSMakeRange(0, 4)] componentsJoinedByString:@"/"] isEqual:@"\n[System/ControlSet001/Enum/HID"] &&
+              [padID[4] containsString:@"IG_"] && sscanf([padID[4] rangeOfString:@"VID_"].length ? strstr(padID[4].UTF8String, "VID_") : "", "VID_%4X", &vid) == 1 &&
+              sscanf([padID[4] rangeOfString:@"PID_"].length ? strstr(padID[4].UTF8String, "PID_") : "", "PID_%4X", &pid) == 1 && (vid | pid << 16) == 0x4d471209,
+              "Xbox pad entry: the id a game finds is Madeira's DirectInput pad, marked IG_");
+        check([padded containsString:@"\"ClassGUID\"=\"{"], "Xbox pad entry: with a class (Wine's WMI lowercases it unasked)");
+        check([ShackWineXboxPad(pfx) hasSuffix:@"present"] && [readText(reg) isEqual:padded], "Xbox pad entry: once only");
+        writeText(reg, [padded stringByReplacingOccurrencesOfString:@"&0&0&0]" withString:@"&0&0&0] 1766682822\n#time=1dc75b2a0"]);
+        check([ShackWineXboxPad(pfx) hasSuffix:@"present"], "Xbox pad entry: found as Wine's server saves it");
         // A game's log copied where the user can share it (Documents/Logs) is masked: a game can print its own
         // arguments, an Epic game's exchange code and account among them (Brotato). The original is left as it is.
         NSString *gameLog = [scratch stringByAppendingPathComponent:@"group/Logs/Game.log"], *keptLog = [container stringByAppendingPathComponent:@"Documents/Logs/Game.log"];

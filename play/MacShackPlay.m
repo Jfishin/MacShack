@@ -774,6 +774,8 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         NSString *prefix = request[@"prefix"];
         void (^write)(void) = ^{   // a strong block variable: copied off the stack, as it outlives this scope
             note(@"%@", ShackWineVCRuntime(prefix));
+            const char *pad = getenv("MADEIRA_DINPUT_PAD");   // set from the game's options since
+            if (pad && *pad == '1') note(@"%@", ShackWineXboxPad(prefix));
             if (!amazon) return;
             NSString *registry = PlayRegistryEnvironment(prefix, PlayAmazonKeys(), amazon);
             note(@"Amazon: %lu settings set (values not shown)%@%@", (unsigned long)(registry ? 0 : amazon.count),

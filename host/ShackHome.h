@@ -24,6 +24,11 @@ NSString *ShackWineProfileLinks(NSString *profile);
 // (PlayOptions.h), and ends without starting the game. The engine makes system.reg at a game's first start: call after that
 // and before its Wine server reads it.
 NSString *ShackWineVCRuntime(NSString *prefix);
+// "Controller as DirectInput" (MADEIRA_DINPUT_PAD=1): the pad's device entry in system.reg, with Windows' mark for an Xbox
+// controller, IG_ in its id. A game that uses both finds its pads through DirectInput, asks WMI (Win32_PnPEntity, which reads
+// these entries) for that mark, as Microsoft's sample does, and reads a marked one through XInput. Without it NINJA GAIDEN 3:
+// Razor's Edge took the pad for an unknown joystick and never read XInput. Call it where ShackWineVCRuntime is called.
+NSString *ShackWineXboxPad(NSString *prefix);
 // The app's own: its container, <App Group>/Home, Application Support and Logs; the report goes to
 // Documents/Logs/shared-home.txt. Call first, before anything reads those folders. Without an App Group: nothing.
 NSString *ShackHomeEnsure(void);

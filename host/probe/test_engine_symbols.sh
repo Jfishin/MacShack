@@ -37,6 +37,11 @@ for n in $kept; do
   grep -q "#$n\b" "$tmp/start" || { echo "NOT ASKED FOR $n"; missing=1; }
 done
 case "$1" in *.ipa)
+  # The DirectInput pad's id, product and vendor in one number, as MacShack's Xbox entry names it (ShackWineXboxPad).
+  unzip -q "$1" Payload/Madeira.app/i386-windows/dinput8.dll -d "$tmp"
+  pad=$(sed -nE 's/.*VID_([0-9A-F]{2})([0-9A-F]{2})&PID_([0-9A-F]{2})([0-9A-F]{2})&IG_.*/\2\1\4\3/p' "$play/../host/ShackHome.m")
+  [ "${#pad}" -eq 8 ] || { echo "only found: $pad"; exit 1; }
+  xxd -p "$tmp/Payload/Madeira.app/i386-windows/dinput8.dll" | tr -d '\n' | grep -qi "$pad" || { echo "NOT THE PAD'S ID $pad"; missing=1; }
   registered=$(grep -oE '@"14\.[0-9]+\.[0-9]+"' "$play/../host/ShackHome.m" | tr -d '@"')
   x64=Payload/Madeira.app/arm64ec-windows
   versions() { unzip -p "$@" | LC_ALL=C tr -d '\0' | LC_ALL=C grep -aoE '14\.[0-9]{2}\.[0-9]{5}' | sort -V; }

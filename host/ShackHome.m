@@ -122,6 +122,22 @@ NSString *ShackWineVCRuntime(NSString *prefix) {
     return @"VC++ runtime entries: added";
 }
 
+NSString *ShackWineXboxPad(NSString *prefix) {
+    NSString *reg = [prefix stringByAppendingPathComponent:@"system.reg"];
+    NSString *text = [NSString stringWithContentsOfFile:reg encoding:NSUTF8StringEncoding error:NULL];
+    if (!text) return @"DirectInput pad's Xbox entry: no system.reg yet";
+    // The vendor and product of Madeira's DirectInput pad (dinput's joystick_ios.c; test_engine_symbols.sh compares).
+    NSString *const key = @"[System\\\\ControlSet001\\\\Enum\\\\HID\\\\VID_1209&PID_4D47&IG_00\\\\0&0000&0&0&0]";
+    if ([text rangeOfString:key options:NSCaseInsensitiveSearch].length) return @"DirectInput pad's Xbox entry: present";
+    NSString *add = [NSString stringWithFormat:@"\n%@\n\"Class\"=\"HIDClass\"\n\"ClassGUID\"=\"{745A17A0-74D3-11D0-B6FE-00A0C90F57DA}\"\n"
+                                                "\"DeviceDesc\"=\"HID-compliant game controller\"\n", key];
+    NSFileHandle *file = [NSFileHandle fileHandleForWritingAtPath:reg];
+    if (![file seekToEndReturningOffset:NULL error:NULL] || ![file writeData:[add dataUsingEncoding:NSUTF8StringEncoding] error:NULL])
+        return @"DirectInput pad's Xbox entry: FAILED to write system.reg";
+    [file closeAndReturnError:NULL];
+    return @"DirectInput pad's Xbox entry: added";
+}
+
 NSString *ShackHomeGroup(void) {
     return gHostID ? [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:[@"group." stringByAppendingString:gHostID]].path : nil;
 }
