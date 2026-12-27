@@ -78,7 +78,7 @@ static const uint8_t kButtons2016[] = {   // buttons 1-17 (16 Guide, 17 View), 1
 
 // ---- pad state -> report -------------------------------------------------------------------------------------
 typedef struct { float lx, ly, rx, ry, lt, rt; BOOL up, down, left, right; uint32_t buttons; } PadInput;   // buttons: report bits
-enum { kA = 1 << 0, kB = 1 << 1, kX = 1 << 3, kY = 1 << 4, kLB = 1 << 6, kRB = 1 << 7, kMenu = 1 << 11, kLS = 1 << 13, kRS = 1 << 14, kView = 1 << 16 };
+enum { kA = 1 << 0, kB = 1 << 1, kX = 1 << 3, kY = 1 << 4, kLB = 1 << 6, kRB = 1 << 7, kMenu = 1 << 11, kGuide = 1 << 12, kLS = 1 << 13, kRS = 1 << 14, kView = 1 << 16 };
 enum { kPad2019, kPad2016, kPad360 };
 static int gPad;   // SHACK_HID_PAD (header): the identity every pad gets
 static int PadNamed(const char *pad) { return !pad ? kPad2019 : !strcmp(pad, "xbox2016") ? kPad2016 : !strcmp(pad, "xbox360") ? kPad360 : kPad2019; }
@@ -389,6 +389,8 @@ static void Read(GCExtendedGamepad *g, PadInput *in) {
     in->buttons = (Pressed(g.buttonA) ? kA : 0) | (Pressed(g.buttonB) ? kB : 0) | (Pressed(g.buttonX) ? kX : 0) | (Pressed(g.buttonY) ? kY : 0)
         | (Pressed(g.leftShoulder) ? kLB : 0) | (Pressed(g.rightShoulder) ? kRB : 0) | (Pressed(g.buttonMenu) ? kMenu : 0)
         | (Pressed(g.leftThumbstickButton) ? kLS : 0) | (Pressed(g.rightThumbstickButton) ? kRS : 0) | (Pressed(g.buttonOptions) ? kView : 0);
+    // The on-screen pad's, for Steam. A real pad's is iOS's or MacShack's own; the other two identities have it elsewhere.
+    if (gPad == kPad2019 && Pressed(g.buttonHome) && !strcmp(object_getClassName(g.controller), "ShackTouchPadController")) in->buttons |= kGuide;
 }
 // The pads' 125 Hz poll (Start) runs only while there is a pad to read: no wakeups otherwise. With gLock held.
 static dispatch_source_t gPoll; static BOOL gPolling;

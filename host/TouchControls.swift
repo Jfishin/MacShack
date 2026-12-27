@@ -21,6 +21,7 @@ final class TouchControlsView: UIView {
         (.LB, CGPoint(x: 0.16, y: 0.10), CGSize(width: 64, height: 32), "LB"),
         (.view, CGPoint(x: 0.42, y: 0.10), CGSize(width: 44, height: 30), "rectangle.on.rectangle"),
         (.menu, CGPoint(x: 0.58, y: 0.10), CGSize(width: 44, height: 30), "line.3.horizontal"),
+        (.guide, CGPoint(x: 0.50, y: 0.10), CGSize(width: 62, height: 30), "STEAM"),
         (.RB, CGPoint(x: 0.84, y: 0.10), CGSize(width: 64, height: 32), "RB"),
         (.RT, CGPoint(x: 0.94, y: 0.10), CGSize(width: 64, height: 32), "RT"),
     ]
@@ -35,6 +36,13 @@ final class TouchControlsView: UIView {
     private static let dpadCentre = CGPoint(x: 0.29, y: 0.80), dpadSize: CGFloat = 112, clickSize: CGFloat = 36
     private static let armDirections = [CGVector(dx: 0, dy: -1), CGVector(dx: 0, dy: 1), CGVector(dx: -1, dy: 0), CGVector(dx: 1, dy: 0)]
 
+    // The STEAM button: Guide over Steam itself, over a game that Steam started what `steamAction` does (its menu is on
+    // MacShack's screen), and not there else.
+    @objc static var steamAction: (() -> Void)? { didSet { showSteam() } }
+    static var steamIsGuide = false { didSet { showSteam() } }
+    private static let live = NSHashTable<TouchControlsView>.weakObjects()
+    private static func showSteam() { for v in live.allObjects { v.setNeedsLayout() } }
+
     private var holds: [AnyHashable: (hold: Hold, at: CGPoint)] = [:]
     private var glyphs: [ShackPadButton: Glyph] = [:]
     private var rings: [Glyph] = [], knobs: [Glyph] = [], arms: [Glyph] = []   // arms: up, down, left, right
@@ -45,6 +53,7 @@ final class TouchControlsView: UIView {
         backgroundColor = .clear
         for (b, _, size, label) in Self.pills { glyphs[b] = add(Glyph(size: size, label: label, round: false)) }
         for (b, _, label, tint) in Self.faces { glyphs[b] = add(Glyph(size: CGSize(width: Self.faceSize, height: Self.faceSize), label: label, tint: tint)) }
+        Self.live.add(self)
         for s in Self.sticks {
             rings.append(add(Glyph(size: CGSize(width: s.radius * 2, height: s.radius * 2), label: "")))
             knobs.append(add(Glyph(size: CGSize(width: s.radius, height: s.radius), label: "")))
@@ -65,6 +74,7 @@ final class TouchControlsView: UIView {
     override func layoutSubviews() {
         super.layoutSubviews()
         for (b, f, _, _) in Self.pills { glyphs[b]?.center = at(f) }
+        glyphs[.guide]?.isHidden = Self.steamAction == nil && !Self.steamIsGuide
         for (b, v, _, _) in Self.faces { glyphs[b]?.center = faceCentre(v) }
         for (i, s) in Self.sticks.enumerated() {
             let c = at(s.centre)
@@ -79,7 +89,7 @@ final class TouchControlsView: UIView {
     // The control a new touch at p takes: small buttons first, then the face group, the d-pad and the sticks.
     private func control(at p: CGPoint) -> Hold? {
         let isFace = Set(Self.faces.map(\.0))
-        if let b = glyphs.first(where: { !isFace.contains($0.key) && $0.value.frame.insetBy(dx: -10, dy: -10).contains(p) })?.key { return .button(b) }
+        if let b = glyphs.first(where: { !isFace.contains($0.key) && !$0.value.isHidden && $0.value.frame.insetBy(dx: -10, dy: -10).contains(p) })?.key { return .button(b) }
         if p.distance(to: at(Self.faceCentre)) <= Self.faceSpacing + Self.faceSize / 2 + 12 { return .face }
         if p.distance(to: at(Self.dpadCentre)) <= Self.dpadSize / 2 + 12 { return .dpad }
         if let i = Self.sticks.indices.first(where: { p.distance(to: at(Self.sticks[$0].centre)) <= Self.sticks[$0].radius * 1.4 }) { return .stick(i) }
@@ -105,7 +115,13 @@ final class TouchControlsView: UIView {
     }
 
     // Touch entry points (UIKit's touches, and the simulator check).
-    func begin(_ key: AnyHashable, at p: CGPoint) { if let h = control(at: p) { holds[key] = (h, p) }; sync() }
+    func begin(_ key: AnyHashable, at p: CGPoint) {
+        if let h = control(at: p) {
+            holds[key] = (h, p)
+            if case .button(.guide) = h { Self.steamAction?() }
+        }
+        sync()
+    }
     func move(_ key: AnyHashable, to p: CGPoint) { holds[key]?.at = p; sync() }
     func end(_ key: AnyHashable) { holds[key] = nil; sync() }
 
@@ -133,7 +149,7 @@ final class TouchControlsView: UIView {
             case .dpad: dpad = dpadValue(p)
             }
         }
-        for (b, g) in glyphs { ShackTouchPadButton(b, pressed.contains(b)); g.pressed = pressed.contains(b) }
+        for (b, g) in glyphs { ShackTouchPadButton(b, pressed.contains(b) && (b != .guide || Self.steamAction == nil)); g.pressed = pressed.contains(b) }
         for i in sticks.indices {
             ShackTouchPadStick(i, Float(sticks[i].dx), Float(sticks[i].dy))
             let c = at(Self.sticks[i].centre), r = Self.sticks[i].radius
@@ -170,6 +186,7 @@ private final class Glyph: UIView {
             text.textAlignment = .center
             text.font = .systemFont(ofSize: side * 0.42, weight: .bold)
             text.textColor = tint.withAlphaComponent(0.9)
+            text.adjustsFontSizeToFitWidth = true
             addSubview(text)
         }
     }

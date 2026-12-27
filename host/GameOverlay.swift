@@ -203,6 +203,7 @@ enum GameOverlay {
         w.backgroundColor = .clear
         w.rootViewController = OverlayController(model: model)
         w.isHidden = false            // shown, never key: Steam keeps keyboard and controller focus
+        TouchControlsView.steamIsGuide = true
         w.pad.frame = w.bounds
         w.pad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         w.addSubview(w.pad)           // above the SwiftUI root view

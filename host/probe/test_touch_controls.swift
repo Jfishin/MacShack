@@ -46,6 +46,17 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         v.end(5); v.end(7); v.end(8); spin()
         check(pad.leftThumbstick.yAxis.value == 0 && !pad.rightTrigger.isPressed && pad.rightThumbstick.xAxis.value == 0, "all released")
         v.begin(9, at: CGPoint(x: 478, y: 220)); spin(); check(!pad.buttonA.isPressed && pad.leftThumbstick.xAxis.value == 0, "a touch off the controls does nothing")
+
+        let steam = CGPoint(x: 478, y: 44)
+        func press(_ key: Int) -> Bool { v.layoutIfNeeded(); v.begin(key, at: steam); spin(); let on = pad.buttonHome?.isPressed ?? false; v.end(key); spin(); return on }
+        check(!v.point(inside: steam, with: nil) && !press(10), "no STEAM button without Steam")
+        TouchControlsView.steamIsGuide = true
+        check(press(11) && pad.buttonHome?.isPressed == false, "STEAM is Guide over Steam")
+        var opened = 0
+        TouchControlsView.steamAction = { opened += 1 }
+        check(!press(12) && opened == 1, "over a game it opens Steam's menu, once, and is no Guide")
+        TouchControlsView.steamAction = nil; TouchControlsView.steamIsGuide = false; v.layoutIfNeeded()
+        check(!v.point(inside: steam, with: nil), "and it goes")
         print("touch controls ok")
 
     }

@@ -5,6 +5,7 @@
 typedef NS_ENUM(NSInteger, ShackPadButton) {
     ShackPadButtonA, ShackPadButtonB, ShackPadButtonX, ShackPadButtonY, ShackPadButtonLB, ShackPadButtonRB,
     ShackPadButtonLT, ShackPadButtonRT, ShackPadButtonMenu, ShackPadButtonView, ShackPadButtonL3, ShackPadButtonR3,
+    ShackPadButtonGuide,
 };
 void ShackTouchPadSetConnected(BOOL connected);                 // announce / remove (releases everything first)
 void ShackTouchPadButton(ShackPadButton button, BOOL pressed);
