@@ -21,12 +21,12 @@ GPTK_DMG=${GPTK_DMG:-$HOME/Downloads/Game_Porting_Toolkit_4.0_beta_4.dmg}
 MADEIRA_D3DM_IPA=${MADEIRA_D3DM_IPA:-$MADEIRA_SRC/dist/Madeira.ipa}
 rm -rf "$out"; mkdir -p "$out/gptk"
 
-# Madeira: the patch, committed on the v0.3.23 commit, is the checkout's HEAD; the two files it changes are as committed.
+# Madeira: the patch, committed on the v0.3.23 commit, is the checkout's HEAD; the files it changes are as committed.
 [ "$(git -C "$MADEIRA_SRC" rev-parse HEAD^)" = "$MADEIRA_COMMIT" ] || { echo "==> $MADEIRA_SRC: HEAD^ is not Madeira v$MADEIRA_VERSION" >&2; exit 1; }
 want=$(git patch-id --stable < "$here/d3dmetal/madeira-d3dmetal.patch" | cut -d' ' -f1)
 have=$(git -C "$MADEIRA_SRC" show HEAD | git patch-id --stable | cut -d' ' -f1)
 [ "$want" = "$have" ] || { echo "==> $MADEIRA_SRC: HEAD is not madeira-d3dmetal.patch" >&2; exit 1; }
-[ -z "$(git -C "$MADEIRA_SRC" status --porcelain -- build/ntdll-unix/virtual_ios.c app/Madeira/IOSDisplayShim.m)" ] ||
+[ -z "$(git -C "$MADEIRA_SRC" status --porcelain -- build/ntdll-unix/virtual_ios.c build/ntdll-unix/wg_parser_av_ios.c app/Madeira/IOSDisplayShim.m)" ] ||
   { echo "==> $MADEIRA_SRC: uncommitted changes to the patched files" >&2; exit 1; }
 have=$(unzip -p "$MADEIRA_D3DM_IPA" Payload/Madeira.app/Info.plist | plutil -extract CFBundleShortVersionString raw -)
 [ "$have" = "$MADEIRA_VERSION" ] || { echo "==> $MADEIRA_D3DM_IPA is Madeira $have, not $MADEIRA_VERSION: build it again" >&2; exit 1; }

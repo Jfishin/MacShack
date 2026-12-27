@@ -10,11 +10,15 @@ IOSDisplayShim: D3DMetal objc_retain()s the macdrv client view and calls
 macdrv_init_display_devices first, so client_cocoa_view is one small object per
 HWND (view_create_metal_view takes either form) and init_display_devices is a no-op.
 
+wg_parser: a paused DirectShow movie got its first picture before any sound and never started (NINJA GAIDEN 3: Razor's
+Edge); audio's first buffer after a start or a seek now goes first.
+
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
- app/Madeira/IOSDisplayShim.m   | 36 +++++++++++++++++++--
- build/ntdll-unix/virtual_ios.c | 59 +++++++++++++++++++++++++++++++++-
- 2 files changed, 92 insertions(+), 3 deletions(-)
+ app/Madeira/IOSDisplayShim.m        | 36 ++++++++++++++++++++--
+ build/ntdll-unix/virtual_ios.c      | 59 ++++++++++++++++++++++++++++++++++++-
+ build/ntdll-unix/wg_parser_av_ios.c | 12 ++++++--
+ 3 files changed, 102 insertions(+), 5 deletions(-)
 
 diff --git a/app/Madeira/IOSDisplayShim.m b/app/Madeira/IOSDisplayShim.m
 index 71d4763..d7eda88 100644
@@ -82,10 +86,10 @@ index 71d4763..d7eda88 100644
      .release_win_data               = my_release_win_data,
      .macdrv_get_cocoa_window        = NULL,
 diff --git a/build/ntdll-unix/virtual_ios.c b/build/ntdll-unix/virtual_ios.c
-index 06cd0d1..ac1b9f1 100644
+index 45b848b..4c0decf 100644
 --- a/build/ntdll-unix/virtual_ios.c
 +++ b/build/ntdll-unix/virtual_ios.c
-@@ -12815,6 +12815,58 @@ static NTSTATUS ios_bind_unixlib_table( void *module, const char *libname, BOOL
+@@ -15375,6 +15375,58 @@ static NTSTATUS ios_bind_unixlib_table( void *module, const char *libname, BOOL
      return STATUS_SUCCESS;
  }
  #endif
@@ -144,7 +148,7 @@ index 06cd0d1..ac1b9f1 100644
  static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs )
  {
      NTSTATUS (*entry)(void) = NULL;
-@@ -12866,7 +12918,12 @@ static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs
+@@ -15426,7 +15478,12 @@ static NTSTATUS load_builtin_unixlib( void *module, BOOL wow, const void **funcs
           * so they have no layout to get wrong. */
          const char *libname = NULL;
          const void *funcs64 = NULL, *funcs_wow64 = NULL;
@@ -158,6 +162,33 @@ index 06cd0d1..ac1b9f1 100644
              libname = "winemetal";
              funcs64 = (const void *)dxmt_winemetal_unix_call_funcs;
              funcs_wow64 = (const void *)dxmt_winemetal_unix_call_wow64_funcs;
--- 
-2.54.0 (Apple Git-157)
-
+diff --git a/build/ntdll-unix/wg_parser_av_ios.c b/build/ntdll-unix/wg_parser_av_ios.c
+index 3ca4206..952dfd8 100644
+--- a/build/ntdll-unix/wg_parser_av_ios.c
++++ b/build/ntdll-unix/wg_parser_av_ios.c
+@@ -3050,7 +3050,14 @@ static int mav_get_buffer( struct mav_parser *p, int stream, struct mav_buffer *
+     else
+     {
+         /* wg_parser.c: the earliest buffer of all streams, by pts.  This
+-         * thread reads them all, so none waits for another (mav_wait_drain). */
++         * thread reads them all, so none waits for another (mav_wait_drain).
++         * But audio's first buffer after a start or a seek goes before any
++         * picture, whatever its pts (WMA's decoder is late by a packet, so it
++         * is past the first picture's): DirectShow's paused video renderer
++         * holds this thread in its first Receive until the graph runs, and the
++         * graph runs only once the audio renderer has a buffer too (NINJA
++         * GAIDEN 3: Razor's Edge stopped at a movie's first picture). */
++        int lead = 0;
+         for (i = 0; i < p->stream_count; i++)
+         {
+             p->streams[i]->reader = pthread_self();
+@@ -3060,7 +3067,8 @@ static int mav_get_buffer( struct mav_parser *p, int stream, struct mav_buffer *
+         {
+             struct mav_stream *c = p->streams[i];
+             if (mav_stream_next( p, c ) != MAV_OK || !c->enabled) continue;
+-            if (!s || c->cur.pts < s->cur.pts) s = c;
++            int first = c->type == MAV_STREAM_AUDIO && c->cur.discontinuity;
++            if (!s || first > lead || (first == lead && c->cur.pts < s->cur.pts)) { s = c; lead = first; }
+         }
+         status = s ? MAV_OK : MAV_NO_BUFFER;
+     }
