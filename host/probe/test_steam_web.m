@@ -37,15 +37,17 @@ int main(int argc, char **argv) {
     CHECK(count(patched, @"get is_invalid_os_type(){return false}") == 1 && count(patched, @"%PANEL%") == 0 && count(patched, @"%FACTS%") == 0);
     CHECK(patched.length > script.length);
 
-    // Resume, on top of the Compatibility page and without it (Steam Play not set up).
+    // The running game's page: Resume and its link, on top of the Compatibility page and without it (Steam Play not set up).
     NSString *guarded = @"0!=n.length&&(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))",
              *always = @"let n=j.oy.WindowStore.GetOverlayInstances(e.appid);(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))}";
-    NSData *stock = ShackSteamWebPatchResume(script, &why);
+    NSData *stock = ShackSteamWebPatchGameMenu(script, &why);
     CHECK(stock && !why && count(script, guarded) == 1 && count(stock, guarded) == 0 && count(stock, always) == 1);
-    NSData *both = ShackSteamWebPatchResume(patched, &why);
+    NSData *both = ShackSteamWebPatchGameMenu(patched, &why);
     CHECK(both && !why && count(both, always) == 1 && count(both, @"(0,i.jsx)(MacShackPlayOptions,{...e})") == 1);
-    CHECK(!ShackSteamWebPatchResume(both, &why) && why);   // not there (any more): said
-    CHECK(!ShackSteamWebPatchResume([@"console.log(1)" dataUsingEncoding:NSUTF8StringEncoding], &why) && !why);
+    CHECK(count(script, @"e.AppOverlay.Root(i)") == 1 && count(both, @"e.AppOverlay.Root(i)") == 0);
+    CHECK(count(script, @"NavigateToStandaloneAppRunningControls(e,t=!1){this.Navigate(d.BV.GamepadUI.AppOverlay.Root(e),t,!0)}") == 1);   // !0: not when it is there already
+    CHECK(!ShackSteamWebPatchGameMenu(both, &why) && why);   // not there (any more): said
+    CHECK(!ShackSteamWebPatchGameMenu([@"console.log(1)" dataUsingEncoding:NSUTF8StringEncoding], &why) && !why);
     // The page the menu is (ShackSteamMenu.m's link) and its two buttons are still in Steam's script.
     CHECK(count(script, @"[\"open/apprunningcontrols\",") == 1);
     CHECK(count(script, @"{strKey:\"resume\",strLabel:") == 1 && count(script, @"{strKey:\"exit\",strLabel:") == 1);
