@@ -37,8 +37,8 @@ the in-game menu to edit over the running game. Pause the game first, and drag t
 
 - Drag a control to move it, or tap it and use the slider to resize it. Changes are kept at once, in a layout of your own.
 - The editor's menu saves more layouts, renames or deletes them, and goes back to the default.
-- In a keyboard layout, **Keys** adds any key and removes the chosen one. Tap W A S D or the arrow keys and choose **Use as
-  Joystick** to press them with a stick.
+- In a keyboard layout, **Keys** adds any key. To delete one, tap it, so that it gets a yellow ring, then tap the trash can.
+  Tap W A S D or the arrow keys and choose **Use as Joystick** to press them with a stick.
 - On an iPhone, the upright layout is separate.
 
 Pick a layout in the in-game menu and that game keeps it. Every other game uses the one picked in Settings.

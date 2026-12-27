@@ -116,13 +116,6 @@ struct ControlsEditor: View {
             ForEach(Keys.extras.filter { !(layout.keys ?? []).contains($0.0) }, id: \.0) { id, name in
                 Button("Add \(name)") { edit { $0.keys!.append(id) }; part = .init(key: id) }
             }
-            if let part, let id = part.key {
-                Divider()
-                Button("Remove “\(part.label)”", systemImage: "trash", role: .destructive) {
-                    edit { $0.keys!.removeAll { $0 == id }; $0.wide[part.rawValue] = nil; $0.tall[part.rawValue] = nil }
-                    self.part = nil
-                }
-            }
         }
         .fixedSize()
     }
@@ -131,7 +124,13 @@ struct ControlsEditor: View {
             Text(part?.label ?? "Tap or drag a control").font(.footnote).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.trailing).frame(width: layout.keys == nil ? 140 : 80, alignment: .trailing)
             Slider(value: Binding { part.map { spots(tall)[$0.rawValue]?.size ?? 1 } ?? 1 } set: { new in
                 if let part { edit(tall) { $0[part.rawValue, default: PadLayout.Spot()].size = new } }
-            }, in: 0.6...1.8).frame(width: 150).disabled(part == nil)
+            }, in: 0.6...1.8).frame(minWidth: 90, idealWidth: 150, maxWidth: 150).disabled(part == nil)
+            if layout.keys != nil {     // the key with the yellow ring; a controller keeps all of its buttons
+                Button(part.map { "Delete \($0.label)" } ?? "Delete Key", systemImage: "trash", role: .destructive) {
+                    if let id = part?.key { edit { $0.remove(key: id) }; part = nil }
+                }
+                .labelStyle(.iconOnly).tint(.red).disabled(part?.key == nil)
+            }
         }
     }
     private func reset(tall: Bool) -> some View {

@@ -13,6 +13,11 @@ struct PadLayout: Codable, Equatable {
     var keys: [Int]?     // Keys' ids: these, and no controller
     var sticks: [Int]?   // those of its crosses that are drawn and held as a joystick
     var wide: [String: Spot] = [:], tall: [String: Spot] = [:]   // by TouchControlsView.Part; one that is missing is where MacShack has it
+    mutating func remove(key id: Int) {     // all of it: added again, it is as MacShack has it
+        keys?.removeAll { $0 == id }; sticks?.removeAll { $0 == id }
+        let part = "key\(id)"
+        wide[part] = nil; tall[part] = nil
+    }
     static let pad = PadLayout(name: "Controller Default"), keyboard = PadLayout(name: "Keyboard Default", keys: Keys.starter)
 }
 @MainActor

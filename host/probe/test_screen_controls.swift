@@ -6,7 +6,7 @@
 // swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header host/probe/test_screen_controls.h \
 //   play/ScreenControls.swift play/ScreenPointer.swift play/ControlsEditor.swift host/TouchControls.swift host/probe/test_screen_controls.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/ScreenControls
 // cp host/probe/test_screen_controls.plist $A/Info.plist; codesign -fs - $A; xcrun simctl install booted $A
-// xcrun simctl launch --console-pty booted com.example.screen-controls    (expect `screen controls ok`; pictures in its Documents)
+// xcrun simctl launch --console-pty booted com.example.screen-controls    (expect `screen controls ok`; pictures in its Documents; -editor: the layout editor by hand)
 import SwiftUI
 import UIKit
 
@@ -34,6 +34,13 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
     private func wait(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
 
     func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        if CommandLine.arguments.contains("-editor") {   // the layout editor over a "game", to try by hand
+            var keys = PadLayouts.All(); keys.pick("Keyboard Default", for: nil); PadLayouts.keep(keys)
+            window = UIWindow(frame: UIScreen.main.bounds)
+            window?.rootViewController = UIHostingController(rootView: ControlsEditor {}.background(.teal))
+            window?.makeKeyAndVisible()
+            return true
+        }
         // not from the main queue: its nested waits would hold what the controls put there
         RunLoop.main.perform { MainActor.assumeIsolated { self.check(); exit(self.failed ? 1 : 0) } }
         return true

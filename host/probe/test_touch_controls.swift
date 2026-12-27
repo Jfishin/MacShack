@@ -156,6 +156,10 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         v.move(50, to: CGPoint(x: lever.x + 200, y: lever.y - 200)); heard(["1aw+"], "up and right, past the ring"); v.end(50); check(Set(said) == ["7d-", "1aw-"], "let go: \(said)"); said = []
         v.begin(51, at: CGPoint(x: lever.x, y: lever.y + 50)); heard(["16s+"], "S"); TouchControlsView.isEditing = true; heard(["16s-"], "the editor opens"); check(v.alpha == 0, "and shows its own")
         TouchControlsView.isEditing = false; check(v.alpha == 1, "and they are back"); v.end(51)
+        // A key that is deleted takes its place, size and joystick with it
+        var cut = PadLayout(name: "Cut", keys: Keys.starter, sticks: [Keys.wasd], wide: ["key\(Keys.wasd)": .init(x: 0.5, y: 0.5), "key8": .init(size: 1.5)], tall: ["key\(Keys.wasd)": .init(size: 0.7)])
+        cut.remove(key: Keys.wasd)
+        check(cut.keys == Keys.starter.filter { $0 != Keys.wasd } && cut.sticks == [] && cut.wide == ["key8": .init(size: 1.5)] && cut.tall.isEmpty, "a deleted key: \(cut)")
         // What the other app wrote meanwhile stays when one is picked here; a file that can't be read is not an empty one
         var others = PadLayouts.all; others.saved.append(PadLayout(name: "Made in a game")); others.pick("Made in a game", for: "Celeste")
         let place = folder.appendingPathComponent("Controls/layouts.json")
