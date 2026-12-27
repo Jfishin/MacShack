@@ -1,0 +1,327 @@
+import GameController
+import SwiftUI
+import UIKit
+
+// While a TV or monitor has the picture, the device is what the player holds: a controller, a trackpad, a trackpad with a keyboard, or
+// (Touch) the picture's own place for fingers. Over Steam, Heroic and games alike; what they do goes to a ScreenInput.
+@MainActor
+protocol ScreenInput {
+    func move(_ dx: CGFloat, _ dy: CGFloat)       // points of the screen's view
+    func button(_ n: Int, _ down: Bool)           // 0 left, 1 right
+    func scroll(_ dx: CGFloat, _ dy: CGFloat)     // points, as the content follows the fingers
+    func key(_ hid: Int, _ character: String, _ down: Bool)   // a USB HID keyboard usage, and what it types
+}
+
+// Steam and Mac games: the AppKit shim's window that has the screen. libShackAppKit loads late in Play, so by name.
+struct AppKitInput: ScreenInput {
+    private static func find<T>(_ name: String, _ type: T.Type) -> T? { dlsym(UnsafeMutableRawPointer(bitPattern: -2), name).map { unsafeBitCast($0, to: type) } }
+    private func send(_ what: Int32, _ x: Double, _ y: Double, _ c: UInt16 = 0) {
+        Self.find("ShackAppKitRemote", (@convention(c) (Int32, Double, Double, UInt16) -> Void).self)?(what, x, y, c)
+    }
+    func move(_ dx: CGFloat, _ dy: CGFloat) { send(0, dx, dy) }
+    func button(_ n: Int, _ down: Bool) { send(1, Double(n), down ? 1 : 0) }
+    func scroll(_ dx: CGFloat, _ dy: CGFloat) { send(2, dx, dy) }
+    func key(_ hid: Int, _ character: String, _ down: Bool) { send(3, Double(hid), down ? 1 : 0, character.utf16.first ?? 0) }
+    // Where the pointer is, from fingers and a real trackpad alike.
+    static func drawPointer() {
+        find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint) -> Void) -> Void).self)? { p in MainActor.assumeIsolated { ScreenPointer.move(to: p) } }
+    }
+}
+
+final class ScreenControls: UIView {
+    enum Mode: String, CaseIterable {
+        case controller, trackpad, keyboard, touch
+        var symbol: String {
+            switch self {
+            case .controller: "gamecontroller"
+            case .trackpad: "rectangle.and.hand.point.up.left"
+            case .keyboard: "keyboard"
+            case .touch: "hand.tap"
+            }
+        }
+    }
+    // The on-screen pad stays plugged in once it was: unplugged under a running game, menus ran down on their own (iPad, 11-13).
+    private(set) static var padPlugged = false
+
+    private let input: ScreenInput, modes: [Mode]
+    private let bar = UIStackView(), pad = TouchControlsView(), surface: TrackpadSurface, keys: KeyboardSurface
+    private var picker = UISegmentedControl()
+    private(set) var mode = Mode.trackpad
+
+    // `touch`: fingers can go to what is below this view. `extra`: one more button in the bar.
+    init(input: ScreenInput, touch: Bool, extra: UIAction? = nil) {
+        self.input = input
+        modes = Mode.allCases.filter { touch || $0 != .touch }
+        surface = TrackpadSurface(input)
+        keys = KeyboardSurface(input)
+        super.init(frame: .zero)
+        picker = UISegmentedControl(items: modes.map { UIImage(systemName: $0.symbol)! })
+        for (i, m) in modes.enumerated() { picker.setWidth(64, forSegmentAt: i); picker.imageForSegment(at: i)?.accessibilityLabel = m.rawValue.capitalized }
+        picker.addAction(UIAction { [weak self] _ in self?.picked() }, for: .valueChanged)
+        let look = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "cursorarrow.motionlines")) { [weak self] a in self?.showLook(a.sender as? UIView) })
+        look.accessibilityLabel = "Pointer"
+        bar.addArrangedSubview(picker)
+        bar.addArrangedSubview(look)
+        if let extra { bar.addArrangedSubview(UIButton(configuration: .gray(), primaryAction: extra)) }
+        bar.spacing = 10
+        bar.alignment = .center
+        bar.alpha = 0.75
+        bar.overrideUserInterfaceStyle = .dark
+        for v in [surface, keys, pad, bar] { addSubview(v) }
+        autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        let physical = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
+        let last = UserDefaults.standard.string(forKey: "screenControls").flatMap(Mode.init)
+        let first = last ?? .controller
+        show(!modes.contains(first) || (first == .controller && physical) ? .trackpad : first)
+    }
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+
+    private func picked() {
+        let m = modes[picker.selectedSegmentIndex]
+        UserDefaults.standard.set(m.rawValue, forKey: "screenControls")
+        show(m)
+    }
+    func show(_ m: Mode) {
+        mode = m
+        picker.selectedSegmentIndex = modes.firstIndex(of: m) ?? 0
+        surface.isHidden = m != .trackpad && m != .keyboard
+        keys.isHidden = m != .keyboard
+        pad.isHidden = m != .controller
+        if m == .controller { Self.padPlugged = true; ShackTouchPadSetConnected(true) }
+        setNeedsLayout()
+    }
+    private func showLook(_ from: UIView?) {
+        guard var on = window?.rootViewController else { return }
+        while let next = on.presentedViewController { on = next }
+        let sheet = UIHostingController(rootView: Form { PointerSettings() })
+        sheet.modalPresentationStyle = .popover
+        sheet.preferredContentSize = CGSize(width: 400, height: 520)
+        sheet.popoverPresentationController?.sourceView = from ?? bar
+        on.present(sheet, animated: true)
+    }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let area = bounds.inset(by: safeAreaInsets), want = bar.systemLayoutSizeFitting(UIView.layoutFittingCompressedSize)
+        bar.frame = CGRect(x: bounds.midX - want.width / 2, y: max(area.minY, 8), width: want.width, height: 40)
+        let below = CGRect(x: 0, y: bar.frame.maxY + 6, width: bounds.width, height: bounds.height - bar.frame.maxY - 6)
+        pad.frame = below
+        // The strip at the sides' middle opens the MacShack menu; the keyboard keeps to the safe area.
+        let high = mode == .keyboard ? min(below.height * 0.62, 400) : 0
+        keys.frame = CGRect(x: area.minX + 6, y: area.maxY - high, width: area.width - 12, height: high)
+        let side = max(66, safeAreaInsets.left + 8, safeAreaInsets.right + 8)
+        surface.frame = CGRect(x: side, y: below.minY + 4, width: bounds.width - side * 2, height: (mode == .keyboard ? keys.frame.minY - 8 : area.maxY - 10) - below.minY - 4)
+    }
+    override func hitTest(_ p: CGPoint, with event: UIEvent?) -> UIView? {
+        guard !isHidden else { return nil }
+        if let hit = bar.hitTest(convert(p, to: bar), with: event) { return hit }
+        // A real mouse's or trackpad's events are for the view below, which knows the pointer.
+        if let event, event.type == .hover || event.type == .scroll || !event.buttonMask.isEmpty { return nil }
+        for v in [pad, keys, surface] as [UIView] where !v.isHidden { if let hit = v.hitTest(convert(p, to: v), with: event) { return hit } }
+        return nil
+    }
+}
+
+// One finger moves the pointer, a tap clicks, a second tap held drags; two fingers scroll, their tap is a right click. Two buttons to
+// hold are below.
+final class TrackpadSurface: UIView {
+    private let input: ScreenInput
+    private var fingers: [AnyHashable: CGPoint] = [:]   // the two buttons' fingers are not among them
+    private var held: [AnyHashable: Int] = [:]
+    private var began = 0.0, tapped = 0.0, far: CGFloat = 0, most = 0, dragging = false
+    private let buttons = [UILabel(), UILabel()], hint = UILabel()
+
+    init(_ input: ScreenInput) {
+        self.input = input
+        super.init(frame: .zero)
+        isMultipleTouchEnabled = true
+        backgroundColor = UIColor.white.withAlphaComponent(0.05)
+        layer.cornerRadius = 20
+        hint.text = "Slide to move. Tap to click, tap and hold to drag.\nTwo fingers scroll, a two-finger tap is a right click."
+        hint.numberOfLines = 0
+        hint.textAlignment = .center
+        hint.textColor = .darkGray
+        hint.font = .systemFont(ofSize: 15)
+        addSubview(hint)
+        for (b, text) in zip(buttons, ["Left", "Right"]) {
+            b.text = text
+            b.textAlignment = .center
+            b.textColor = .gray
+            b.font = .systemFont(ofSize: 15, weight: .medium)
+            b.layer.cornerRadius = 14
+            b.layer.masksToBounds = true
+            b.backgroundColor = UIColor.white.withAlphaComponent(0.07)
+            addSubview(b)
+        }
+    }
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let h = min(64, bounds.height * 0.22), w = (bounds.width - 24) / 2
+        for (i, b) in buttons.enumerated() { b.frame = CGRect(x: 8 + CGFloat(i) * (w + 8), y: bounds.height - h - 8, width: w, height: h) }
+        hint.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.height - h - 8)
+    }
+    override var isHidden: Bool { didSet { if isHidden { letGo() } } }
+    override func willMove(toWindow w: UIWindow?) { super.willMove(toWindow: w); if w == nil { letGo() } }
+    private func letGo() {
+        for n in held.values { press(n, false) }
+        if dragging { input.button(0, false) }
+        held = [:]; fingers = [:]; dragging = false; most = 0
+    }
+    private func press(_ n: Int, _ down: Bool) {
+        input.button(n, down)
+        buttons[n].backgroundColor = UIColor.white.withAlphaComponent(down ? 0.3 : 0.07)
+    }
+    private func click(_ n: Int) {   // long enough for a game that looks once a frame
+        input.button(n, true)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) { [input] in input.button(n, false) }
+    }
+
+    // UIKit's touches, and the simulator check's (host/probe/test_screen_controls.swift).
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { begin(ObjectIdentifier(t), at: t.location(in: self), t.timestamp) } }
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { slide(Dictionary(uniqueKeysWithValues: touches.map { (ObjectIdentifier($0), $0.location(in: self)) })) }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t), t.timestamp) } }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t), .infinity) } }
+
+    func begin(_ t: AnyHashable, at p: CGPoint, _ time: Double) {
+        hint.isHidden = true
+        if let n = buttons.firstIndex(where: { $0.frame.contains(p) }) { held[t] = n; press(n, true); return }
+        if fingers.isEmpty {
+            began = time; far = 0; most = 0
+            if began - tapped < 0.25 { dragging = true; input.button(0, true) }
+        }
+        fingers[t] = p
+        most = max(most, fingers.count)
+    }
+    func slide(_ to: [AnyHashable: CGPoint]) {
+        var dx: CGFloat = 0, dy: CGFloat = 0
+        for (t, p) in to {
+            guard let from = fingers[t] else { continue }
+            dx += p.x - from.x; dy += p.y - from.y
+            fingers[t] = p
+        }
+        guard !fingers.isEmpty, dx != 0 || dy != 0 else { return }
+        dx /= CGFloat(fingers.count); dy /= CGFloat(fingers.count)
+        let step = hypot(dx, dy)
+        far += step
+        let across = (PlayDisplayView()?.bounds.width ?? 1920) / max(bounds.width, 1)
+        if most >= 2, !dragging { if far > 6 { input.scroll(dx * across, dy * across) }; return }
+        // Slow is exact, fast goes further, as on a Mac.
+        let gain = across * ScreenPointer.look.speed * min(0.7 + step / 12, 2.2)
+        input.move(dx * gain, dy * gain)
+    }
+    func end(_ t: AnyHashable, _ time: Double) {
+        if let n = held.removeValue(forKey: t) { press(n, false); return }
+        guard fingers.removeValue(forKey: t) != nil, fingers.isEmpty else { return }
+        if dragging { dragging = false; input.button(0, false); tapped = 0; return }
+        guard far < 8, time - began < 0.3 else { return }
+        click(most >= 2 ? 1 : 0)
+        tapped = most >= 2 ? 0 : time
+    }
+}
+
+// A whole US keyboard whose keys can be held, several at once: iOS's own only types.
+final class KeyboardSurface: UIView {
+    private struct Key { let hid: Int, plain: String, shifted: String, label: String, wide: CGFloat }
+    private final class Cap: UILabel {
+        let key: Key
+        init(_ k: Key) {
+            key = k
+            super.init(frame: .zero)
+            text = k.label
+            textAlignment = .center
+            textColor = .lightGray
+            adjustsFontSizeToFitWidth = true
+            minimumScaleFactor = 0.5
+            layer.cornerRadius = 7
+            layer.masksToBounds = true
+        }
+        required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+    }
+    private static func typed(_ plain: String, _ shifted: String, _ hids: [Int]) -> [Key] {
+        zip(zip(plain, shifted), hids).map { Key(hid: $1, plain: String($0.0), shifted: String($0.1), label: String($0.0).uppercased(), wide: 1) }
+    }
+    private static func named(_ label: String, _ hid: Int, _ wide: CGFloat = 1, _ types: String = "") -> Key { Key(hid: hid, plain: types, shifted: types, label: label, wide: wide) }
+    private static let letters = Dictionary(uniqueKeysWithValues: zip("abcdefghijklmnopqrstuvwxyz", 0x04...0x1D))
+    private static func word(_ s: String) -> [Key] { typed(s, s.uppercased(), s.map { letters[$0]! }) }
+    private static let rows: [[Key]] = [
+        [named("esc", 0x29, 1.5, "\u{1B}")] + (0..<12).map { named("F\($0 + 1)", 0x3A + $0) } + [named("del", 0x4C, 1.5, "\u{F728}")],
+        typed("`1234567890-=", "~!@#$%^&*()_+", [0x35] + Array(0x1E...0x27) + [0x2D, 0x2E]) + [named("⌫", 0x2A, 2, "\u{7F}")],
+        [named("tab", 0x2B, 1.5, "\t")] + word("qwertyuiop") + typed("[]", "{}", [0x2F, 0x30]) + typed("\\", "|", [0x31]),
+        [named("caps", 0x39, 1.8)] + word("asdfghjkl") + typed(";'", ":\"", [0x33, 0x34]) + [named("return", 0x28, 2.2, "\r")],
+        [named("shift", 0xE1, 2.3)] + word("zxcvbnm") + typed(",./", "<>?", [0x36, 0x37, 0x38]) + [named("↑", 0x52, 1, "\u{F700}"), named("shift", 0xE5, 1.7)],
+        [named("ctrl", 0xE0, 1.5), named("alt", 0xE2, 1.3), named("⌘", 0xE3, 1.3), named("", 0x2C, 6.4, " "), named("ctrl", 0xE4, 1.5),
+         named("←", 0x50, 1, "\u{F702}"), named("↓", 0x51, 1, "\u{F701}"), named("→", 0x4F, 1, "\u{F703}")]
+    ]
+    private let input: ScreenInput
+    private var caps: [[Cap]] = [], held: [AnyHashable: Cap] = [:], latched: Set<Int> = [], used = false
+    private var again: Timer?
+
+    init(_ input: ScreenInput) {
+        self.input = input
+        super.init(frame: .zero)
+        isMultipleTouchEnabled = true
+        caps = Self.rows.map { $0.map { let c = Cap($0); addSubview(c); return c } }
+        paint()
+    }
+    required init?(coder: NSCoder) { fatalError("not from a storyboard") }
+    private var all: [Cap] { caps.flatMap(\.self) }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let h = bounds.height / CGFloat(caps.count)
+        for (y, row) in caps.enumerated() {
+            let unit = bounds.width / row.reduce(0) { $0 + $1.key.wide }
+            var x: CGFloat = 0
+            for c in row {
+                c.frame = CGRect(x: x, y: CGFloat(y) * h, width: c.key.wide * unit, height: h).insetBy(dx: 2.5, dy: 2.5)
+                c.font = .systemFont(ofSize: min(18, h * 0.45), weight: .medium)
+                x += c.key.wide * unit
+            }
+        }
+    }
+    override var isHidden: Bool { didSet { if isHidden { letGo() } } }
+    override func willMove(toWindow w: UIWindow?) { super.willMove(toWindow: w); if w == nil { letGo() } }
+    private func letGo() {
+        again?.invalidate()
+        for c in held.values where !latched.contains(c.key.hid) { send(c.key, false) }
+        for hid in latched { input.key(hid, "", false) }
+        held = [:]; latched = []
+        paint()
+    }
+    private func isModifier(_ k: Key) -> Bool { k.hid >= 0xE0 }
+    private func isDown(_ hid: Int) -> Bool { latched.contains(hid) || held.values.contains { $0.key.hid == hid } }
+    private func send(_ k: Key, _ down: Bool) { input.key(k.hid, isDown(0xE1) || isDown(0xE5) ? k.shifted : k.plain, down) }
+    private func paint() { for c in all { c.backgroundColor = UIColor.white.withAlphaComponent(isDown(c.key.hid) ? 0.38 : 0.1) } }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { begin(ObjectIdentifier(t), at: t.location(in: self)) } }
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t)) } }
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t)) } }
+
+    func centre(of hid: Int) -> CGPoint? { all.first { $0.key.hid == hid }?.center }   // for the check
+    func begin(_ t: AnyHashable, at p: CGPoint) {
+        guard let c = all.first(where: { $0.frame.insetBy(dx: -2.5, dy: -2.5).contains(p) }), !held.values.contains(c) else { return }
+        defer { paint() }
+        held[t] = c
+        if isModifier(c.key) {   // tapped, it stays for the next key; tapped again, it is off
+            used = latched.remove(c.key.hid) != nil
+            if !used { send(c.key, true) }
+            return
+        }
+        used = true
+        send(c.key, true)
+        guard c.key.hid == 0x2A else { return }   // only this one repeats: a game takes a repeat for a new press
+        again?.invalidate()
+        again = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { [weak self] _ in MainActor.assumeIsolated {
+            self?.again = Timer.scheduledTimer(withTimeInterval: 0.06, repeats: true) { _ in MainActor.assumeIsolated { self?.send(c.key, false); self?.send(c.key, true) } }
+        } }
+    }
+    func end(_ t: AnyHashable) {
+        guard let c = held.removeValue(forKey: t) else { return }
+        defer { paint() }
+        if isModifier(c.key), !used { latched.insert(c.key.hid); return }
+        send(c.key, false)
+        if c.key.hid == 0x2A { again?.invalidate() }
+        guard !isModifier(c.key) else { return }
+        for hid in latched { input.key(hid, "", false) }
+        latched = []
+    }
+}

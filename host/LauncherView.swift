@@ -28,7 +28,7 @@ struct LauncherView: View {
     // Files sees the App Group (shared home, Windows, Steam's library) whichever way the desktop is made.
     private static func newDesk() -> DesktopState {
         let desk = DesktopState()
-        desk.fileRoots.group = WindowsSetup.group
+        desk.fileRoots.group = WindowsSetup.group; ScreenPointer.group = WindowsSetup.group
         return desk
     }
 

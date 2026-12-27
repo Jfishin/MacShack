@@ -141,15 +141,18 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
     private weak var display: UIView?
     private var stayHere = false   // the player's choice, to type or sign in
     private let pads = HeroicPads()
-    private lazy var trackpad = HeroicTrackpad(here: { [weak self] in self?.use(here: true) }, click: { [weak self] in
+    private lazy var trackpad: HeroicTrackpad = HeroicTrackpad(here: { [weak self] in self?.use(here: true) }, click: { [weak self] in
         self?.script(HeroicTrackpad.clickScript, at: $0)
-    }, scroll: { [weak self] in self?.script(HeroicTrackpad.scrollScript, at: $0, by: $1) })
+    }, scroll: { [weak self] in self?.script(HeroicTrackpad.scrollScript, at: $0, by: $1) }, key: { [weak self] in
+        self?.script(HeroicTrackpad.keyScript, at: self?.trackpad.at ?? .zero, typing: $0)
+    })
     private lazy var back = UIButton(configuration: .gray(), primaryAction: UIAction(title: "Show on Connected Screen") { [weak self] _ in self?.use(here: false) })
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
         guard !finished else { return }
-        PlayDisplayStart(self, nil) { [weak self] view in
+        ScreenPointer.group = WindowsSetup.group
+        PlayDisplayStart(self) { [weak self] view in
             self?.display = view
             self?.placeWeb()
         }
@@ -160,12 +163,11 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
         let there = stayHere ? nil : display
         web.removeFromSuperview()   // its constraints go too
         trackpad.removeFromSuperview()
-        trackpad.pointer.removeFromSuperview()
+        ScreenPointer.hide()
         back.removeFromSuperview()
         if let there {
             there.addSubview(web)
             fill(there)
-            there.addSubview(trackpad.pointer)
             trackpad.put(CGPoint(x: there.bounds.midX, y: there.bounds.midY))
             trackpad.frame = view.bounds
             trackpad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
@@ -194,10 +196,10 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
         webviews.values.forEach { place($0, $0.rect) }
     }
     // In the page under the pointer: Heroic's own, or a store's over it.
-    private func script(_ source: String, at p: CGPoint, by d: CGPoint = .zero) {
+    private func script(_ source: String, at p: CGPoint, by d: CGPoint = .zero, typing c: String = "") {
         let child = webviews.values.first { !$0.web.isHidden && $0.web.frame.contains(p) }?.web
         let page: WKWebView = child ?? web, o = child?.frame.origin ?? .zero, z = child == nil ? web.pageZoom * screenZoom : 1
-        page.callAsyncJavaScript(source, arguments: ["x": (p.x - o.x) / z, "y": (p.y - o.y) / z, "dx": d.x / z, "dy": d.y / z], in: nil, in: .page)
+        page.callAsyncJavaScript(source, arguments: ["x": (p.x - o.x) / z, "y": (p.y - o.y) / z, "dx": d.x / z, "dy": d.y / z, "c": c], in: nil, in: .page)
     }
 
     // Node is prepared (signed on the device, the first time a while) and Heroic started off the main thread. A Cancel

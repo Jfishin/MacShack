@@ -4,8 +4,6 @@ static UIWindow *gWindow;   // on the screen
 static void (^gMoved)(UIView *);
 static id gRegistration;
 static __weak UIViewController *gController;   // the device's
-static NSString *gText;
-static UILabel *gNote;
 static BOOL gIdle;   // idleTimerDisabled before
 
 UIView *PlayDisplayView(void) { return gWindow.rootViewController.view; }
@@ -14,7 +12,6 @@ NSInteger PlayGameHz(void) { return ShackGameScreen().maximumFramesPerSecond; }
 
 static void leave(void) {
     if (!gWindow) return;
-    [gNote removeFromSuperview];
     gMoved(nil);   // the picture leaves before its window goes
     gWindow.hidden = YES;
     gWindow = nil;
@@ -33,16 +30,6 @@ static void leave(void) {
     gIdle = UIApplication.sharedApplication.idleTimerDisabled;
     UIApplication.sharedApplication.idleTimerDisabled = YES;   // nobody touches the device now, and its lock ends the picture
     gMoved(PlayDisplayView());
-    if (!gText) return;
-    gNote = [UILabel new];   // on the device, black but for the touch controls; for a moment
-    gNote.text = gText;
-    gNote.textColor = UIColor.grayColor;
-    gNote.font = [UIFont systemFontOfSize:17 weight:UIFontWeightMedium];
-    [gNote sizeToFit];
-    UIView *here = gController.view;
-    gNote.center = CGPointMake(CGRectGetMidX(here.bounds), CGRectGetMidY(here.bounds));
-    [here insertSubview:gNote atIndex:0];
-    [UIView animateWithDuration:1 delay:20 options:0 animations:^{ gNote.alpha = 0; } completion:nil];
 }
 - (void)windowScene:(UIWindowScene *)scene didUpdateEffectiveGeometry:(UIWindowSceneGeometry *)old {
     if (gWindow.windowScene != scene || CGRectEqualToRect(gWindow.frame, scene.screen.bounds)) return;
@@ -56,11 +43,10 @@ static void leave(void) {
 }
 @end
 
-void PlayDisplayStart(UIViewController *controller, NSString *note, void (^moved)(UIView *)) {
+void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
     if (gRegistration) return;
     gMoved = [moved copy];
     gController = controller;
-    gText = note;
     if (@available(iOS 27.0, *)) {
         UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:@"Display" sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive];
         c.delegateClass = PlayDisplaySceneDelegate.class;

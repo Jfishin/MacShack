@@ -9,4 +9,5 @@
 - (void)shack_showOn:(UIView *)display;
 /// Shows or hides the iOS keyboard; what is typed arrives as key events, like a hardware keyboard. Main thread.
 - (void)toggleKeyboard;
+- (void)remote:(int)what x:(double)x y:(double)y character:(unichar)c;   // the device's controls while a TV or monitor has the picture
 @end

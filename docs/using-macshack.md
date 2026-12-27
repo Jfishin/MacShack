@@ -83,15 +83,24 @@ Turn it on, and Steam in MacShack has its games from its next start and plays th
 ## A TV or monitor
 
 With iOS or iPadOS 27 or later, a game fills a TV or monitor connected by cable or AirPlay, in that screen's own shape. Connect it
-first, then start the game. The touch controls and the island menu stay on the device; a finger there is still the game's mouse.
+first, then start the game. The island menu stays on the device, and the device becomes what you play with. Its bar at the top picks:
+
+- **Controller**: the on-screen pad.
+- **Trackpad**: slide to move the pointer, tap to click, tap and hold to drag, two fingers to scroll, a two-finger tap for a right
+  click. The two buttons below can be held.
+- **Keyboard**: the trackpad above a whole keyboard. Keys can be held, several at once; Shift, Ctrl, Alt and ⌘ stay for the next key.
+- **Touch**: the device is the picture, and a finger is the mouse in the same place (not in Heroic).
+- **Pointer**: its shape, size, color, the trackpad's speed, or a picture of your own; also in MacShack's Settings.
+
+More on that screen:
 
 - Connected in the middle of a game, the screen shows it in the shape it started with. Start the game again to fill it.
 - Disconnected, the game goes on, on the device.
 - A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games draw at most
   1440 lines, Windows games in Local Games about 1080 and those from Steam or Heroic about 720.
 - Big Picture and Heroic fill it too, and hand it to the game they start. MacShack's own desktop stays on the device.
-- A pointer shows there for the device's trackpad or mouse, or a finger on the device. Heroic takes clicks and scrolling that way;
-  to type or sign in, tap **Use Heroic Here**, then **Show on Connected Screen**.
+- A trackpad or mouse connected to the device moves the pointer there too. Heroic takes clicks, scrolling and typing; for a
+  sign-in that won't, tap **Use Heroic Here**, then **Show on Connected Screen**.
 
 ## Per-game settings
 

@@ -15,6 +15,7 @@ final class GameOverlayModel {
     var showForceQuit = false
     var islandLeft = true
     var touchControls = UserDefaults.standard.bool(forKey: "touchControls")   // the on-screen controller, from the panel
+    var onScreen = false   // a TV or monitor has the picture
     var size = CGSize.zero
     var islandInset: CGFloat = 62   // the safe area on the island's side (landscape)
 
@@ -60,7 +61,7 @@ final class GameOverlayModel {
     func toggleTouchControls() {
         touchControls.toggle()
         UserDefaults.standard.set(touchControls, forKey: "touchControls")
-        ShackTouchPadSetConnected(touchControls)
+        ShackTouchPadSetConnected(touchControls || ScreenControls.padPlugged)
         showPanel = false
     }
 
@@ -78,8 +79,11 @@ private final class PassthroughWindow: UIWindow {
     // The on-screen controller is plain UIKit above the SwiftUI layer: inside SwiftUI, UIKit's repeated hit tests of one
     // touch got the hosting view instead of the controls (simulator, 2026-09-30). Asked first; the island still wins.
     let pad = TouchControlsView()
+    var controls: ScreenControls?   // while a TV or monitor has the picture
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let model else { return nil }
+        if rootViewController?.presentedViewController != nil { return super.hitTest(point, with: event) }
+        if let controls, !controls.isHidden, !model.islandRect.contains(point), let hit = controls.hitTest(convert(point, to: controls), with: event) { return hit }
         if !pad.isHidden, !model.islandRect.contains(point), pad.point(inside: convert(point, to: pad), with: event) { return pad }
         guard let hit = super.hitTest(point, with: event) else { return nil }
         return model.showPanel || model.islandRect.contains(point) ? hit : nil
@@ -87,7 +91,7 @@ private final class PassthroughWindow: UIWindow {
     // Shown while wanted and the panel is not up.
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !(model.touchControls && !model.showPanel) }
+        withObservationTracking { pad.isHidden = !model.touchControls || model.showPanel || model.onScreen; controls?.isHidden = model.showPanel }
             onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
     }
 }
@@ -212,9 +216,16 @@ enum GameOverlay {
     static func withDisplay(_ start: @escaping @MainActor () -> Void) {
         guard let controller = window?.rootViewController else { return start() }
         let asked = CFAbsoluteTimeGetCurrent()
-        PlayDisplayStart(controller, "Steam is on the connected screen.") { view in
+        AppKitInput.drawPointer()
+        ScreenPointer.group = WindowsSetup.group
+        PlayDisplayStart(controller) { view in
             NSLog("[MacShack] external screen %@ after %.2f s", view == nil ? "gone" : "up", CFAbsoluteTimeGetCurrent() - asked)
             ShackAppKitSetDisplayView(view)
+            guard let w = window as? PassthroughWindow else { return }
+            w.controls?.removeFromSuperview()
+            w.controls = view == nil ? nil : ScreenControls(input: AppKitInput(), touch: true)
+            if let c = w.controls { c.frame = w.bounds; w.insertSubview(c, belowSubview: w.pad) }
+            w.model?.onScreen = view != nil
         }
         DispatchQueue.global(qos: .userInitiated).async {
             let found = PlayDisplayWait(1)   // it came after 0.4 to 0.5 s here, once later; Steam takes half a minute anyway
