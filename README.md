@@ -18,7 +18,7 @@ software: you bring your games, and your device downloads Steam from Valve.
 | Feature | What you get |
 |---|---|
 | **Mac games** | Apple silicon and Intel games, from Steam or your own files. [Using MacShack](docs/using-macshack.md) |
-| **Windows games** | Install from Steam and press Play, as on a Steam Deck. Optional, and early. [Set them up](docs/windows-games.md) |
+| **Windows games** | Install from Steam and press Play, as on a Steam Deck. Optional. [Set them up](docs/windows-games.md) |
 | **GOG, Epic and Amazon** | Through Heroic Games Launcher. Optional. [Set it up](docs/heroic.md) |
 | **Your own games** | Add a `.app`, `.exe`, `.zip` or folder, from itch.io for example. [Local Games](docs/using-macshack.md#local-games) |
 | **External drives** | Play games, or a whole Steam library, straight from a USB drive. [How](docs/external-drives.md) |
@@ -61,6 +61,13 @@ Does your game run? [See every game tried so far](docs/compat-status.md).
 </p>
 
 [Each piece in more detail](docs/how-it-works.md)
+
+## Good to know
+
+- **Free Apple accounts:** apps stop opening after 7 days, until you install them again. With a paid account it is a year.
+- **A helper app:** Intel games, Windows games and Mac games made with Unity's Mono need LocalDevVPN switched on when they start.
+- **Windows games** run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, so what runs depends on Madeira.
+  Fixes for games belong there, where everyone who uses it gets them. [If a game doesn't run](docs/windows-games.md#if-a-game-doesnt-run)
 
 ## Get started
 

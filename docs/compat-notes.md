@@ -7,9 +7,9 @@ start for what is open. Dates are month-day, 2026. How to bring up a game: [comp
 
 ## Windows games (MacShack Play)
 
-Windows games run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, inside MacShack Play. How well a
-Windows game runs mostly depends on Madeira itself. MacShack's Windows support is experimental: a game can run worse
-here than in Madeira's own app.
+Windows games run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, inside MacShack Play. What runs,
+and how well, depends on Madeira, and fixes for games belong there:
+[If a game doesn't run](windows-games.md#if-a-game-doesnt-run). A game can still run worse here than in Madeira's own app.
 
 On Madeira 0.2.0 (11-06): Victory Heat Rally plays through Steam (NotProton's steam.exe and lsteamclient), about 51 fps.
 Team Dehdehbon (brought up on 0.1.3) needs retesting.

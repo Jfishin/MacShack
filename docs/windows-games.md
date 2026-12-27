@@ -4,7 +4,8 @@
 
 Until you set them up, Steam is exactly as Valve ships it for Mac: Windows games show in your library but can't be
 installed. Setting them up enables Steam Play's compatibility tools, through
-[NotProton](https://github.com/NotProtonNot/NotProton). How well a game runs mostly depends on Madeira.
+[NotProton](https://github.com/NotProtonNot/NotProton). What runs, and how well, depends on Madeira:
+see [If a game doesn't run](#if-a-game-doesnt-run).
 
 1. [Build and install](building.md#build-and-install) **MacShack Play**.
 2. Open MacShack Play and tap **Set up Windows games**. It opens MacShack's Windows games screen (also in MacShack's
@@ -69,6 +70,21 @@ These don't run:
 - Text games that run in a console window: MacShack has none.
 - Games without 3D that fill the whole screen: they stay black. Have them run in a window, or try a larger resolution.
 - Games made with Unreal Engine 5.8 or later, on the devices where iOS gives apps too little address space. MacShack says so.
+
+## If a game doesn't run
+
+MacShack brings Madeira together with Steam, Heroic, your controls and your screens. Making each Windows game compatible is
+Madeira's work, and MacShack doesn't aim to keep a set of game fixes of its own. A fix made in Madeira reaches everyone who
+uses it, and comes to MacShack with the next version of the engine.
+
+1. Try the other [engine](#two-engines) and the game's [settings](#settings), and look for it in the
+   [notes per game](compat-notes.md).
+2. Try it in [Madeira's own app](https://github.com/willfaust/Madeira), if you can. If it fails there too, report it to
+   [Madeira](https://github.com/willfaust/Madeira/issues).
+3. If it only fails in MacShack, or the trouble is with Steam, Heroic, controls or the screen, report it to
+   [MacShack](https://github.com/Jfishin/MacShack/issues).
+
+If you fix a game yourself, please offer the fix to Madeira first.
 
 ## Removing them
 
