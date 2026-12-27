@@ -4,11 +4,16 @@
 // `description` under its label) and what only MacShack knows (facts.sizes: this screen's sizes, facts.hz: its rate).
 // As in NotProton's panel, each setting is a KEY=VALUE token in the game's launch options and nothing else: a setting
 // at its default has no token, and whatever else is in the launch options stays. play/PlayOptions.m reads the tokens.
+// Local Games shows the same panel: host/PlayPanel.swift runs this function with stand-ins for Steam's pieces.
 // Check: node host/probe/test_compat_panel.js
 function (e, jsx, c, facts) {
   const game = e.details, options = game.strLaunchOptions || "";
   // A Mac game with no compatibility tool chosen has nothing to set here (NotProton's rule).
   if (game.unAppID < 2147483648 && (game.vecPlatforms || []).indexOf("osx") >= 0 && !game.strCompatToolName) return null;
+
+  // Settings that belong to one of the two engines show only with it: DXMT's (upscaling, frame generation, an NVIDIA
+  // card by its own means) do nothing on Apple's D3DMetal (ShackSteamPlayToolD3DM), and DLSS works only there.
+  const d3dMetal = game.strCompatToolName === "macshack_proton_d3dm";
 
   const get = key => {
     const token = options.split(" ").find(x => x.indexOf(key + "=") === 0);
@@ -51,16 +56,18 @@ function (e, jsx, c, facts) {
            [choice("", "Fit"), choice("fill", "Fill"), choice("stretch", "Stretch")]),
       pick("MACSHACK_FPS", "FPS limit",
            "Caps the game's frame rate. Lower rates save battery and heat; 40 and anything above 60 need a 120 Hz screen.", rates),
-      jsx.jsx(c.Vb, {
+      d3dMetal && flip("D3DM_ENABLE_METALFX", "DLSS through MetalFX (experimental)",
+           "For games with DLSS: the game sees an NVIDIA card, and Apple's MetalFX does the upscaling. Turn DLSS on in the game's own settings too."),
+      !d3dMetal && jsx.jsx(c.Vb, {
         label: "MetalFX upscaling",
         description: "The game draws smaller and the picture is scaled up, for speed. Direct3D 11 and 12 games.",
         rgOptions: [choice("", "Off"), choice("1.5", "1.5x"), choice("2.0", "2x")], selectedOption: upscale,
         onChange: v => set([["DXMT_METALFX_SPATIAL_SWAPCHAIN", v.data ? "1" : ""], ["DXMT_CONFIG", v.data ? factor + v.data : ""]]),
       }, "metalfx"),
-      flip("MADEIRA_FRAMEGEN", "Frame generation (experimental)",
+      !d3dMetal && flip("MADEIRA_FRAMEGEN", "Frame generation (experimental)",
            "Adds generated frames between the game's own. The FPS limit is ignored while it is on."),
       flip("MTL_HUD_ENABLED", "Metal HUD", "Apple's performance overlay: frame rate, frame time and memory."),
-    ]}, "display"),
+    ].filter(Boolean)}, "display"),
     jsx.jsxs(c.XY, {label: "MacShack Play: compatibility", children: [
       pick("MACSHACK_SYNC", "Sync engine",
            "How the game's threads wait for each other. Fastsync is the fastest; try Madsync or Wine standard if a game hangs or stutters.",
@@ -73,7 +80,21 @@ function (e, jsx, c, facts) {
       pick("MADEIRA_CPU_COUNT", "CPU cores reported",
            "How many processor cores the game sees. Fewer can help old games that misbehave with many.",
            [choice("", "Automatic"), choice("1", "1"), choice("2", "2"), choice("4", "4"), choice("6", "6")]),
-      flip("MACSHACK_NVIDIA", "Report an NVIDIA GPU", "The game sees an NVIDIA graphics card. Unlocks options some games hide, such as DLSS."),
+      !d3dMetal && flip("MACSHACK_NVIDIA", "Report an NVIDIA GPU",
+           "The game sees an NVIDIA graphics card. For games that refuse Apple's. DLSS itself needs the D3DMetal engine."),
+      flip("MACSHACK_OLDNVIDIA", "Older NVIDIA card (Direct3D 9)",
+           "Direct3D 9 games see a GeForce 7900 GS. For Fallout 3, Fallout: New Vegas and others of that age that crash or refuse to start."),
+      pick("MADEIRA_D3D9", "Direct3D 9",
+           "What draws Direct3D 9 games. Native is quicker for some 32-bit games; Wine is slower and can fix a wrong picture.",
+           [choice("", "Automatic"), choice("native", "Native (32-bit games)"), choice("wined3d", "Wine")]),
+      pick("DXMT_D9_ANISO_LIMIT", "Direct3D 9 texture filtering",
+           "The most anisotropic filtering a Direct3D 9 game may use. Less is faster and blurs textures seen at an angle.",
+           [choice("", "The game's choice"), choice("1", "Off"), choice("2", "2x"), choice("4", "4x"), choice("8", "8x")]),
+      flip("MADEIRA_WINE_VCRT", "Wine's C++ runtime", "Uses Wine's msvcp and vcruntime files in place of the game's. For errors that name one of them."),
+      flip("MADEIRA_JAPANESE", "Japanese locale", "For Japanese games whose text shows as squares or gibberish, or that do not start."),
+      pick("MADEIRA_AUDIO_LEAD_MS", "Sound buffer",
+           "More fixes sound that crackles; it then lags a little behind the picture.",
+           [choice("", "Normal"), choice("100", "100 ms"), choice("150", "150 ms"), choice("200", "200 ms"), choice("300", "300 ms")]),
       pick("MADEIRA_REAL_SUSPEND", "Pause threads fully",
            "How the game's threads are stopped while memory is cleaned up. Automatic turns it on for Unity IL2CPP games; change it if a game freezes.",
            [choice("", "Automatic"), choice("1", "On"), choice("0", "Off")]),
@@ -82,7 +103,7 @@ function (e, jsx, c, facts) {
       pick("MACSHACK_VRAM", "Graphics memory",
            "How much the game is told it may use for its picture. Less leaves more memory free but can blur textures. Automatic is 2 GB for a game on an external drive.",
            [choice("", "Automatic"), choice("1024", "1 GB"), choice("2048", "2 GB"), choice("3072", "3 GB"), choice("4096", "4 GB")]),
-    ]}, "compatibility"),
+    ].filter(Boolean)}, "compatibility"),
     jsx.jsxs(c.XY, {label: "MacShack Play: controls", children: [
       flip("MADEIRA_DINPUT_PAD", "Controller as DirectInput",
            "Also shows the controller to the game as a DirectInput pad. For older games that do not see an Xbox controller."),

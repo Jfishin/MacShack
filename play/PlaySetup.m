@@ -414,14 +414,15 @@ NSString *PlayRegistryEnvironment(NSString *prefix, NSArray<NSString *> *names, 
     return nil;
 }
 
-NSUInteger PlayRemoveDeadEngineLinks(NSString *prefix) {
+NSUInteger PlayRemoveOtherEngineLinks(NSString *prefix, NSString *engine) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSUInteger removed = 0;
+    NSString *own = [NSString stringWithFormat:@"/Windows/%@/", engine.lastPathComponent];   // by name: the way there has two spellings
     for (NSString *folder in @[@"system32", @"system32/wbem", @"sysx64", @"sysx64/wbem", @"sysaa64", @"syswow64", @"syswow64/wbem"]) {
         NSString *dir = [[prefix stringByAppendingPathComponent:@"drive_c/windows"] stringByAppendingPathComponent:folder];
         for (NSString *name in [fm contentsOfDirectoryAtPath:dir error:NULL]) {
             NSString *link = [dir stringByAppendingPathComponent:name], *target = [fm destinationOfSymbolicLinkAtPath:link error:NULL];
-            if (![target containsString:@"/Windows/engine"] || [fm fileExistsAtPath:target]) continue;
+            if (![target containsString:@"/Windows/engine"] || ([target containsString:own] && [fm fileExistsAtPath:target])) continue;
             removed += [fm removeItemAtPath:link error:NULL];
         }
     }

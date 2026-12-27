@@ -244,7 +244,7 @@ extension AppModel {
     }
     // They are kept under the game's name, so the next game of that name would start with them.
     private nonisolated static func forgetSettings(of game: URL) {
-        for key in ["winEngine", "winScreen", "winFPS"] { UserDefaults.standard.removeObject(forKey: "\(key).\(LocalGames.name(of: game))") }
+        WindowsSettings.forget(LocalGames.name(of: game))
     }
     private func change(_ work: @escaping @Sendable () throws -> Void) {
         Task {
@@ -300,12 +300,11 @@ extension AppModel {
             error = "Windows games need an update for this version of MacShack. Update them in Settings > Windows Games, then start “\(name)” again."
             return
         }
-        func chosen(_ setting: String) -> String { UserDefaults.standard.string(forKey: "\(setting).\(name)") ?? "" }
-        let engine = chosen("winEngine"), screen = chosen("winScreen"), fps = chosen("winFPS")
+        let engine = WindowsSettings.engine(name), options = WindowsSettings.options(name)
         preparing = true
         preparationStatus = "Starting \(name) in MacShack Play…"
         Task {
-            let found = await Self.onDisk { Result { LocalGames.query(at: url, drive: try Self.drive(for: url), engine: engine, screen: screen, fps: fps) } }
+            let found = await Self.onDisk { Result { LocalGames.query(at: url, drive: try Self.drive(for: url), engine: engine, options: options) } }
             idle()
             guard case .success(let query) = found else {
                 if case .failure(let why) = found { error = why.localizedDescription }
@@ -457,6 +456,7 @@ struct WindowsTile: View {
     let url: URL
     var focused = false
     @State private var showLog = false
+    @State private var showSettings = false
     @State private var confirmDelete = false
 
     var body: some View {
@@ -478,7 +478,7 @@ struct WindowsTile: View {
             // As Steam's and Heroic's Stop: Play has no menu with Quit for a Windows game, and one that waits for a program
             // it left running never ends by itself.
             if app.runs(url) { Button("Stop", systemImage: "stop.circle", role: .destructive) { ShackPlayRequestQuit() } }
-            WindowsChoices(name: name)
+            Button("Compatibility…", systemImage: "slider.horizontal.3") { showSettings = true }
             Group {
                 Button("Choose Program…", systemImage: "list.bullet") { app.askProgram(url) }.disabled(app.busy || app.runs(url))
                 Button("View Log", systemImage: "doc.text") { showLog = true }
@@ -491,6 +491,7 @@ struct WindowsTile: View {
             Button("Cancel", role: .cancel) {}
         } message: { if onDrive { Text("The game stays on the external drive, with anything it saved beside itself. The saves asked about are the ones on this device.") } }
         .sheet(isPresented: $showLog) { NavigationStack { LogView(file: app.logURL(for: url)) } }
+        .fullScreenCover(isPresented: $showSettings) { CompatibilityPanel(name: name) }
     }
 
     // Read and decoded once, off the main thread, as Artwork does it for Mac games.
@@ -500,90 +501,5 @@ struct WindowsTile: View {
         guard let image = await offMain({ UIImage(contentsOfFile: game.appendingPathComponent("icon.png").path)?.preparingForDisplay() }) else { return nil }
         icons.setObject(image, forKey: version as NSString)
         return image
-    }
-}
-
-// What a Windows game can be set to, with the choices and words of its Compatibility page in Steam (steam-compat-panel.js);
-// "" is the default there too.
-struct WindowsSetting {
-    typealias Choice = (value: String, label: String)
-    let title: String, key: String, choices: [Choice]
-
-    static func all(points: CGSize, scale: CGFloat, hz: Int, d3dMetal: Bool) -> [WindowsSetting] {
-        struct Facts: Decodable { struct Size: Decodable { let data, label: String }; let sizes: [Size] }
-        let screen = try? JSONDecoder().decode(Facts.self, from: Data(ShackSteamWebFacts(points, scale, hz).utf8))
-        func sizes(_ note: String, _ all: [String]) -> [Choice] { all.map { ($0, "\($0.replacingOccurrences(of: "x", with: " x ")) (\(note))") } }
-        return [
-            .init(title: "Engine", key: "winEngine", choices: [("", "MacShack Play")] + (d3dMetal ? [("d3dm", "MacShack Play (D3DMetal)")] : [])),
-            .init(title: "Resolution", key: "winScreen", choices: [("", "Automatic (this screen's shape)")] + (screen?.sizes ?? []).map { ($0.data, $0.label) }
-                + sizes("16:9", ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]) + sizes("4:3", ["640x480", "800x600", "1024x768", "1280x960"])),
-            .init(title: "Frame Cap", key: "winFPS", choices: [("30", "30")] + (hz >= 120 ? [("40", "40")] : []) + [("", "60")]
-                + (hz > 60 ? [("max", "\(hz)")] : []) + [("uncapped", "Uncapped")]),
-        ]
-    }
-    @MainActor static var here: [WindowsSetting] {
-        guard let screen = ShackDeviceScene()?.screen else { return [] }
-        let d3dMetal = WindowsSetup.group.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Windows/engine-d3dm/MadeiraEngine.dylib").path) }
-        return all(points: screen.bounds.size, scale: screen.scale, hz: screen.maximumFramesPerSecond, d3dMetal: d3dMetal == true)
-    }
-}
-
-// A view of its own, so that the screen and the engines are looked up when the menu opens, not for every tile.
-struct WindowsChoices: View {
-    let name: String
-    var body: some View { ForEach(WindowsSetting.here, id: \.key) { WindowsPicker($0, name) } }
-}
-struct WindowsPicker: View {
-    private let setting: WindowsSetting
-    @AppStorage private var value: String
-    init(_ setting: WindowsSetting, _ name: String) {
-        self.setting = setting
-        _value = AppStorage(wrappedValue: "", "\(setting.key).\(name)")
-    }
-    var body: some View {
-        Picker(setting.title, selection: $value) { ForEach(setting.choices, id: \.value) { Text($0.label).tag($0.value) } }.pickerStyle(.menu)
-    }
-}
-
-// The same three for a controller (Y in Local Games), as well as touch, and Stop.
-struct WindowsOptions: View {
-    @Environment(\.dismiss) private var dismiss
-    @Environment(AppModel.self) private var app
-    let name: String
-    @State private var row = 0
-    private var runs: Bool { app.playing.map(app.displayName) == name }
-
-    var body: some View {
-        let settings = WindowsSetting.here
-        NavigationStack {
-            Form {
-                Section {
-                    ForEach(Array(settings.enumerated()), id: \.element.key) { i, setting in
-                        WindowsPicker(setting, name).listRowBackground(Color(i == row ? .systemGray4 : .secondarySystemGroupedBackground))
-                    }
-                } footer: { Text("▲ ▼ choose · ◀ ▶ change\(runs ? " · X stop" : "") · B close") }
-                if runs { Button("Stop (X)", role: .destructive) { ShackPlayRequestQuit() }.listRowBackground(Color(.secondarySystemGroupedBackground)) }
-            }
-            .navigationTitle(name)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .presentationDetents([.medium])
-        .padHandler { press in
-            switch press {
-            case .up: row = max(row - 1, 0)
-            case .down: row = min(row + 1, settings.count - 1)
-            case .left: step(settings[row], -1)
-            case .right: step(settings[row], 1)
-            case .x: if runs { ShackPlayRequestQuit() }
-            case .b: dismiss()
-            default: break
-            }
-            return true   // modal: nothing reaches Local Games underneath
-        }
-    }
-    private func step(_ setting: WindowsSetting, _ by: Int) {
-        let key = "\(setting.key).\(name)", now = UserDefaults.standard.string(forKey: key) ?? ""
-        let next = (setting.choices.firstIndex { $0.value == now } ?? 0) + by
-        if setting.choices.indices.contains(next) { UserDefaults.standard.set(setting.choices[next].value, forKey: key) }
     }
 }

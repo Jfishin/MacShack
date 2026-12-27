@@ -104,10 +104,12 @@ NSArray<NSString *> *PlayAmazonKeys(void);
 // Returns nil on success, or a short error that holds no values.
 NSString *_Nullable PlayRegistryEnvironment(NSString *prefix, NSArray<NSString *> *names, NSDictionary<NSString *, NSString *> *_Nullable values);
 
-// Removes a prefix's links into MacShack's Windows engine that lead nowhere, and returns how many. The engine links its
+// Removes a prefix's links into MacShack's Windows engines that lead nowhere or into another one than `engine`, its folder, and
+// returns how many. The engine links its
 // files into the prefix at every start under the names it ships; Madeira 0.3.4 renamed some to lower case, and in a
 // prefix from 0.2.0 the old WLDAP32.dll link, now dead, was found before the new wldap32.dll (Queen's Domain: c0000135).
-// Real files, live links and links elsewhere stay.
-NSUInteger PlayRemoveDeadEngineLinks(NSString *prefix);
+// The D3DMetal engine has files the other one lacks (nvngx.dll).
+// Real files, live links into this engine and links elsewhere stay.
+NSUInteger PlayRemoveOtherEngineLinks(NSString *prefix, NSString *engine);
 
 NS_ASSUME_NONNULL_END

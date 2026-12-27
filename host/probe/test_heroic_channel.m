@@ -495,7 +495,7 @@ int main(int argc, char **argv) {
               [fm createDirectoryAtPath:[compat stringByAppendingPathComponent:@"pfx"] withIntermediateDirectories:YES attributes:nil error:nil], @"the game's folders");
         [@"{}" writeToFile:[install stringByAppendingPathComponent:@"goggame-1207658924.info"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSDictionary *gameRequest = @{@"kind": @"windows", @"exe": [install stringByAppendingPathComponent:@"Bin/Game.exe"], @"args": @[@"-windowed", @"a b", @"say \"hi\""],
-            @"env": @{@"MACSHACK_FPS": @"30", @"DXMT_LOG_LEVEL": @"none", @"WINEDEBUG": @"-all", @"MTL_HUD_ENABLED": @"1", @"WINEPREFIX": @"x", @"MADEIRA_X": @"two words", @"HOME": @"/h",
+            @"env": @{@"MACSHACK_FPS": @"30", @"D3DM_ENABLE_METALFX": @"1", @"DXMT_LOG_LEVEL": @"none", @"WINEDEBUG": @"-all", @"MTL_HUD_ENABLED": @"1", @"WINEPREFIX": @"x", @"MADEIRA_X": @"two words", @"HOME": @"/h",
                       // what MacShack gave Node, inherited by every tool: not a game setting
                       @"MACSHACK_CHANNEL_FD": @"18", @"MACSHACK_PLAY_WINE": @"/macshack/play/wine", @"MACSHACK_HOME_FREE_IMPORTANT": @"15032385536",
                       @"MACSHACK_PLAY_D3DM": @"1"},
@@ -504,7 +504,7 @@ int main(int argc, char **argv) {
         check([q[@"exe"] isEqual:gameRequest[@"exe"]] && [q[@"install"] isEqual:install] && [q[@"compat"] isEqual:compat], @"exe, install (goggame's folder) and compat");
         check([q[@"workdir"] isEqual:[install stringByAppendingPathComponent:@"Bin"]], @"workdir is cwd");
         check([q[@"args"] isEqual:@"-windowed \"a b\" \"say \\\"hi\\\"\""], [@"args joined as Windows reads them: " stringByAppendingString:q[@"args"] ?: @"none"]);
-        check([[q[@"options"] componentsSeparatedByString:@" "] isEqual:(@[@"DXMT_LOG_LEVEL=none", @"MACSHACK_FPS=30", @"MTL_HUD_ENABLED=1", @"WINEDEBUG=-all"])],
+        check([[q[@"options"] componentsSeparatedByString:@" "] isEqual:(@[@"D3DM_ENABLE_METALFX=1", @"DXMT_LOG_LEVEL=none", @"MACSHACK_FPS=30", @"MTL_HUD_ENABLED=1", @"WINEDEBUG=-all"])],
               [@"options: " stringByAppendingString:q[@"options"] ?: @"none"]);
         check([q[@"hud"] isEqual:@"1"] && !q[@"setup"] && !q[@"appid"], @"hud with MTL_HUD_ENABLED=1, no setup without the file");
         // The engine: d3dm only when the request asks for it (the game's Wine is MacShack Play (D3DMetal)).

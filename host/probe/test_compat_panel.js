@@ -59,6 +59,20 @@ tree = render("DXMT_METALFX_SPATIAL_SWAPCHAIN=1 DXMT_CONFIG=d3d11.metalSpatialUp
 assert.strictEqual(field(tree, "MetalFX upscaling").props.selectedOption, "1.5");
 assert.strictEqual(change("DXMT_METALFX_SPATIAL_SWAPCHAIN=1 DXMT_CONFIG=d3d11.metalSpatialUpscaleFactor=1.5 -w", "MetalFX upscaling", ""), "-w");
 
+// Each engine shows what works on it.
+const labels = tree => fields(tree).map(f => f.props.label);
+const onDXMT = ["MetalFX upscaling", "Frame generation (experimental)", "Report an NVIDIA GPU"], dlss = "DLSS through MetalFX (experimental)";
+const both = labels(render("")), apple = labels(render("", {strCompatToolName: "macshack_proton_d3dm"}));
+assert(!both.includes(dlss) && onDXMT.every(l => both.includes(l)));
+assert(apple.includes(dlss) && !onDXMT.some(l => apple.includes(l)));
+assert.deepStrictEqual(both.filter(l => !onDXMT.includes(l)), apple.filter(l => l !== dlss));
+assert.strictEqual(new Set(both).size, both.length);   // host/PlayPanel.swift finds a setting by its name
+written = null;
+field(render("-w", {strCompatToolName: "macshack_proton_d3dm"}), dlss).props.onChange(true);
+assert.strictEqual(written[1], "D3DM_ENABLE_METALFX=1 -w");
+assert.strictEqual(change("", "Direct3D 9", "native"), "MADEIRA_D3D9=native");
+assert.strictEqual(change("", "Sound buffer", "150"), "MADEIRA_AUDIO_LEAD_MS=150");
+
 // Hidden for a Mac game with no tool chosen; shown once one is, and for a non-Steam shortcut.
 assert.strictEqual(render("", {vecPlatforms: ["osx", "windows"]}), null);
 assert(render("", {vecPlatforms: ["osx", "windows"], strCompatToolName: "macshack_proton"}));

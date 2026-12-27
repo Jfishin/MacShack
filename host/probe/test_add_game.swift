@@ -2,7 +2,7 @@
 // simulator build: the real LocalGames.swift underneath, a stand-in for AppModel on top.
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/AddGame.app; mkdir -p $A; T="-target arm64-apple-ios26.0-simulator"
 // for f in ShackArchive ShackSteamWeb ShackDrive; do clang -c -fobjc-arc $=T -isysroot $S host/$f.m -o /tmp/$f.o; done
-// swiftc -parse-as-library $=T -sdk $S -import-objc-header host/MacShack-Bridging-Header.h host/{AddGame,HomeView,LocalGames}.swift \
+// swiftc -parse-as-library $=T -sdk $S -import-objc-header host/MacShack-Bridging-Header.h host/{AddGame,HomeView,LocalGames,PlayPanel}.swift \
 //   host/{GameChoice,WindowsProgram,StagedFolder,AutoConfig,Artwork,Theme,Launcher,PadNav,FilesModel,FilesWindow,VDFParser}.swift \
 //   host/Desktop{Model,Screen,Dock,Window,SettingsLayout,Picture,Pins,Icons}.swift host/probe/test_add_game.swift \
 //   /tmp/Shack{Archive,SteamWeb,Drive}.o -larchive -o $A/AddGame
@@ -10,10 +10,9 @@
 //   xcrun simctl spawn --standalone 'iPhone 17 Pro' $A/AddGame --check $PWD/host/steam-compat-panel.js
 // The screens, in a booted simulator: a Mac game and three Windows ones, and + works on what Files has. A tap on a Windows game
 // (or -running YES, for Dash) is as if it were out in MacShack Play, until Stop.
-//   cp host/probe/test_add_game.plist $A/Info.plist && codesign -fs - $A && xcrun simctl install booted $A
+//   cp host/steam-compat-panel.js $A/ && cp host/probe/test_add_game.plist $A/Info.plist && codesign -fs - $A && xcrun simctl install booted $A
 //   xcrun simctl launch booted com.example.add-game-preview [-desktop YES] [-running YES]
 //     [-show empty|adding|needs|windows|installer|taken|saves|which|program|options|failed]
-import JavaScriptCore
 import SwiftUI
 
 @main enum AddGameCheck {
@@ -338,7 +337,7 @@ import SwiftUI
         await until("the other program") { app.windowsGames[game("Old School")]?.exe == "Game/b.exe" }
         expect(app.out == nil, "not started by itself")
         // Its settings are kept under its name (Owl has had all three since it ran): they stay and go with its saves
-        func hasSettings(_ name: String) -> Bool { ["winEngine", "winScreen", "winFPS"].contains { UserDefaults.standard.string(forKey: "\($0).\(name)") != nil } }
+        func hasSettings(_ name: String) -> Bool { ["winEngine", "winOptions", "winScreen", "winFPS"].contains { UserDefaults.standard.string(forKey: "\($0).\(name)") != nil } }
         for name in ["Dash", "Dash 2"] { UserDefaults.standard.set("30", forKey: "winFPS.\(name)") }
         for (saves, name) in [(false, "Dash"), (true, "Owl")] {
             write("Group/LocalGames/\(name)/pfx/drive_c/save")
@@ -432,21 +431,31 @@ import SwiftUI
 
     // MARK: the hold menu
 
-    /// The same choices as the game's page in Steam, whose script is run here.
+    /// The panel is Steam's own script; here it is read and written as the glass panel does it.
     @MainActor static func settings() {
         guard let file = CommandLine.arguments.last(where: { $0.hasSuffix(".js") }), let script = try? String(contentsOfFile: file, encoding: .utf8) else { fail("host/steam-compat-panel.js, whole path, as the last argument", #line) }
-        for (size, scale, hz) in [(CGSize(width: 874, height: 402), 3.0, 120), (CGSize(width: 834, height: 1210), 2, 120), (CGSize(width: 667, height: 375), 2, 60)] {
-            let js = JSContext()!
-            js.evaluateScript("var fields = {}, jsx = {jsx: (type, props) => { if (props.rgOptions) fields[props.label] = props.rgOptions.map(o => [o.data, o.label]) }, jsxs: () => 0}")
-            js.evaluateScript("(\(script))({details: {unAppID: 7, vecPlatforms: ['windows'], strLaunchOptions: ''}}, jsx, {}, \(ShackSteamWebFacts(size, scale, hz)))")
-            let steam = js.objectForKeyedSubscript("fields").toDictionary() as? [String: [[String]]] ?? [:]
-            let ours = WindowsSetting.all(points: size, scale: scale, hz: hz, d3dMetal: true)
-            for (i, label) in [(1, "Resolution"), (2, "FPS limit")] {
-                expect(steam[label]?.isEmpty == false && ours[i].choices.map { [$0.value, $0.label] } == steam[label], "\(ours[i]) is not \(steam)")
-            }
-            expect(ours[0].choices.map(\.label) == ["MacShack Play", "MacShack Play (D3DMetal)"], "\(ours[0])")
+        guard let panel = PlayPanel(script: script, facts: ShackSteamWebFacts(CGSize(width: 834, height: 1210), 2, 120)) else { fail("the script does not run", #line) }
+        func field(_ label: String, _ options: String = "", engine: String = "") -> PlayPanel.Field? { panel.sections(options, engine: engine).flatMap(\.fields).first { $0.label == label } }
+        expect(panel.sections("", engine: "").map(\.title) == ["display", "compatibility", "controls"], "\(panel.sections("", engine: ""))")
+        expect(field("FPS limit")?.choices.map(\.label) == ["30", "40", "60", "120", "Uncapped"] && field("FPS limit", "MACSHACK_FPS=30")?.value == "30", "\(String(describing: field("FPS limit")))")
+        expect(field("Resolution")!.choices.count > 9 && field("Metal HUD")!.isSwitch && field("Metal HUD", "MTL_HUD_ENABLED=1")?.value == "1", "this screen's sizes, a switch")
+        expect(field("MetalFX upscaling") != nil && field("MetalFX upscaling", engine: "d3dm") == nil && field("DLSS through MetalFX (experimental)", engine: "d3dm") != nil, "by engine")
+        var options = ""
+        for (label, value) in [("Resolution", "1280x720"), ("Metal HUD", "1"), ("MetalFX upscaling", "1.5"), ("FPS limit", "30"), ("Metal HUD", ""), ("MetalFX upscaling", "")] {
+            options = panel.changed(options, engine: "", label, to: value)
+            expect(field(label, options)?.value == value, "\(label): \(options)")
         }
-        expect(WindowsSetting.all(points: .init(width: 1, height: 1), scale: 1, hz: 60, d3dMetal: false)[0].choices.map(\.value) == [""], "D3DMetal only when it is there")
+        expect(options == "MACSHACK_FPS=30 MACSHACK_SCREEN=1280x720", options)
+        expect(panel.changed(options, engine: "", "No such", to: "1") == options, "an unknown setting changes nothing")
+        let rate = field("FPS limit", options)!
+        expect(rate.stepped(-1) == nil && rate.stepped(1) == "40" && field("Metal HUD")!.stepped(1) == "1" && field("Metal HUD")!.stepped(-1) == nil, "steps of a controller")
+        // The two settings of the last version count until something is changed here
+        UserDefaults.standard.set("30", forKey: "winFPS.Old")
+        expect(WindowsSettings.options("Old") == "MACSHACK_FPS=30", WindowsSettings.options("Old"))
+        WindowsSettings.set("Old", engine: "", options: "")
+        expect(WindowsSettings.options("Old") == "", "back to the defaults")
+        WindowsSettings.forget("Old")
+        expect(UserDefaults.standard.string(forKey: "winOptions.Old") == nil && WindowsSettings.options("Old") == "", "forgotten")
     }
 
     // MARK: files

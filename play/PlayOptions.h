@@ -28,10 +28,11 @@ void ShackPlayRememberScreen(NSString *screen, NSString *folder);
 // writes them, host/steam-compat-panel.js), space-separated, as MacShack lifted them from the tool's arguments.
 // MacShack's own become the engine request: MACSHACK_SCREEN=WxH -> screen, MACSHACK_SCALING=fill|stretch -> scaling,
 // MACSHACK_FPS=30|40|60|max|uncapped -> fpsMode (Madeira's 3, 4, 1, 0, 2). MACSHACK_SYNC=
-// madsync|wine, MACSHACK_BIGRESERVE=1 and MACSHACK_NVIDIA=1 become what Madeira's app sets for the same switches: lines
+// madsync|wine, MACSHACK_BIGRESERVE=1, MACSHACK_NVIDIA=1 and MACSHACK_OLDNVIDIA=1 become what Madeira's app sets for the same switches: lines
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
 // MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
 // MACSHACK_VRAM=512...8192: the MB of video memory the game is told it may use (Madeira's vram-mb; 3251 on a 16 GB iPad).
+// D3DM_ENABLE_METALFX=1 counts only on the D3DMetal engine (MACSHACK_ENGINE, set before).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
                            void (*set)(const char *name, const char *value));

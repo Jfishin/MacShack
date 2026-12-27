@@ -38,4 +38,5 @@ GPTK_FILES="redist/lib/external/D3DMetal.framework/Versions/A/D3DMetal
   redist/lib/wine/aarch64-windows/d3d11.dll
   redist/lib/wine/aarch64-windows/d3d12.dll
   redist/lib/wine/aarch64-windows/d3d12core.dll
-  redist/lib/wine/aarch64-windows/nvapi64.dll"
+  redist/lib/wine/aarch64-windows/nvapi64.dll
+  redist/lib/wine/aarch64-windows/nvngx-on-metalfx.dll"

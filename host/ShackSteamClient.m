@@ -396,7 +396,7 @@ static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[],
     NSDictionary<NSString *, NSString *> *env = environmentOf(envp);
     NSMutableArray<NSString *> *args = [NSMutableArray array];
     NSMutableArray<NSString *> *options = [NSMutableArray array];
-    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^(?:(?:MACSHACK|MADEIRA|DXMT|FEX|MTL)_[A-Za-z0-9_]*|WINEDEBUG)=\\S*$" options:0 error:nil];
+    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^(?:(?:MACSHACK|MADEIRA|DXMT|D3DM|FEX|MTL)_[A-Za-z0-9_]*|WINEDEBUG)=\\S*$" options:0 error:nil];
     for (int i = 3; i < argc; i++) {
         NSString *a = @(argv[i]) ?: @"";
         if ([option firstMatchInString:a options:0 range:NSMakeRange(0, a.length)]) [options addObject:a];

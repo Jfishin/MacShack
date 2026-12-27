@@ -94,8 +94,8 @@ import Foundation
                      "licenses/gptk/License.rtf", "licenses/gptk/Acknowledgements.rtf", "steam/steam.exe", "nls"] {
             check(fm.fileExists(atPath: d3dm.appendingPathComponent(item).path), "engine-d3dm/\(item) is laid out")
         }
-        for name in WindowsKit.gptkDlls {
-            let apple = bytes(kitD3DM.appendingPathComponent("gptk/redist/lib/wine/aarch64-windows/\(name).dll"))
+        for (name, file) in WindowsKit.gptkDlls {
+            let apple = bytes(kitD3DM.appendingPathComponent("gptk/redist/lib/wine/aarch64-windows/\(file).dll"))
             check(!apple.isEmpty && bytes(d3dm.appendingPathComponent("aarch64-windows/\(name).dll")) == apple
                   && bytes(d3dm.appendingPathComponent("arm64ec-windows/\(name).dll")) == apple, "GPTK's \(name).dll replaces DXMT's")
             check(bytes(engine.appendingPathComponent("arm64ec-windows/\(name).dll")) != apple, "the first engine keeps its own \(name).dll")

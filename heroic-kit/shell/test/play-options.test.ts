@@ -26,12 +26,24 @@ let written = ''
 ;(globalThis as any).SteamClient = { Apps: { SetAppLaunchOptions: (_id: number, text: string) => (written = text) } }
 
 const tokens = (env: EnvVar[]) => env.map((v) => v.key + '=' + v.value).join(' ')
-const steam = (env: EnvVar[], facts: PlayFacts) =>
-  panel({ details: { unAppID: 7, vecPlatforms: ['windows'], strLaunchOptions: tokens(env) } }, jsx, c, facts)
+const steam = (env: EnvVar[], facts: PlayFacts, d3dMetal = false) =>
+  panel(
+    {
+      details: {
+        unAppID: 7,
+        vecPlatforms: ['windows'],
+        strLaunchOptions: tokens(env),
+        strCompatToolName: d3dMetal ? 'macshack_proton_d3dm' : 'macshack_proton'
+      }
+    },
+    jsx,
+    c,
+    facts
+  )
 const steamFields = (tree: any): any[] => tree.props.children.flatMap((s: any) => s.props.children)
 // What Steam writes when one of its fields is changed to `value` (a choice's data, or a toggle's '1' or '').
-const steamChange = (env: EnvVar[], facts: PlayFacts, index: number, value: string) => {
-  const f = steamFields(steam(env, facts))[index]
+const steamChange = (env: EnvVar[], facts: PlayFacts, index: number, value: string, d3dMetal: boolean) => {
+  const f = steamFields(steam(env, facts, d3dMetal))[index]
   f.props.onChange(f.type === 'toggle' ? value === '1' : { data: value })
   return written
 }
@@ -46,12 +58,12 @@ const field = (label: string, env: EnvVar[] = [], facts: PlayFacts = screen): Pl
 }
 const choices = (f: PlayField) => (f.kind === 'flip' ? [] : f.choices)
 
-test("has the same settings as Steam's Compatibility panel", () => {
+test.each([false, true])("has the same settings as Steam's Compatibility panel (D3DMetal: %s)", (d3dMetal) => {
   const typed: EnvVar[] = [{ key: 'MACSHACK_SCREEN', value: '1000x700' }]
   for (const facts of [screen, { hz: 60 }]) {
     for (const env of [[], typed]) {
-      const tree = steam(env, facts)
-      const sections = playSections(env, facts)
+      const tree = steam(env, facts, d3dMetal)
+      const sections = playSections(env, facts, d3dMetal)
       expect(sections.map((s) => s.title)).toEqual(tree.props.children.map((s: any) => s.props.label))
       expect(sections.map((s) => s.id)).toEqual(tree.props.children.map((s: any) => s.key))
       const ours = sections.flatMap((s) => s.fields)
@@ -69,17 +81,17 @@ test("has the same settings as Steam's Compatibility panel", () => {
   }
 })
 
-test('writes and reads the same variables as Steam for every choice', () => {
+test.each([false, true])('writes and reads the same variables as Steam for every choice (D3DMetal: %s)', (d3dMetal) => {
   // A variable the player typed stays, as a launch option the player typed stays in Steam.
   const start: EnvVar[] = [{ key: 'WINEDEBUG', value: '-all' }]
-  steamFields(steam(start, screen)).forEach((t, i) => {
-    const f = playSections(start, screen).flatMap((s) => s.fields)[i]
+  steamFields(steam(start, screen, d3dMetal)).forEach((t, i) => {
+    const f = playSections(start, screen, d3dMetal).flatMap((s) => s.fields)[i]
     const values = f.kind === 'flip' ? ['1', ''] : f.choices.map((x) => x.data)
     for (const value of values) {
       const env = changeField(start, f, value)
       // The MetalFX case holds both of its variables: DXMT_METALFX_SPATIAL_SWAPCHAIN and DXMT_CONFIG's factor.
-      expect(tokens(env), `${f.label} = ${value}`).toBe(steamChange(start, screen, i, value))
-      const shown = steamFields(steam(env, screen))[i]
+      expect(tokens(env), `${f.label} = ${value}`).toBe(steamChange(start, screen, i, value, d3dMetal))
+      const shown = steamFields(steam(env, screen, d3dMetal))[i]
       expect(fieldValue(env, f)).toBe(shown.type === 'toggle' ? (shown.props.checked ? '1' : '') : shown.props.selectedOption)
     }
   })

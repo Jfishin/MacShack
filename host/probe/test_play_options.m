@@ -157,6 +157,20 @@ int main(void) {
     apply(@"MACSHACK_SYNC=wine", config);   // the settings went back: last run's file goes
     CHECK([gEnv isEqual:@{@"MADEIRA_FASTSYNC": @"0"}] && ![NSFileManager.defaultManager fileExistsAtPath:config]);
 
+    // DLSS through MetalFX is D3DMetal's, an NVIDIA card by DXMT's means is DXMT's: each does nothing on the other engine.
+    NSString *cards = @"MACSHACK_NVIDIA=1 D3DM_ENABLE_METALFX=1";
+    apply(cards, nil);
+    CHECK(!gEnv[@"D3DM_ENABLE_METALFX"] && [gEnv[@"DXMT_CONFIG"] isEqual:@"dxgi.customDeviceId=2544"]);
+    setenv("MACSHACK_ENGINE", "d3dm", 1);
+    apply(cards, nil);
+    CHECK([gEnv isEqual:(@{@"D3DM_ENABLE_METALFX": @"1", @"DXMT_ENABLE_NVEXT": @"1"})]);
+    apply(@"D3DM_ENABLE_METALFX=0", nil);
+    CHECK(!gEnv.count);
+    unsetenv("MACSHACK_ENGINE");
+    apply(@"MACSHACK_OLDNVIDIA=1 MADEIRA_D3D9=native", nil);
+    CHECK([gEnv isEqual:(@{@"MADEIRA_D3D9": @"native", @"DXMT_CONFIG": @"d3d9.customVendorId=10de;d3d9.customDeviceId=0292;"
+                           "d3d9.customDeviceDesc=\"NVIDIA GeForce 7900 GS\";d3d9.customDriver=nv4_disp.dll"})]);
+
     // Unreal Engine 5.8's allocator, by its name in the game: one piece of 48 GB is kept free for it. 5.8 has the name in 8-bit
     // text (its own Shipping player, 5.8.4), the versions before it in UTF-16 (a Development build, 5.6.1).
     NSString *binned3 = @"FMallocBinned3 Attempt to free an unrecognized small block %p", *binned2 = @"FMallocBinned2 Attempt to free an unrecognized block %p";

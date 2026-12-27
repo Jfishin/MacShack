@@ -5,7 +5,8 @@ drawn with Heroic's own SettingsCard, SelectField (MUI's MenuItem for each choic
 settings are, so every theme styles them: three cards, "MacShack Play: display", "MacShack Play: compatibility" and
 "MacShack Play: controls". Each setting is one or two of the game's environment variables (enviromentOptions, the same
 list Wrapper & environment edits), which reach MacShack Play with the game; macshack/play-options.ts (heroic-kit/shell/
-in MacShack's repository, copied in by build.sh) holds the settings and Steam's rules for writing them. The screen's
+in MacShack's repository, copied in by build.sh) holds the settings and Steam's rules for writing them, and leaves out
+what does not work on the engine picked in the Wine tab (wineVersion). The screen's
 own sizes and rate come from window.macshackPlayFacts, which MacShack's host puts on the page.
 
 It adds one file, src/frontend/screens/Settings/components/MacShackPlaySettings.tsx, and two lines to
@@ -17,7 +18,7 @@ new file mode 100644
 index 0000000..abf47ca
 --- /dev/null
 +++ b/src/frontend/screens/Settings/components/MacShackPlaySettings.tsx
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,90 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +// MacShack: MacShack Play's settings for a Windows game, the ones MacShack's Steam shows on Properties > Compatibility,
 +// in Heroic's own cards and fields. Each setting is one or two of the game's environment variables, which MacShack Play
@@ -26,6 +27,8 @@ index 0000000..abf47ca
 +import { Gamepad2, MonitorCog, SlidersHorizontal } from 'lucide-react'
 +import { SelectField, SettingsCard, ToggleSwitch } from 'frontend/components/UI'
 +import useSetting from 'frontend/hooks/useSetting'
++import { macshackPlayD3DMWine } from 'common/macshack'
++import { defaultWineVersion } from '../util'
 +import {
 +  changeField,
 +  fieldValue,
@@ -54,12 +57,18 @@ index 0000000..abf47ca
 +
 +export default function MacShackPlaySettings() {
 +  const [env, setEnv] = useSetting('enviromentOptions', [])
++  const [wineVersion] = useSetting('wineVersion', defaultWineVersion)
++  const d3dMetal = wineVersion.bin === macshackPlayD3DMWine.bin
 +  const change = (field: PlayField, value: string) =>
 +    setEnv(changeField(env, field, value))
 +
 +  return (
 +    <>
-+      {playSections(env, window.macshackPlayFacts ?? {}).map((section) => (
++      {playSections(
++        env,
++        window.macshackPlayFacts ?? {},
++        d3dMetal
++      ).map((section) => (
 +        <SettingsCard
 +          key={section.id}
 +          glyph={glyphs[section.id]}

@@ -369,7 +369,11 @@ int main(void) {
         writeJSON(@{@"X": @"y"}, amazon);
         check(PlayAmazonFuelParent(amazon, homeDir) == nil, @"no FUEL_DIR: no parent");
 
-        // Links left by an earlier engine: only the dead ones into Windows/engine go.
+        // Links left by another engine: the dead ones go, and those into the engine that doesn't run now (nvngx.dll is only in
+        // the D3DMetal one: DXMT's games must not find it).
+        NSString *d3dm = [real stringByAppendingPathComponent:@"Windows/engine-d3dm/arm64ec-windows"];
+        [fm createDirectoryAtPath:d3dm withIntermediateDirectories:YES attributes:nil error:nil];
+        [@"dlss" writeToFile:[d3dm stringByAppendingPathComponent:@"nvngx.dll"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
         NSString *sys = [real stringByAppendingPathComponent:@"pfx/drive_c/windows/system32"], *engineDir = [real stringByAppendingPathComponent:@"Windows/engine/arm64ec-windows"];
         for (NSString *d in @[sys, engineDir]) [fm createDirectoryAtPath:d withIntermediateDirectories:YES attributes:nil error:nil];
         [@"new" writeToFile:[engineDir stringByAppendingPathComponent:@"live.dll"] atomically:YES encoding:NSUTF8StringEncoding error:nil];
@@ -380,7 +384,14 @@ int main(void) {
         linkTo(@"live.dll", [engineDir stringByAppendingPathComponent:@"live.dll"]);
         linkTo(@"dead.dll", [engineDir stringByAppendingPathComponent:@"gone.dll"]);
         linkTo(@"other.dll", @"/elsewhere/gone.dll");
-        check(PlayRemoveDeadEngineLinks([real stringByAppendingPathComponent:@"pfx"]) == 1, @"one dead engine link");
+        linkTo(@"nvngx.dll", [d3dm stringByAppendingPathComponent:@"nvngx.dll"]);
+        NSString *itsPrefix = [real stringByAppendingPathComponent:@"pfx"];
+        check(PlayRemoveOtherEngineLinks(itsPrefix, [real stringByAppendingPathComponent:@"Windows/engine"]) == 2, @"the dead link and the other engine's");
+        linkTo(@"nvngx.dll", [d3dm stringByAppendingPathComponent:@"nvngx.dll"]);
+        check(PlayRemoveOtherEngineLinks(itsPrefix, [real stringByAppendingPathComponent:@"Windows/engine-d3dm"]) == 1, @"D3DMetal's turn: DXMT's link goes");
+        check([fm fileExistsAtPath:[sys stringByAppendingPathComponent:@"nvngx.dll"]], @"and its own stays");
+        [fm removeItemAtPath:[sys stringByAppendingPathComponent:@"nvngx.dll"] error:nil];
+        linkTo(@"live.dll", [engineDir stringByAppendingPathComponent:@"live.dll"]);
         NSArray *leftLinks = [[fm contentsOfDirectoryAtPath:sys error:nil] sortedArrayUsingSelector:@selector(compare:)];
         check([leftLinks isEqualToArray:@[@"live.dll", @"other.dll", @"real.dll"]], @"live, foreign and real files stay");
 

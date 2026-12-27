@@ -662,8 +662,8 @@ import zlib
 
     // MARK: MacShack Play
 
-    static func ask(_ game: URL, engine: String = "", screen: String = "", fps: String = "") -> [String: String]? {
-        LocalGames.query(at: game, engine: engine, screen: screen, fps: fps)
+    static func ask(_ game: URL, engine: String = "", options: String = "") -> [String: String]? {
+        LocalGames.query(at: game, engine: engine, options: options)
     }
     // MARK: the external drive
 
@@ -745,7 +745,7 @@ import zlib
         try now.write(to: record)
 
         // What Play is asked; its C: drive is on the device
-        func query() -> [String: String]? { LocalGames.query(at: shifter, drive: drive, engine: "", screen: "", fps: "") }
+        func query() -> [String: String]? { LocalGames.query(at: shifter, drive: drive, engine: "", options: "") }
         func isRight(_ what: String) {
             let q = query(), at = drive.path + "/Shifter"
             check(q?["exe"] == at + "/bin/Shifter.exe" && q?["install"] == at && q?["workdir"] == at + "/bin" && q?["compat"] == shifter.path && q?["drive"] == "one", "\(what): \(q ?? [:])")
@@ -755,7 +755,7 @@ import zlib
         // The drive is back at another path
         try fm.moveItem(at: drive, to: url("ssd 2"))
         check(query() == nil && LocalGames.program(of: dash, drive: drive) == nil, "not there")
-        check(LocalGames.query(at: shifter, drive: nil, engine: "", screen: "", fps: "") == nil && LocalGames.programs(of: shifter).isEmpty, "no drive")
+        check(LocalGames.query(at: shifter, drive: nil, engine: "", options: "") == nil && LocalGames.programs(of: shifter).isEmpty, "no drive")
         check(LocalGames.list(group).count == 4, "a missing drive's games stay in the list")
         drive = url("ssd 2")
         isRight("a moved drive")
@@ -808,10 +808,9 @@ import zlib
             check(fm.fileExists(atPath: q!["exe"]!) && q!["exe"]!.utf8.starts(with: (q!["install"]! + "/").utf8), "\(folder): the file's own path")
         }
         write("query/Sub/bin/x64/Sub.exe", exe()); write("query/Sub/data/a")
-        var game = try add("query/Sub"), q = ask(game, engine: "d3dm", screen: "1280x720", fps: "60")
+        var game = try add("query/Sub"), q = ask(game, engine: "d3dm", options: "MACSHACK_SCREEN=1280x720 MACSHACK_FPS=60")
         check(q == ["exe": game.path + "/Game/bin/x64/Sub.exe", "install": game.path + "/Game", "compat": game.path, "workdir": game.path + "/Game/bin/x64",
             "engine": "d3dm", "options": words + " MACSHACK_SCREEN=1280x720 MACSHACK_FPS=60", "args": ""], "a program in a subfolder: \(q ?? [:])")
-        check(ask(game, screen: "a b=1", fps: "6 0")?["options"] == words, "an option can't hold a space")
 
         // Godot 4 would draw with Vulkan: its pack is in the program, or beside it
         func pack(_ version: Int) -> Data { Data("GDPC".utf8) + le(2) + le(version) + Data(count: 90) }

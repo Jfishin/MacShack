@@ -645,8 +645,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     // reads the registry. Seeding is idempotent: wineserver_start's own call is then one stat of .update-timestamp.
     void (*seed)(const char *) = dlsym(engine, "madeira_seed_prefix_if_needed");
     if (seed) seed(prefix.fileSystemRepresentation);
-    NSUInteger dead = PlayRemoveDeadEngineLinks(prefix);
-    if (dead) [o appendFormat:@"engine: %lu dead links to an earlier engine's files removed\n", (unsigned long)dead];
+    NSUInteger dead = PlayRemoveOtherEngineLinks(prefix, MadeiraEngineDirectory());
+    if (dead) [o appendFormat:@"engine: %lu links to another engine's files removed\n", (unsigned long)dead];
     void (^beforeServer)(void) = request[@"beforeServer"];
     if (beforeServer) beforeServer();
     [o appendFormat:@"engine: wineserver_start %d (%@)\n", wineserverStart(prefix.fileSystemRepresentation), prefix];   // seeds the prefix

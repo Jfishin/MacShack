@@ -656,7 +656,7 @@ enum LocalGames {
     }()
 
     // What MacShack Play is asked (ShackPlayStart "run"); nil: its program is gone.
-    static func query(at game: URL, drive: URL? = nil, engine: String, screen: String, fps: String) -> [String: String]? {
+    static func query(at game: URL, drive: URL? = nil, engine: String, options: String) -> [String: String]? {
         guard let record = windows(at: game), let exe = record.exe, let program = program(of: game, drive: drive) else { return nil }
         // Play links one folder into the C: drive it starts: the files as picked, or an installed game's own folder.
         let parts = exe.parts, shared = ["program files", "program files (x86)", "games", "gog games"]
@@ -665,9 +665,8 @@ enum LocalGames {
         let install = record.drive != nil ? files(of: game, drive)!.path : game.path + "/" + parts.prefix(min(deep, parts.count - 1)).joined(separator: "/")
         // Split at spaces by Play. The first three: windows without 3D show too (but none that fills the screen); the game
         // isn't over while a program that it started runs, nor before its C: drive is written.
-        let options = ["MADEIRA_GAME_WINDOWS=1", "MADEIRA_WAIT_CHILDREN=1", "MADEIRA_WAIT_SYSTEM_END=1"]
-            + [("MACSHACK_SCREEN=", screen), ("MACSHACK_FPS=", fps)].filter { !$1.isEmpty && !$1.contains(" ") }.map { $0 + $1 }
-        var query = ["exe": program, "install": install, "compat": game.path, "engine": engine, "options": options.joined(separator: " "),
+        let all = ["MADEIRA_GAME_WINDOWS=1", "MADEIRA_WAIT_CHILDREN=1", "MADEIRA_WAIT_SYSTEM_END=1", options].filter { !$0.isEmpty }
+        var query = ["exe": program, "install": install, "compat": game.path, "engine": engine, "options": all.joined(separator: " "),
                      "args": isGodot4(folder, parts.last!) ? "--rendering-driver opengl3" : ""]     // its default, Vulkan, isn't here
         if folder != install { query["workdir"] = folder }
         if let its = record.drive { query["drive"] = its.library }     // Play opens it first

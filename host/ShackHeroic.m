@@ -795,7 +795,7 @@ static BOOL Inside(NSString *path, NSString *folder) { return [path hasPrefix:[f
     if (args.count) query[@"args"] = [args componentsJoinedByString:@" "];
     // The game's own settings from Heroic's Wrapper & environment (and Show FPS): MacShack's, the engine's and the
     // translator's variables, as a Steam game's launch options carry them (ShackSteamClient.m's startWindowsProgram).
-    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^(?:(?:MACSHACK|MADEIRA|DXMT|FEX|MTL)_[A-Za-z0-9_]*|WINEDEBUG)$" options:0 error:nil];
+    NSRegularExpression *option = [NSRegularExpression regularExpressionWithPattern:@"^(?:(?:MACSHACK|MADEIRA|DXMT|D3DM|FEX|MTL)_[A-Za-z0-9_]*|WINEDEBUG)$" options:0 error:nil];
     NSMutableArray<NSString *> *options = [NSMutableArray array];
     for (NSString *key in [env.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
         NSString *value = env[key];

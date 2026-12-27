@@ -66,10 +66,11 @@ struct LocalGamesContent: View {
         .onChange(of: app.adding != nil) { _, adding in if adding { withAnimation { scroll.scrollTo("status", anchor: .top) } } }
         }
         .refreshable { app.scan() }
-        .sheet(isPresented: Binding { options != nil } set: { if !$0 { options = nil } }) {
-            if let options {
-                if options.pathExtension == "app" { GameOptions(url: options) } else { WindowsOptions(name: app.displayName(options)) }
-            }
+        .sheet(isPresented: Binding { options?.pathExtension == "app" } set: { if !$0 { options = nil } }) {
+            if let options { GameOptions(url: options) }
+        }
+        .fullScreenCover(isPresented: Binding { options.map { $0.pathExtension != "app" } ?? false } set: { if !$0 { options = nil } }) {
+            if let options { CompatibilityPanel(name: app.displayName(options)) }
         }
         .padHandler { press in   // A plays, Y opens the game's settings
             let games = app.games

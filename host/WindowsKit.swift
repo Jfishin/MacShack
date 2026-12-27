@@ -45,7 +45,7 @@ enum WindowsKit {
     // compat: LuaJIT for LÖVE games; fonts, openal, soundfont: since 0.3). Not: vulkan, opencl and x86_64-opengl (opt-in in
     // madeira.cfg), its Linux engine, Madeira's own app, JIT extension and frameworks.
     static let engineItems = ["Madeira", "default.metallib", "aarch64-windows", "arm64ec-windows", "i386-windows", "gl", "compat",
-                              "fonts-arial", "openal", "soundfont",
+                              "fonts-arial", "fonts-ja", "openal", "soundfont",
                               "nls", "d3d12", "prefix-template.tar.gz", "cacert.pem", "legal", "licenses"]
 
     // Who made each piece: shown before anything downloads (WindowsGamesView).
@@ -142,7 +142,9 @@ enum WindowsKit {
     }
 
     // GPTK's Direct3D dlls that replace DXMT's in the D3DMetal engine (their unix half: GPTK's libd3dshared.dylib).
-    static let gptkDlls = ["dxgi", "d3d10", "d3d11", "d3d12", "d3d12core", "nvapi64"]
+    // nvngx is what a game's DLSS asks for: D3DMetal answers it with MetalFX (Apple's Read Me has it renamed so).
+    static let gptkDlls = ["dxgi": "dxgi", "d3d10": "d3d10", "d3d11": "d3d11", "d3d12": "d3d12", "d3d12core": "d3d12core",
+                           "nvapi64": "nvapi64", "nvngx": "nvngx-on-metalfx"]
 
     /// engine-d3dm: `engine` copied (an APFS clone), then from the kit's d3dmetal/ folder:
     /// - the engine library made from Madeira with windows-kit/d3dmetal/madeira-d3dmetal.patch (it loads GPTK's unixlibs
@@ -205,11 +207,11 @@ enum WindowsKit {
         for stub in ["libd3dm_appkit.dylib", "libd3dm_coreanalytics.dylib"] {
             try fm.copyItem(at: kit.appendingPathComponent(stub), to: frameworks.appendingPathComponent(stub))
         }
-        for name in gptkDlls {
+        for (name, file) in gptkDlls {
             for arch in ["aarch64-windows", "arm64ec-windows"] {
                 let to = d3dm.appendingPathComponent("\(arch)/\(name).dll")
                 try? fm.removeItem(at: to)
-                try fm.copyItem(at: lib.appendingPathComponent("wine/aarch64-windows/\(name).dll"), to: to)
+                try fm.copyItem(at: lib.appendingPathComponent("wine/aarch64-windows/\(file).dll"), to: to)
             }
         }
         let xps = d3dm.appendingPathComponent("arm64ec-windows/xpsprint.dll")

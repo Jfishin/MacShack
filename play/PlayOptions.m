@@ -36,6 +36,8 @@ NSString *ShackPlayUnityArguments(NSString *exe, NSString *arguments, NSString *
 void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSString *configPath,
                            void (*set)(const char *, const char *)) {
     NSMutableArray<NSString *> *config = [NSMutableArray array], *dxmt = [NSMutableArray array];
+    const char *engine = getenv("MACSHACK_ENGINE");   // set before (runGame)
+    BOOL d3dMetal = engine && !strcmp(engine, "d3dm");
     NSDictionary<NSString *, NSNumber *> *fps = @{@"60": @1, @"max": @0, @"uncapped": @2, @"30": @3, @"40": @4};
     for (NSString *token in [tokens ?: @"" componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]) {
         NSRange eq = [token rangeOfString:@"="];
@@ -65,10 +67,20 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if (![value isEqualToString:@"1"]) continue;
             [config addObjectsFromArray:@[@"jumbo-mb = 49152", @"jumbo-first = 1", @"arena-mb = 4096"]];
             set("MADEIRA_CAGE_RELEASE", "1");
-        } else if ([name isEqualToString:@"MACSHACK_NVIDIA"]) {   // Madeira's "Report an NVIDIA GPU" (its LibraryBCD)
-            if (![value isEqualToString:@"1"]) continue;
+        } else if ([name isEqualToString:@"MACSHACK_NVIDIA"]) {   // Madeira's "Report an NVIDIA GPU" (its LibraryBCD), DXMT's own way
+            if (![value isEqualToString:@"1"] || d3dMetal) continue;
             for (NSString *on in @[@"DXMT_ENABLE_NVEXT", @"DXMT_WSI_MONITOR_IDENTITY", @"DXMT_WSI_MODE_TABLE"]) set(on.UTF8String, "1");
             [dxmt addObject:@"dxgi.customDeviceId=2544"];
+        } else if ([name isEqualToString:@"MACSHACK_OLDNVIDIA"]) {   // its "Older NVIDIA card (Direct3D 9)" (LibraryBCD, D3D9Identity)
+            if ([value isEqualToString:@"1"])
+                [dxmt addObjectsFromArray:@[@"d3d9.customVendorId=10de", @"d3d9.customDeviceId=0292",
+                                            @"d3d9.customDeviceDesc=\"NVIDIA GeForce 7900 GS\"", @"d3d9.customDriver=nv4_disp.dll"]];
+        } else if ([name isEqualToString:@"D3DM_ENABLE_METALFX"]) {
+            // D3DMetal's own switch: it answers a game's DLSS (nvngx.dll) with MetalFX. The second is what CrossOver turns on
+            // with it: here it makes Windows' list of graphics cards name an NVIDIA one, too. DXMT would take it for itself.
+            if (![value isEqualToString:@"1"] || !d3dMetal) continue;
+            set("D3DM_ENABLE_METALFX", "1");
+            set("DXMT_ENABLE_NVEXT", "1");
         } else if ([name isEqualToString:@"DXMT_CONFIG"]) {
             if (!value.length) continue;
             [dxmt insertObject:value atIndex:0];
