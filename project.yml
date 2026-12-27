@@ -154,6 +154,7 @@ targets:
     info:
       path: jithelper/Info.plist
       properties:
+        CFBundleShortVersionString: "1.1"   # Settings show it; the same in all three
         CFBundleDisplayName: MacShack JIT
         NSLocalNetworkUsageDescription: MacShack connects to this device through LocalDevVPN to enable JIT.
         NSBonjourServices: [_remotepairing._tcp]   # RemotePairing's port (jithelper/JITHelper.swift)
@@ -201,6 +202,7 @@ targets:
     info:
       path: play/Info.plist
       properties:
+        CFBundleShortVersionString: "1.1"
         CFBundleDisplayName: MacShack Play
         CADisableMinimumFrameDurationOnPhone: true   # 120 Hz, as Madeira's cube runs
         UIBackgroundModes: [audio]   # keeps running behind Big Picture (its game audio), so Steam's Stop reaches it
@@ -318,6 +320,7 @@ targets:
     info:
       path: host/Info.plist
       properties:
+        CFBundleShortVersionString: "1.1"
         CFBundleDisplayName: MacShack
         UILaunchScreen: {}
         UIFileSharingEnabled: true
