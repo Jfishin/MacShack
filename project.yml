@@ -407,7 +407,7 @@ targets:
         script: |
           bash "$SRCROOT/host/probe/build_probe_fixtures.sh"
         outputFiles:
-          - $(SRCROOT)/host/probe/out/signing-fixture.dylib
+          - $(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/signing-fixture.dylib   # in the app itself: a deleted app gets it again
     postCompileScripts:
       - name: Embed Shack shim dylibs
         script: |
