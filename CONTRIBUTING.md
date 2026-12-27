@@ -245,7 +245,8 @@ starts the game. Don't document them as working.
   downloads its release zip. Changes to Heroic's code are patches there (`heroic-kit/patches/heroic/`). Any change under
   `heroic-kit/` (comments and its README too) changes the git tree id its zip's SOURCE names, so it means a new kit
   release (`KIT_VERSION` + 1, or a rebuild before the first push) and its sha256 pinned in `host/HeroicKit.swift`.
-- Update [docs/compat-status.md](docs/compat-status.md) when a game's state changes, with the date.
+- When a game's state changes, update the list in [docs/compat-status.md](docs/compat-status.md) and its note in
+  [docs/compat-notes.md](docs/compat-notes.md), with the date.
 - One commit per finding; the message says what broke and why the change fixes it.
 - No game content in the repository, ever.
 

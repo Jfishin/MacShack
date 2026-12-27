@@ -29,3 +29,6 @@
   without restarting MacShack. Windows games get there through Steam Play, Heroic or Local Games; Steam's talk to that
   same Steam through NotProton's Steam bridge. The Windows parts are downloaded by your device when you set them up (see
   [Windows games](windows-games.md)); the parts MacShack builds itself are in [windows-kit/](../windows-kit/).
+- **External drives.** iOS gives each app its own access to a folder, so both apps ask for it once. Steam doesn't get a
+  drive's library itself: MacShack makes it one on the device whose game folders lead to the drive, and a guard on Steam's
+  file calls keeps it from changing games you haven't let it change. See [external drives](external-drives.md).

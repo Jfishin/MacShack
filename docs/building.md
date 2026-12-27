@@ -8,7 +8,7 @@ MacShack is source only for now: you build it on a Mac and install it with your 
 
 **On your Mac**
 
-- Xcode 26.4 or newer (Mac App Store), signed in to your Apple Account (Xcode > Settings > Accounts).
+- Xcode 27 or newer (Mac App Store), signed in to your Apple Account (Xcode > Settings > Accounts).
 - [Homebrew](https://brew.sh), then XcodeGen, CMake and Ninja: `brew install xcodegen cmake ninja` (CMake and Ninja
   build the OpenGL driver, metalgldrv; without them the apps build without it).
 - An Apple developer account. A free one works, with limits: apps stop opening after 7 days until you install them

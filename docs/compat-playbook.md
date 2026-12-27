@@ -1,5 +1,7 @@
 # Compatibility playbook
 
+[Back to the README](../README.md)
+
 How to take a macOS game that does not run and find out why. Everything here was learned bringing up the games in
 [compat-status.md](compat-status.md). Verify a claim against the code before relying on it: these notes are dated, the
 code is not.
@@ -211,7 +213,7 @@ Editing AArchX and regenerating its patch: [prep/aarchx/README.md](../prep/aarch
 
 ### Feral Interactive ports
 
-Where BioShock Remastered stands is in [compat-status.md](compat-status.md). What a Feral launcher needs:
+Where BioShock Remastered stands is in [compat-notes.md](compat-notes.md). What a Feral launcher needs:
 
 - **It checks, maps and calls its Steam library itself.** The launcher reads `Contents/Frameworks/libsteam_api.dylib`,
   compares `XXH64(file, 0)` to a constant, maps it with its own Mach-O loader (a fat file with an x86_64 slice; flags

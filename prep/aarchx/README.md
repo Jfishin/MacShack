@@ -151,7 +151,7 @@ MacShack integration:
 ## 32-bit (i386) Mac games: m32 (experimental)
 
 m32 runs i386-only Mac programs. Batman: Arkham Asylum (Feral) plays on the phone
-([docs/compat-status.md](../../docs/compat-status.md)). The code is `src/m32*.c` and `include/ocerz/m32*.h` in AArchX (upstream since mont127/AArchX#8), plus two hooks:
+([docs/compat-notes.md](../../docs/compat-notes.md)). The code is `src/m32*.c` and `include/ocerz/m32*.h` in AArchX (upstream since mont127/AArchX#8), plus two hooks:
 `main.c` routes an i386-only program to `m32_run`, and `ocerz_dyldapi_dispatch` hands a 32-bit cpu's trap to
 `m32_trap`.
 
