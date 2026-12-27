@@ -98,12 +98,53 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         check(!v.frame(of: .dpad).intersects(TouchControlsView.menuStrips(in: v.bounds)[0]) && v.bounds.contains(v.frame(of: .RT)), "nothing goes where it can't be reached")
         let spot = v.spot(.dpad, at: CGPoint(x: 400, y: 200)); check(abs(spot.x! * 956 - 400) < 0.01 && spot.size == 1, "a dragged control's place")
         PadLayouts.group = nil; PadLayouts.keep(.init()); PadLayouts.group = folder
-        check(PadLayouts.all.current == mine, "kept in the file, for the other app")
+        check(PadLayouts.current == mine, "kept in the file, for the other app")
         var names = PadLayouts.all
-        names.rename("Mine"); check(names.picked == "Mine", "its own name again")
-        names.saved.append(PadLayout(name: "Two")); names.rename("Two"); check(names.picked == "Two 2" && names.current?.wide == mine.wide, "a taken name gets a number")
+        names.games = ["Hades": "Mine", "Celeste": "MacShack Keys"]
+        names.rename("Mine", "Mine"); check(names.picked == "Mine", "its own name again")
+        names.saved.append(PadLayout(name: "Two")); names.rename("Mine", "Two"); check(names.picked == "Two 2" && names.layout(for: nil).wide == mine.wide, "a taken name gets a number")
+        names.rename("Two", "MacShack Keys"); check(names.saved[1].name == "MacShack Keys 2", "MacShack's own names are taken")
+        check(names.layout(for: "Hades").name == "Two 2" && names.layout(for: "Celeste").keys != nil && names.layout(for: "Other").name == "Two 2", "a game keeps its own through a new name")
+        names.delete("Two 2"); check(names.picked == nil && names.layout(for: "Hades") == .pad && names.games == ["Celeste": "MacShack Keys"], "a deleted one is nowhere picked")
+        let old = try! JSONDecoder().decode(PadLayouts.All.self, from: Data(#"{"saved":[{"name":"Old","wide":{},"tall":{}}],"picked":"Old"}"#.utf8))
+        check(old.layout(for: "Hades").name == "Old" && old.saved[0].keys == nil, "a file from before keys")
         PadLayouts.keep(.init()); v.layoutIfNeeded()
         v.begin(32, at: A); spin(); check(pad.buttonA.isPressed, "MacShack's own layout again"); v.end(32); spin()
+
+        // Keys: only with something to type into; held together, slid over, and nothing of the pad
+        PadLayouts.game = "Hades"
+        PadLayouts.pick("MacShack Keys")
+        check(PadLayouts.current == .pad && !TouchControlsView.isKeys && !PadLayouts.choices.contains("MacShack Keys"), "over Steam it stays a controller")
+        var said: [String] = []
+        TouchControlsView.input = KeyInput(key: { said.append(String($0, radix: 16) + $1 + ($2 ? "+" : "-")) }, button: { said.append("b\($0)" + ($1 ? "+" : "-")) }, move: { said.append("m\(Int($0)) \(Int($1))") })
+        func heard(_ want: [String], _ what: String, line: Int = #line) { check(said == want, "\(what): \(said)", line: line); said = [] }
+        func key(_ id: Int) -> CGPoint { v.centre(.init(key: id)) }
+        PadLayouts.game = "Other"; check(!TouchControlsView.isKeys, "another game has its own")
+        PadLayouts.game = "Hades"; check(TouchControlsView.isKeys, "this one has keys")
+        v.letsTouchesBy = false; v.layoutIfNeeded()
+        check(!v.point(inside: CGPoint(x: 478, y: 60), with: nil) && v.point(inside: key(Keys.wasd), with: nil), "a finger beside the keys is the game's")
+        let cross = key(Keys.wasd)
+        v.begin(40, at: CGPoint(x: cross.x, y: cross.y - 50)); heard(["1aw+"], "W")
+        v.move(40, to: CGPoint(x: cross.x + 40, y: cross.y - 40)); heard(["7d+"], "and D")
+        v.begin(41, at: key(0xE1)); v.begin(42, at: key(0x08)); heard(["e1+", "8E+"], "Shift and e")
+        v.end(41); heard(["e1-"], "Shift up"); v.isHidden = true; check(said.count == 3 && Set(said) == ["1aw-", "7d-", "8e-"], "hidden, all are let go: \(said)"); said = []; v.isHidden = false
+        v.begin(43, at: key(Keys.left)); v.end(43); v.begin(43, at: key(Keys.right)); v.end(43); heard(["b0+", "b0-", "b1+", "b1-"], "both clicks")
+        let mouse = key(Keys.mouse)
+        v.begin(44, at: mouse, 1); v.move(44, to: CGPoint(x: mouse.x + 12, y: mouse.y)); v.end(44, 1.1); heard(["m22 0"], "the mouse pad moves, and that is no click")
+        v.begin(45, at: mouse, 2); v.end(45, 2.1); RunLoop.main.run(until: Date().addingTimeInterval(0.2)); heard(["b0+", "b0-"], "its tap is one")
+        check(!pad.buttonA.isPressed && pad.leftThumbstick.yAxis.value == 0, "the pad is at rest")
+        v.begin(46, at: key(0x2C)); PadLayouts.pick("MacShack Controller"); v.layoutIfNeeded(); heard(["2c +", "2c -"], "another layout lets go of the old one's")
+        v.begin(47, at: A); spin(); check(pad.buttonA.isPressed, "and is a controller again"); v.end(47)
+        PadLayouts.pick("MacShack Keys")
+        for size in [CGSize(width: 956, height: 440), CGSize(width: 1376, height: 980), CGSize(width: 402, height: 766)] {   // MacShack Keys: on the screen, apart, clear of the menu
+            v.frame = CGRect(origin: .zero, size: size); v.layoutIfNeeded()
+            let all = Keys.starter.map { ($0, v.frame(of: .init(key: $0))) }
+            for (i, a) in all.enumerated() {
+                check(v.bounds.contains(a.1), "\(size): \(Keys.name(a.0)) on the screen \(a.1)")
+                if size.width > size.height { check(!TouchControlsView.menuStrips(in: v.bounds).contains { $0.intersects(a.1) }, "\(size): \(Keys.name(a.0)) over the menu \(a.1)") }
+                for b in all[(i + 1)...] { check(!a.1.intersects(b.1), "\(size): \(Keys.name(a.0)) \(a.1) over \(Keys.name(b.0)) \(b.1)") }
+            }
+        }
         print("touch controls ok")
 
     }

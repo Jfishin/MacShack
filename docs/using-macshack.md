@@ -102,8 +102,13 @@ on-screen controller.
 
 To move or resize the on-screen controller's buttons, open **Edit Controller Layout…** in MacShack's Settings (Games, on the desktop) or
 under the pointer button in that bar. Drag a control, or tap it and use the slider. Changes are kept at once, in a layout of your own;
-its menu saves more of them, renames and deletes them, and goes back to MacShack's. Games use the one that is picked, with or without a
-TV or monitor. On an iPhone the upright layout is separate.
+its menu saves more of them, renames and deletes them, and goes back to MacShack's. On an iPhone the upright layout is separate.
+
+A layout has either controller buttons or keyboard keys. Pick **MacShack Keys** there for W A S D, a mouse pad, both clicks and a few
+keys, and use **Keys** to add any key of the keyboard, arrow keys, or to remove the chosen one.
+
+To switch layouts in a game, hold the Dynamic Island (or the middle of a side edge) and tap one: the game keeps it, with or without a
+TV or monitor. In a Windows game that menu has only the layouts. Every other game uses the one picked in Settings.
 
 More on that screen:
 

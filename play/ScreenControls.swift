@@ -14,6 +14,15 @@ protocol ScreenInput {
     func mouseScrolls()   // ScreenMouse.scrolls is on
     var hearsMouse: Bool { get }   // it has GCMouse's handlers itself (PlayInput.m) and gives ScreenMouse what is for the pointer
 }
+extension ScreenInput {
+    // For a layout of keys.
+    var keys: KeyInput {
+        KeyInput(key: { key($0, $1, $2) }, button: { button($0, $1) }, move: { dx, dy in
+            let across = PlayDisplayView().map { $0.bounds.width / max(UIScreen.main.bounds.width, 1) } ?? 1
+            move(dx * across, dy * across)
+        })
+    }
+}
 extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMouse: Bool { false } }
 
 // A real mouse or trackpad while a TV or monitor has the picture. iPadOS's pointer is no use then: Apple's screen for apps takes none,
@@ -191,7 +200,7 @@ struct AppKitInput: ScreenInput {
 final class ScreenControls: UIView {
     enum Mode: String, CaseIterable {
         case controller, keyboard
-        var name: String { self == .controller ? "Controller" : "Mouse & Keyboard" }
+        @MainActor var name: String { self == .keyboard ? "Mouse & Keyboard" : TouchControlsView.isKeys ? "Keys" : "Controller" }
     }
     // The on-screen pad stays plugged in once it was: unplugged under a running game, menus ran down on their own (iPad, 11-13).
     private(set) static var padPlugged = false
@@ -222,11 +231,16 @@ final class ScreenControls: UIView {
         for v in [surface, keys, pad, bar] { addSubview(v) }
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
         use()
+        NotificationCenter.default.addObserver(self, selector: #selector(layoutChanged), name: PadLayouts.didChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(use), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }
 
     // The mode picked last, here or in the other app: a game's stays on for Steam's menu, and back.
+    @objc private func layoutChanged() {
+        picker.setTitle(Mode.controller.name, forSegmentAt: 0)
+        plug()
+    }
     @objc private func use() {
         ScreenPointer.reload()
         PadLayouts.reload()
@@ -251,7 +265,7 @@ final class ScreenControls: UIView {
     }
     // Only once it shows: Heroic makes its controls without a TV or monitor too, and a pad nobody holds is still a pad to its page.
     private func plug() {
-        guard mode == .controller, window != nil else { return }
+        guard mode == .controller, window != nil, !TouchControlsView.isKeys else { return }
         Self.padPlugged = true
         ShackTouchPadSetConnected(true)
     }
@@ -391,7 +405,7 @@ final class TrackpadSurface: UIView {
 
 // A whole US keyboard whose keys can be held, several at once: iOS's own only types.
 final class KeyboardSurface: UIView {
-    private struct Key { let hid: Int, plain: String, shifted: String, label: String, wide: CGFloat }
+    private typealias Key = Keys.Key
     private final class Cap: UILabel {
         let key: Key
         init(_ k: Key) {
@@ -407,21 +421,6 @@ final class KeyboardSurface: UIView {
         }
         required init?(coder: NSCoder) { fatalError("not from a storyboard") }
     }
-    private static func typed(_ plain: String, _ shifted: String, _ hids: [Int]) -> [Key] {
-        zip(zip(plain, shifted), hids).map { Key(hid: $1, plain: String($0.0), shifted: String($0.1), label: String($0.0).uppercased(), wide: 1) }
-    }
-    private static func named(_ label: String, _ hid: Int, _ wide: CGFloat = 1, _ types: String = "") -> Key { Key(hid: hid, plain: types, shifted: types, label: label, wide: wide) }
-    private static let letters = Dictionary(uniqueKeysWithValues: zip("abcdefghijklmnopqrstuvwxyz", 0x04...0x1D))
-    private static func word(_ s: String) -> [Key] { typed(s, s.uppercased(), s.map { letters[$0]! }) }
-    private static let rows: [[Key]] = [
-        [named("esc", 0x29, 1.5, "\u{1B}")] + (0..<12).map { named("F\($0 + 1)", 0x3A + $0) } + [named("del", 0x4C, 1.5, "\u{F728}")],
-        typed("`1234567890-=", "~!@#$%^&*()_+", [0x35] + Array(0x1E...0x27) + [0x2D, 0x2E]) + [named("⌫", 0x2A, 2, "\u{7F}")],
-        [named("tab", 0x2B, 1.5, "\t")] + word("qwertyuiop") + typed("[]", "{}", [0x2F, 0x30]) + typed("\\", "|", [0x31]),
-        [named("caps", 0x39, 1.8)] + word("asdfghjkl") + typed(";'", ":\"", [0x33, 0x34]) + [named("return", 0x28, 2.2, "\r")],
-        [named("shift", 0xE1, 2.3)] + word("zxcvbnm") + typed(",./", "<>?", [0x36, 0x37, 0x38]) + [named("↑", 0x52, 1, "\u{F700}"), named("shift", 0xE5, 1.7)],
-        [named("ctrl", 0xE0, 1.5), named("alt", 0xE2, 1.3), named("⌘", 0xE3, 1.3), named("", 0x2C, 6.4, " "), named("ctrl", 0xE4, 1.5),
-         named("←", 0x50, 1, "\u{F702}"), named("↓", 0x51, 1, "\u{F701}"), named("→", 0x4F, 1, "\u{F703}")]
-    ]
     private let input: ScreenInput
     private var caps: [[Cap]] = [], held: [AnyHashable: Cap] = [:], latched: Set<Int> = [], used = false
     private var again: Timer?
@@ -430,7 +429,7 @@ final class KeyboardSurface: UIView {
         self.input = input
         super.init(frame: .zero)
         isMultipleTouchEnabled = true
-        caps = Self.rows.map { $0.map { let c = Cap($0); addSubview(c); return c } }
+        caps = Keys.rows.map { $0.map { let c = Cap($0); addSubview(c); return c } }
         paint()
     }
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }

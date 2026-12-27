@@ -96,7 +96,7 @@ or iOS kills dyld on a cached invalid page.
 
 | Check | Command |
 |---|---|
-| On-screen controller touch mapping and the player's layouts (simulator) | header of `host/probe/test_touch_controls.swift` |
+| On-screen controller touch mapping, the player's layouts, each game's own, and layouts of keys (simulator) | header of `host/probe/test_touch_controls.swift` |
 | The device's trackpad and keyboard while a TV or monitor has the picture: what they send, who gets a hardware keyboard, and pictures of the controls, the layout editor and every pointer (simulator) | header of `host/probe/test_screen_controls.swift` |
 | A Windows game's start screen: it fills the device or the TV, moves between them, takes no touches and goes on time (simulator) | header of `host/probe/test_windows_splash.swift` |
 | On-screen controller pad (Mac; also `xcrun simctl spawn booted` for iOS) | `clang -fobjc-arc host/ShackTouchPad.m host/probe/test_touch_pad.m -framework GameController -framework Foundation -o /tmp/t && /tmp/t` |

@@ -125,7 +125,7 @@ static void moveRaw(double dx, double dy) {   // +y is down
     if (x || y) { MadeiraEnginePointer(x, y, kMove, 0); gRelative++; countNote(); }
 }
 void ShackPlayRemoteMove(double dx, double dy) {
-    CGRect r = pictureOnDisplay();
+    CGRect r = PlayDisplayView() ? pictureOnDisplay() : [[gView valueForKey:@"pictureRect"] CGRectValue];   // on the device: a layout's mouse pad
     CGSize screen = MadeiraEngineScreen();
     if (!gActive || CGRectIsEmpty(r) || !screen.width) return;
     if (!gCursorShown) { moveRaw(dx, dy); return; }   // camera look

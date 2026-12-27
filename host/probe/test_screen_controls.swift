@@ -132,10 +132,22 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
             guard let canvas = find(host.view) else { failed = true; print("FAILED: no editor"); continue }
             let from = canvas.pad.centre(.faces), tall = size.height > size.width
             _ = canvas.pick(from); canvas.move(to: CGPoint(x: canvas.pad.bounds.midX, y: canvas.pad.bounds.height * 0.3)); wait(0.2)
-            let made = PadLayouts.all.current, spot = (tall ? made?.tall : made?.wide)?["faces"]
+            let made = PadLayouts.all.saved.first, spot = (tall ? made?.tall : made?.wide)?["faces"]
             if made?.name != "My Layout" || abs((spot?.x ?? 0) - 0.5) > 0.01 { failed = true; print("FAILED: a dragged control, \(String(describing: made))") }
             shot(host.view, "editor-\(Int(size.width))")
             host.view.removeFromSuperview()
+            // And keys: MacShack's own as it is, a dragged one makes "My Keys".
+            var keys = PadLayouts.All(); keys.pick("MacShack Keys", for: nil); PadLayouts.keep(keys)
+            let second = UIHostingController(rootView: ControlsEditor())
+            second.view.frame = host.view.frame
+            w.addSubview(second.view); second.view.layoutIfNeeded(); wait(0.2)
+            if let canvas = find(second.view) {
+                _ = canvas.pick(canvas.pad.centre(.init(key: 0x08))); canvas.move(to: CGPoint(x: canvas.pad.bounds.midX, y: canvas.pad.bounds.height * 0.2)); wait(0.2)
+                let made = PadLayouts.all.layout(for: nil), spot = (tall ? made.tall : made.wide)["key8"]
+                if made.name != "My Keys" || made.keys != Keys.starter || abs((spot?.x ?? 0) - 0.5) > 0.01 { failed = true; print("FAILED: a dragged key, \(made)") }
+            }
+            shot(second.view, "editorkeys-\(Int(size.width))")
+            second.view.removeFromSuperview()
         }
         PadLayouts.keep(.init())
         // Every pointer at its hot spot (the red dot), light and dark.

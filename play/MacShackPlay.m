@@ -265,7 +265,7 @@ static void showTouchControls(UIView *over) {
     // The controls start hidden and their pad unplugged, until a finger is on the picture or 1.5 s pass with no keyboard
     // or mouse (they showed for a moment at every start, 11-28; GameController reports a keyboard only after this runs).
     // From then on they behave as below.
-    __block BOOL touched = NO;
+    __block BOOL touched = NO, padSeen = NO;
     ShackPlayHardwareInputUsed(YES);
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), dispatch_get_main_queue(), ^{
         if (!touched && !GCKeyboard.coalescedKeyboard && !GCMouse.mice.count) ShackPlayHardwareInputUsed(NO);   // touch only
@@ -280,9 +280,10 @@ static void showTouchControls(UIView *over) {
         // launcher, whose buttons they would cover: a finger is its mouse.
         // While a TV or monitor has the picture, the device has its own controls (ScreenControls.swift).
         controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture() || PlayDisplayView() || g_screenComing;
-        ShackTouchPadSetConnected((!physical && touched) || WindowsScreenControls.padPlugged);   // posts its own connect: update runs again and changes nothing
+        if (!physical && touched && !TouchControlsView.isKeys) padSeen = YES;   // with keys instead the game gets none; one that it had stays
+        ShackTouchPadSetConnected((!physical && padSeen) || WindowsScreenControls.padPlugged);   // posts its own connect: update runs again and changes nothing
     };
-    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged, MadeiraEngineScreenChanged])
+    for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged, MadeiraEngineScreenChanged, @"PadLayoutsDidChange"])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
     update(nil);
 }
@@ -643,12 +644,15 @@ static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queu
     return NO;
 }
 
+static BOOL isLocalGame(NSDictionary<NSString *, NSString *> *query) { return [query[@"compat"].stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"]; }
+static NSString *gameName(NSDictionary<NSString *, NSString *> *query) { return (isLocalGame(query) ? query[@"compat"] : query[@"install"]).lastPathComponent; }   // nil: a test program
+
 // A Windows game's start screen, with its picture: what LocalGames took from the program, or the art Steam keeps for it.
 static void showSplash(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     NSString *compat = query[@"compat"], *install = query[@"install"];
     if (!compat.length || !install.length) return;   // a test program
     NSFileManager *fm = NSFileManager.defaultManager;
-    BOOL local = [compat.stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
+    BOOL local = isLocalGame(query);
     NSString *picture = local ? [compat stringByAppendingPathComponent:@"icon.png"] : nil;
     if (!local && query[@"steam"].length && query[@"appid"].integerValue > 0) {
         NSURL *group = [fm containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
@@ -658,7 +662,7 @@ static void showSplash(NSDictionary<NSString *, NSString *> *query) {   // g_que
             for (NSURL *file in files) if (!picture && [file.lastPathComponent isEqualToString:name]) picture = file.path;
     }
     if (![fm fileExistsAtPath:picture ?: @""]) picture = nil;
-    NSString *name = (local ? compat : install).lastPathComponent;
+    NSString *name = gameName(query);
     dispatch_async(dispatch_get_main_queue(), ^{
         [WindowsSplash showWithName:name picture:picture on:PlayDisplayView() ?: g_view screenComing:g_screenComing];
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
@@ -695,7 +699,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                               options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
     // <App Group>/LocalGames/<Name>. Its Stop is in MacShack, so Play must go on behind it, also with a program that is silent.
-    BOOL isLocal = [query[@"compat"].stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
+    BOOL isLocal = isLocalGame(query);
     if (isLocal) {
         keepRunning();
         [NSNotificationCenter.defaultCenter addObserverForName:MadeiraEngineScreenChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
@@ -1139,6 +1143,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
             g_screenComing = NO;
             [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];
         });
+        [WindowsMenu startWithGame:gameName(query) on:g_view];     // first: whether this game has keys or a pad
         showTouchControls(g_view);
         dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
             PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) {

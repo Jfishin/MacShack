@@ -15,6 +15,7 @@ final class PlayOverlayModel {
     var quitting = false
     var controllerWanted = !UserDefaults.standard.bool(forKey: "touchControlsHidden")
     var physicalPad = false
+    private var padSeen = false
     var islandLeft = true
     var size = CGSize.zero
     var islandInset: CGFloat = 62
@@ -47,6 +48,11 @@ final class PlayOverlayModel {
             PlayOverlay.screenChanged(PlayDisplayView())
         }
     }
+    func pickedLayout() {
+        if !controllerWanted { controllerWanted = true; UserDefaults.standard.set(false, forKey: "touchControlsHidden") }
+        showPanel = false
+        updatePads()
+    }
     func toggleController() {
         controllerWanted.toggle()
         UserDefaults.standard.set(!controllerWanted, forKey: "touchControlsHidden")
@@ -55,7 +61,9 @@ final class PlayOverlayModel {
     }
     func updatePads() {
         physicalPad = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
-        ShackTouchPadSetConnected((controllerWanted && !physicalPad) || ScreenControls.padPlugged)
+        // With keys instead the game gets no pad; one that it had already stays, at rest (ScreenControls.padPlugged).
+        if controllerWanted, !physicalPad, !TouchControlsView.isKeys { padSeen = true }
+        ShackTouchPadSetConnected((controllerWanted && !physicalPad && padSeen) || ScreenControls.padPlugged)
     }
 }
 
@@ -121,11 +129,12 @@ struct PlayOverlayView: View {
                                 Button { model.showPanel = false; PlayToggleKeyboard() } label: { Label("Keyboard", systemImage: "keyboard") }
                                     .buttonStyle(.glass)
                                 Button { model.toggleController() } label: {
-                                    Label(model.controllerWanted ? "Hide Controller" : "Controller", systemImage: "gamecontroller")
+                                    Label(model.controllerWanted ? "Hide Controls" : "Controls", systemImage: "gamecontroller")
                                 }.buttonStyle(.glass)
                                 Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
                                     .buttonStyle(.glassProminent)
                             }
+                            LayoutChoices { model.pickedLayout() }
                             HStack(spacing: 8) {   // every choice at once, as plain buttons (a menu never set one: 12-08)
                                 ForEach(model.capChoices, id: \.self) { fps in
                                     let label = fps == 0 ? "Uncapped" : "\(fps) fps"
@@ -182,6 +191,8 @@ private struct PlayScreenSplash: View {
         model.splashApp = URL(fileURLWithPath: app)
         Self.model = model
         model.screenComing = screenComing
+        TouchControlsView.input = AppKitInput().keys
+        PadLayouts.game = name
         Task { try? await Task.sleep(for: .seconds(screenWait)); model.screenComing = false }
         let w = PlayPassthroughWindow(windowScene: scene)
         w.model = model
@@ -195,7 +206,7 @@ private struct PlayScreenSplash: View {
         w.trackPad()
         window = w
         model.updatePads()
-        for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect] {
+        for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect, PadLayouts.didChange] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model.updatePads() } }
         }
         NotificationCenter.default.addObserver(forName: Notification.Name("ShackGameFirstFrame"), object: nil, queue: .main) { _ in   // ShackMetal.m
@@ -313,6 +324,42 @@ private struct WindowsInput: ScreenInput {
     func button(_ n: Int, _ down: Bool) { ShackPlayRemoteButton(n, down) }
     func scroll(_ dx: CGFloat, _ dy: CGFloat) { ShackPlayRemoteScroll(dx, dy) }
     func key(_ hid: Int, _ character: String, _ down: Bool) { ShackPlayRemoteKey(hid, down) }
+}
+// A Windows game's menu, where the others' is, but only for a hold: a tap there is the game's.
+@objc final class WindowsMenu: NSObject, UIGestureRecognizerDelegate {
+    @MainActor private static let shared = WindowsMenu()
+    @MainActor @objc(startWithGame:on:) static func start(game: String?, on view: UIView) {
+        TouchControlsView.input = WindowsInput().keys
+        PadLayouts.game = game
+        let hold = UILongPressGestureRecognizer(target: shared, action: #selector(held))
+        hold.minimumPressDuration = 0.4
+        hold.cancelsTouchesInView = false
+        hold.delegate = shared
+        view.addGestureRecognizer(hold)
+    }
+    func gestureRecognizer(_ g: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        guard let v = g.view else { return false }
+        return Self.spots(in: v.bounds, top: v.safeAreaInsets.top).contains { $0.contains(touch.location(in: v)) }
+    }
+    // Both sides' middle (the island is at one of them), or a phone's top held upright.
+    @MainActor static func spots(in b: CGRect, top: CGFloat) -> [CGRect] {
+        b.height > b.width ? [CGRect(x: b.midX - 90, y: 0, width: 180, height: max(44, top))] : [0, b.width - 68].map { CGRect(x: $0, y: b.midY - 88, width: 68, height: 176) }
+    }
+    @MainActor @objc private func held(_ g: UIGestureRecognizer) {
+        guard g.state == .began, var on = g.view?.window?.rootViewController else { return }
+        while let next = on.presentedViewController { on = next }
+        guard !(on is UIAlertController) else { return }
+        let menu = UIAlertController(title: "On-screen controls", message: PadLayouts.game.map { "For “\($0)”, which keeps your choice." }, preferredStyle: .alert)
+        let now = PadLayouts.current.name
+        for name in PadLayouts.choices {
+            let a = UIAlertAction(title: (name == now ? "✓ " : "") + name, style: .default) { _ in PadLayouts.pick(name) }
+            menu.addAction(a)
+            if name == now { menu.preferredAction = a }
+        }
+        if PlaySteamMenuReady() { menu.addAction(UIAlertAction(title: "Steam menu", style: .default) { _ in PlaySteamMenuOpen() }) }
+        menu.addAction(UIAlertAction(title: "Back to game", style: .cancel))
+        on.present(menu, animated: true)
+    }
 }
 @objc final class WindowsScreenControls: NSObject {
     @MainActor private static var controls: ScreenControls?

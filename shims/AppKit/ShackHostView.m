@@ -129,11 +129,11 @@ BOOL ShackCursorHidden(void);   // NSCursor.m
 - (void)pointAt:(CGPoint)p {
     gRemote = p;
     const char *hide = getenv("SHACK_HIDE_POINTER");   // the game draws its own
-    if (gPointed && !(hide && !strcmp(hide, "1")) && !ShackCursorHidden()) gPointed([_guestCanvas convertPoint:p toView:_display]);
+    if (_display && gPointed && !(hide && !strcmp(hide, "1")) && !ShackCursorHidden()) gPointed([_guestCanvas convertPoint:p toView:_display]);
 }
 - (NSPoint)windowPointAt:(CGPoint)p {
     if (_guestCanvas) p = ShackDisplayCanvasPoint(p, _virtualSize, self.bounds);
-    if (_display) [self pointAt:p];
+    [self pointAt:p];
     return NSMakePoint(p.x, (_guestCanvas ? _virtualSize.height : self.bounds.size.height) - p.y);   // AppKit: origin bottom-left
 }
 - (NSPoint)windowPoint:(UITouch *)touch { return [self windowPointAt:[touch locationInView:self]]; }
@@ -279,13 +279,14 @@ static NSEventModifierFlags ModifierFlagForKeyCode(unsigned short k) {
 // 3 the key with HID usage x, down if y, typing c.
 - (void)remote:(int)what x:(double)x y:(double)y character:(unichar)c {
     if (what == 4) { gMouseScrolls = YES; return; }
-    if (!_guestCanvas || !_display) return;
     if (what == 3) { [self key:ShackMacKeyCode((UIKeyboardHIDUsage)x) down:y != 0 characters:c ? [NSString stringWithCharacters:&c length:1] : @"" plain:nil time:NSProcessInfo.processInfo.systemUptime]; return; }
-    CGFloat scale = _guestCanvas.transform.a ?: 1;
+    // On the device itself (a layout of keys and its mouse pad) without a canvas: the view's points.
+    CGSize area = _guestCanvas ? _virtualSize : self.bounds.size;
+    CGFloat scale = _guestCanvas ? _guestCanvas.transform.a ?: 1 : 1;
     double dx = x / scale, dy = y / scale;
     CGPoint at = what == 0 ? CGPointMake(gRemote.x + dx, gRemote.y + dy) : gRemote;
-    at = CGPointMake(fmin(fmax(at.x, 0), _virtualSize.width - 1), fmin(fmax(at.y, 0), _virtualSize.height - 1));
-    NSPoint w = NSMakePoint(at.x, _virtualSize.height - at.y);
+    at = CGPointMake(fmin(fmax(at.x, 0), area.width - 1), fmin(fmax(at.y, 0), area.height - 1));
+    NSPoint w = NSMakePoint(at.x, area.height - at.y);
     [self pointAt:at];
     if (what == 2) {
         NSView *hit = gDirectScroll ? [self.nsWindow.contentView hitTest:w] : nil;

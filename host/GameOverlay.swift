@@ -166,6 +166,7 @@ struct GameOverlayView: View {
                             Label("Quit", systemImage: "xmark.circle")
                         }.buttonStyle(.glassProminent)
                     }
+                    LayoutChoices { if !model.touchControls { model.toggleTouchControls() }; model.showPanel = false }
                     HStack(spacing: 12) {
                         Button { model.nextCap() } label: {
                             Label(model.cap == 0 ? "Uncapped" : "\(model.cap) fps", systemImage: "speedometer")

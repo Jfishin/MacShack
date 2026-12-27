@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-// The on-screen controller's layouts: drag a control, set its size, keep as many layouts as you like. Every change is kept at once, for
-// both apps (PadLayouts); MacShack's own layout stays as it is, a change to it starts a new one.
+// The on-screen controls' layouts, a controller's or keys': drag a control, set its size, add and remove keys, keep as many layouts as
+// you like. Every change is kept at once, for both apps (PadLayouts); MacShack's own two stay as they are, a change to one starts a new
+// one. During a game it is about that game's.
 struct ControlsEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State private var all = PadLayouts.all
@@ -11,10 +12,11 @@ struct ControlsEditor: View {
     @State private var naming: Naming?
     @State private var name = ""
     @State private var deleting = false
+    @State private var adding = false
     private enum Naming { case new, rename }
 
-    private var layout: PadLayout { all.current ?? PadLayout(name: Self.own) }
-    private static let own = "MacShack"
+    private var layout: PadLayout { all.layout(for: PadLayouts.game) }
+    private var index: Int? { all.saved.firstIndex { $0.name == layout.name } }    // nil: one of MacShack's own
 
     var body: some View {
         GeometryReader { area in
@@ -34,18 +36,27 @@ struct ControlsEditor: View {
         .alert(naming == .rename ? "Rename Layout" : "New Layout", isPresented: Binding { naming != nil } set: { if !$0 { naming = nil } }, presenting: naming) { what in
             TextField("Name", text: $name)
             Button("Cancel", role: .cancel) {}
-            Button("Save") { what == .new ? add(name) : all.rename(name); keep() }
+            Button("Save") { what == .new ? add(name) : all.rename(layout.name, name); keep() }
         }
         .alert("Delete “\(layout.name)”?", isPresented: $deleting) {
             Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) { all.saved.removeAll { $0.name == all.picked }; all.picked = nil; part = nil; keep() }
+            Button("Delete", role: .destructive) { all.delete(layout.name); part = nil; keep() }
+        }
+        .sheet(isPresented: $adding) {
+            NavigationStack {
+                KeyChooser { id in adding = false; edit { if !$0.keys!.contains(id) { $0.keys!.append(id) } }; part = .init(key: id) }
+                    .padding(8).frame(maxHeight: 340)
+                    .navigationTitle("Tap a Key").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { Button("Cancel") { adding = false } }
+            }
+            .presentationDetents([.medium, .large])
         }
     }
 
     private func bar(tall: Bool, held: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 14) { presets; size(tall: tall); reset(tall: tall); if !held { turn }; done }
-            VStack(spacing: 6) { HStack(spacing: 14) { presets; reset(tall: tall); done }; size(tall: tall) }
+            HStack(spacing: 14) { presets; if layout.keys != nil { keys }; size(tall: tall); reset(tall: tall); if !held { turn }; done }
+            VStack(spacing: 6) { HStack(spacing: 14) { presets; reset(tall: tall); done }; HStack(spacing: 14) { if layout.keys != nil { keys }; size(tall: tall) } }
         }
         .buttonStyle(.bordered)
         .padding(.horizontal, 12)
@@ -53,21 +64,35 @@ struct ControlsEditor: View {
     }
     private var presets: some View {
         Menu {
-            Picker("Layout", selection: Binding { all.picked } set: { all.picked = $0; part = nil; keep() }) {
-                Text(Self.own).tag(String?.none)
-                ForEach(all.saved, id: \.name) { Text($0.name).tag(String?.some($0.name)) }
+            Picker("Layout", selection: Binding { layout.name } set: { all.pick($0, for: PadLayouts.game); part = nil; keep() }) {
+                ForEach(all.every, id: \.name) { Label($0.name, systemImage: $0.symbol).tag($0.name) }
             }
             Divider()
-            Button("Save as New…", systemImage: "plus") { name = PadLayouts.All.free("My Layout", in: all.saved); naming = .new }
-            if all.picked != nil {
+            Button("Save as New…", systemImage: "plus") { name = PadLayouts.All.free(layout.fresh, in: all.saved); naming = .new }
+            if index != nil {
                 Button("Rename…", systemImage: "pencil") { name = layout.name; naming = .rename }
                 Button("Delete…", systemImage: "trash", role: .destructive) { deleting = true }
             }
-        } label: { Label(layout.name, systemImage: "gamecontroller").lineLimit(1).frame(maxWidth: 180).fixedSize(horizontal: true, vertical: false) }
+        } label: { Label(layout.name, systemImage: layout.symbol).lineLimit(1).frame(maxWidth: 200).fixedSize(horizontal: true, vertical: false) }
+    }
+    private var keys: some View {
+        Menu("Keys", systemImage: "plus") {
+            Button("Add a Key…", systemImage: "keyboard") { adding = true }
+            ForEach(Keys.extras.filter { !(layout.keys ?? []).contains($0.0) }, id: \.0) { id, name in
+                Button("Add \(name)") { edit { $0.keys!.append(id) }; part = .init(key: id) }
+            }
+            if let part, let id = part.key {
+                Divider()
+                Button("Remove “\(part.label)”", systemImage: "trash", role: .destructive) {
+                    edit { $0.keys!.removeAll { $0 == id }; $0.wide[part.rawValue] = nil; $0.tall[part.rawValue] = nil }
+                    self.part = nil
+                }
+            }
+        }
     }
     private func size(tall: Bool) -> some View {
         HStack(spacing: 8) {
-            Text(part?.label ?? "Tap or drag a control").font(.footnote).foregroundStyle(.secondary).lineLimit(1).frame(width: 140, alignment: .trailing)
+            Text(part?.label ?? "Tap or drag a control").font(.footnote).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.trailing).frame(width: layout.keys == nil ? 140 : 80, alignment: .trailing)
             Slider(value: Binding { part.map { spots(tall)[$0.rawValue]?.size ?? 1 } ?? 1 } set: { new in
                 if let part { edit(tall) { $0[part.rawValue, default: PadLayout.Spot()].size = new } }
             }, in: 0.6...1.8).frame(width: 150).disabled(part == nil)
@@ -88,30 +113,80 @@ struct ControlsEditor: View {
     private var done: some View { Button("Done") { dismiss() }.buttonStyle(.borderedProminent) }
 
     private func spots(_ tall: Bool) -> [String: PadLayout.Spot] { tall ? layout.tall : layout.wide }
-    private func edit(_ tall: Bool, _ how: (inout [String: PadLayout.Spot]) -> Void) {
-        if all.current == nil { add("My Layout") }
-        guard let i = all.saved.firstIndex(where: { $0.name == all.picked }) else { return }
-        if tall { how(&all.saved[i].tall) } else { how(&all.saved[i].wide) }
+    private func edit(_ how: (inout PadLayout) -> Void) {
+        if index == nil { add(layout.fresh) }
+        guard let index else { return }
+        how(&all.saved[index])
         keep()
     }
+    private func edit(_ tall: Bool, _ how: (inout [String: PadLayout.Spot]) -> Void) { edit { tall ? how(&$0.tall) : how(&$0.wide) } }
     private func change(_ p: TouchControlsView.Part, tall: Bool, to spot: PadLayout.Spot) { edit(tall) { $0[p.rawValue] = spot } }
     private func add(_ name: String) {
         var new = layout
         new.name = PadLayouts.All.free(name, in: all.saved)
         all.saved.append(new)
-        all.picked = new.name
+        all.pick(new.name, for: PadLayouts.game)
     }
     private func keep() { PadLayouts.keep(all) }
+}
+
+private extension PadLayout {
+    var symbol: String { keys == nil ? "gamecontroller" : "keyboard" }
+    var fresh: String { keys == nil ? "My Layout" : "My Keys" }
+}
+// The whole keyboard, to tap one.
+private struct KeyChooser: UIViewRepresentable {
+    let chose: (Int) -> Void
+    private struct Tap: ScreenInput {
+        let chose: (Int) -> Void
+        func move(_ dx: CGFloat, _ dy: CGFloat) {}
+        func button(_ n: Int, _ down: Bool) {}
+        func scroll(_ dx: CGFloat, _ dy: CGFloat) {}
+        func key(_ hid: Int, _ character: String, _ down: Bool) { if down { DispatchQueue.main.async { chose(hid) } } }
+    }
+    func makeUIView(context: Context) -> KeyboardSurface { KeyboardSurface(Tap(chose: chose)) }
+    func updateUIView(_ v: KeyboardSurface, context: Context) {}
 }
 
 // The way to it: in both kinds of Settings, and in the controls' pointer menu while a screen is connected.
 struct ControllerLayoutSection: View {
     @State private var editing = false
+    @State private var all = PadLayouts.all
     var body: some View {
         Section {
-            Button("Edit Controller Layout…") { editing = true }
-                .fullScreenCover(isPresented: $editing) { ControlsEditor() }
-        } header: { Text("On-screen controller") } footer: { Text("Move and resize its buttons, and keep several layouts.") }
+            Picker("Layout", selection: Binding { all.layout(for: PadLayouts.game).name } set: { all.pick($0, for: PadLayouts.game); PadLayouts.keep(all) }) {
+                ForEach(all.every, id: \.name) { Text($0.name).tag($0.name) }
+            }
+            Button("Edit Layouts…") { editing = true }
+                .fullScreenCover(isPresented: $editing, onDismiss: { all = PadLayouts.all }) { ControlsEditor() }
+        } header: { Text("On-screen controls") } footer: {
+            Text(PadLayouts.game.map { "For “\($0)”, which keeps it." }
+                 ?? "A controller or keys of your own: move, resize and keep several. This one is for every game that has none of its own; hold \(MenuSpot.text) in a game to give it one. Steam and Heroic always have a controller.")
+        }
+        .onAppear { PadLayouts.reload(); all = PadLayouts.all }
+    }
+}
+
+// In the island menus: every layout at once, as plain buttons (a menu never set one there: 12-08).
+struct LayoutChoices: View {
+    let picked: () -> Void
+    @State private var now = PadLayouts.current.name
+    var body: some View {
+        let names = PadLayouts.choices
+        if names.count > 1 {
+            ViewThatFits(in: .horizontal) {
+                row(names)
+                ScrollView(.horizontal, showsIndicators: false) { row(names) }
+            }
+        }
+    }
+    private func row(_ names: [String]) -> some View {
+        HStack(spacing: 8) {
+            ForEach(names, id: \.self) { name in
+                let button = Button(name) { PadLayouts.pick(name); now = name; picked() }
+                if name == now { button.buttonStyle(.glassProminent) } else { button.buttonStyle(.glass) }
+            }
+        }
     }
 }
 
