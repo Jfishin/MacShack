@@ -18,6 +18,8 @@ private struct Listener: ScreenInput {
     func key(_ hid: Int, _ character: String, _ down: Bool) { said.append("\(String(hid, radix: 16))\(down ? "+" : "-")\(character)") }
 }
 
+final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? }
+
 @main final class Test: UIResponder, UIApplicationDelegate {
     var window: UIWindow?
     private var failed = false
@@ -99,6 +101,18 @@ private struct Listener: ScreenInput {
             if before || !on || c.prefersPointerLocked { failed = true; print("FAILED: the pointer's lock, \(type(of: c))") }
         }
         if abs(ScreenMouse.gain(0, across: 2) - 1.4) > 0.001 || abs(ScreenMouse.gain(100, across: 2) - 4.4) > 0.001 { failed = true; print("FAILED: the mouse's speed") }
+        // A program that sets its own mouse handler keeps it, and ours is put back around it, once; the end leaves the program's.
+        let mouse = FakeMouse(); var heard: [String] = []
+        func around() { ScreenMouse.hook(mouse, "handler") { old in
+            let old = old.map { unsafeBitCast($0, to: ScreenMouse.Moved.self) }
+            return { a, x, y in old?(a, x, y); heard.append("ours") } as ScreenMouse.Moved
+        } }
+        func move() -> [String] { heard = []; mouse.handler?(mouse, 1, 2); return heard }
+        around(); around(); let first = move()
+        mouse.handler = { _, x, y in heard.append("theirs \(x) \(y)") }
+        let lost = move(); around(); around(); let both = move()
+        ScreenMouse.stop(); let after = move()
+        if first != ["ours"] || lost != ["theirs 1.0 2.0"] || both != ["theirs 1.0 2.0", "ours"] || after != lost { failed = true; print("FAILED: the mouse's handlers \(first) \(both) \(after)") }
         // A tap on the controls' window must not take the hardware keyboard from Steam's.
         w.makeKeyAndVisible()
         let over = ControlsWindow(frame: w.bounds)

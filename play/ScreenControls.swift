@@ -22,7 +22,7 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
 // Not locked (iOS may refuse), everything is as without this: the pointer's place on the device is the arrow's.
 @objc final class ScreenMouse: NSObject {
     @MainActor private static weak var controls: ScreenControls?
-    @MainActor private static var input: ScreenInput?, timer: Timer?, patched: Set<ObjectIdentifier> = [], undo: [() -> Void] = [], down: Set<Int> = []
+    @MainActor private static var input: ScreenInput?, timer: Timer?, patched: Set<ObjectIdentifier> = [], down: Set<Int> = []
     @MainActor static var wanted = false
     @MainActor @objc static var log: (String) -> Void = { NSLog("[MacShack] %@", $0) }
     @MainActor static var locked = { controls?.window?.windowScene?.pointerLockState?.isLocked == true }   // a check sets its own
@@ -49,10 +49,11 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
             && UIApplication.shared.applicationState == .active
         if want != wanted {
             wanted = want
-            want ? listen() : stop()
+            if !want { stop() }
             ask(w?.windowScene)
             log("mouse on the screen: \(want ? "asked for" : "given up")")
         } else if want, !captured { ask(w?.windowScene) }   // a window may have another controller by now
+        if want { listen() }
         if captured != was { was = captured; log("mouse on the screen: \(was ? "captured" : "not captured")") }
     }
     @MainActor private static var was = false
@@ -72,24 +73,54 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
         class_replaceMethod(c, child, imp_implementationWithBlock(newChild), "@@:")
     }
 
+    // A mouse has one handler of each kind, and a program may set its own over ours at any time (Steam's SDL3 as it starts: its raw
+    // movement never came here, iPad, 12-26). So each look puts ours back, around the program's, which still hears everything.
+    private struct Hook { let owner: NSObject, key: String, mine: AnyObject, old: Any?, steady: Bool }
+    @MainActor private static var hooks: [Hook] = []
+    typealias Moved = @convention(block) (AnyObject, Float, Float) -> Void
+    typealias Pressed = @convention(block) (AnyObject, Float, Bool) -> Void
+
     @MainActor private static func listen() {
         guard input?.hearsMouse == false else { return }
-        for mouse in GCMouse.mice() {
-            guard let m = mouse.mouseInput else { continue }
-            let moved = m.mouseMovedHandler, left = m.leftButton.pressedChangedHandler, right = m.rightButton?.pressedChangedHandler, wheel = m.scroll.valueChangedHandler
-            m.mouseMovedHandler = { a, x, y in moved?(a, x, y); MainActor.assumeIsolated { ScreenMouse.moved(Double(x), Double(-y)) } }
-            m.leftButton.pressedChangedHandler = { a, v, on in left?(a, v, on); MainActor.assumeIsolated { press(0, on) } }
-            m.rightButton?.pressedChangedHandler = { a, v, on in right?(a, v, on); MainActor.assumeIsolated { press(1, on) } }
-            m.scroll.valueChangedHandler = { a, x, y in   // the wheel is the first value, negative away from the player (PlayInput.m)
-                wheel?(a, x, y)
-                MainActor.assumeIsolated { if captured { scrolled(Double(x), Double(y)); input?.scroll(CGFloat(-y) * 40, CGFloat(-x) * 40) } }
+        for m in GCMouse.mice().compactMap(\.mouseInput) {
+            hook(m, "mouseMovedHandler") { old in
+                let old = old.map { unsafeBitCast($0, to: Moved.self) }
+                return { a, x, y in old?(a, x, y); onMain { moved(Double(x), Double(-y)) } } as Moved
             }
-            undo.append { m.mouseMovedHandler = moved; m.leftButton.pressedChangedHandler = left; m.rightButton?.pressedChangedHandler = right; m.scroll.valueChangedHandler = wheel }
+            for (n, b) in [m.leftButton, m.rightButton].enumerated() {
+                guard let b else { continue }
+                hook(b, "pressedChangedHandler") { old in
+                    let old = old.map { unsafeBitCast($0, to: Pressed.self) }
+                    return { a, v, on in old?(a, v, on); onMain { press(n, on) } } as Pressed
+                }
+            }
+            hook(m.scroll, "valueChangedHandler") { old in   // the wheel is the first value, negative away from the player (PlayInput.m)
+                let old = old.map { unsafeBitCast($0, to: Moved.self) }
+                return { a, x, y in
+                    old?(a, x, y)
+                    onMain { if captured { scrolled(Double(x), Double(y)); input?.scroll(CGFloat(-y) * 40, CGFloat(-x) * 40) } }
+                } as Moved
+            }
         }
     }
-    @MainActor private static func stop() {
-        undo.forEach { $0() }
-        undo = []
+    @MainActor static func hook(_ owner: NSObject, _ key: String, _ make: (AnyObject?) -> Any) {
+        let now = owner.value(forKey: key) as AnyObject?
+        if let now, hooks.contains(where: { $0.mine === now }) { return }
+        if let had = hooks.first(where: { $0.owner === owner && $0.key == key }) {
+            if !had.steady { return }   // it can't be told whose the handler is: never ours around ours
+            log("mouse: the program set its own \(key); ours goes around it")
+        }
+        hooks.removeAll { $0.owner === owner && $0.key == key }
+        owner.setValue(make(now), forKey: key)
+        if let mine = owner.value(forKey: key) as AnyObject? { hooks.append(Hook(owner: owner, key: key, mine: mine, old: now, steady: owner.value(forKey: key) as AnyObject? === mine)) }
+    }
+    // The program may have moved the mouse's events to a queue of its own.
+    private static func onMain(_ what: @escaping @MainActor () -> Void) {
+        if Thread.isMainThread { MainActor.assumeIsolated(what) } else { DispatchQueue.main.async(execute: what) }
+    }
+    @MainActor static func stop() {
+        for h in hooks where h.owner.value(forKey: h.key) as AnyObject? === h.mine { h.owner.setValue(h.old, forKey: h.key) }
+        hooks = []
         for n in down { input?.button(n, false) }
         down = []
     }
