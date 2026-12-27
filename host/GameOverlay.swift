@@ -91,7 +91,7 @@ private final class PassthroughWindow: UIWindow {
     // Shown while wanted and the panel is not up.
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !model.touchControls || model.showPanel || model.onScreen; controls?.isHidden = model.showPanel }
+        withObservationTracking { let panel = model.showPanel; pad.isHidden = !model.touchControls || panel || model.onScreen; controls?.isHidden = panel }   // panel first: only what was read is watched
             onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
     }
 }
