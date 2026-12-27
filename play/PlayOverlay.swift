@@ -27,8 +27,9 @@ final class PlayOverlayModel {
         return CGRect(x: islandLeft ? 0 : size.width - width, y: (size.height - height) / 2, width: width, height: height)
     }
     var onScreen = false    // a TV or monitor has the picture: the device's ScreenControls instead
+    var screenComing = false   // MacShack had one: nothing on the device until it is here too
     var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil && !onScreen }
-    var splashHere: Bool { splashApp != nil && !onScreen }   // with a TV or monitor it is there (screenChanged)
+    var splashHere: Bool { splashApp != nil && !onScreen && !screenComing }   // with a TV or monitor it is there (screenChanged)
 
     func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
@@ -174,12 +175,14 @@ private struct PlayScreenSplash: View {
     @MainActor private static var model: PlayOverlayModel?
     @MainActor private static var splash: UIHostingController<PlayScreenSplash>?
     // Over the game's window (the AppKit shim fills Play's own), for the whole run; before the game looks for pads.
-    @MainActor @objc static func show(name: String, app: String) {
+    @MainActor @objc static func show(name: String, app: String, screenComing: Bool) {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0.session.role == .windowApplication }) as? UIWindowScene else { return }
         let model = PlayOverlayModel()
         model.name = name
         model.splashApp = URL(fileURLWithPath: app)
         Self.model = model
+        model.screenComing = screenComing
+        Task { try? await Task.sleep(for: .seconds(screenWait)); model.screenComing = false }
         let w = PlayPassthroughWindow(windowScene: scene)
         w.model = model
         w.windowLevel = .normal + 1
@@ -199,6 +202,7 @@ private struct PlayScreenSplash: View {
             MainActor.assumeIsolated { model.firstFrame() }
         }
     }
+    static let screenWait = 3.0   // it takes 1.3 to 1.6 s (iPad, 12-26); after this it is not coming
     @MainActor @objc static func drawPointer() { AppKitInput.drawPointer() }
     // A TV or monitor came or went (nil: PlayDisplayView is still there then).
     @MainActor @objc static func screenChanged(_ screen: UIView?) {
@@ -215,6 +219,7 @@ private struct PlayScreenSplash: View {
             w.controls = nil
         }
         model.onScreen = on
+        if on { model.screenComing = false }
         guard let screen, model.splashApp != nil else {
             splash?.view.removeFromSuperview()
             splash = nil
@@ -267,7 +272,8 @@ private struct WindowsSplashView: View {
     @MainActor private static var host: UIHostingController<WindowsSplashView>?
     @MainActor private static var since = Date.now
 
-    @MainActor @objc static func show(name: String, picture: String?, on view: UIView) {
+    // `coming`: a TV or monitor, so nothing on `view`, the device, unless it does not come.
+    @MainActor @objc static func show(name: String, picture: String?, on view: UIView, screenComing coming: Bool) {
         model.name = name
         model.picture = picture.map { URL(fileURLWithPath: $0) }
         model.message = "Getting JIT ready (a few seconds)…"
@@ -275,7 +281,11 @@ private struct WindowsSplashView: View {
         let h = UIHostingController(rootView: WindowsSplashView(model: model))
         h.view.isUserInteractionEnabled = false   // never between the player and the program
         host = h
-        move(to: view)
+        guard coming else { return move(to: view) }
+        Task {
+            try? await Task.sleep(for: .seconds(PlayOverlay.screenWait))
+            if host === h, h.view.superview == nil { move(to: view) }
+        }
     }
     @MainActor @objc static func move(to view: UIView) {
         guard let host else { return }

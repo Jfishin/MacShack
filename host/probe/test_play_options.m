@@ -87,6 +87,11 @@ int main(void) {
     SCREEN(CGSizeMake(874, 402), YES, 1808, 832);
     SCREEN(CGSizeMake(667, 375), YES, 1640, 920);    // iPhone SE
 
+    CHECK(ShackPlayPoolMB(896, 1024) == 896 && ShackPlayPoolMB(896, 928) == 896 && ShackPlayPoolMB(896, 912) == 880);
+    CHECK(ShackPlayPoolMB(896, 640) == 608);   // room for MOTORSLICE Demo's 601
+    CHECK(ShackPlayPoolMB(512, 1024) == 512 && ShackPlayPoolMB(512, 544) == 512 && ShackPlayPoolMB(896, 0) == 896);
+    CHECK(ShackPlayPoolIsShort(0) && ShackPlayPoolIsShort(640) && !ShackPlayPoolIsShort(768) && !ShackPlayPoolIsShort(1024));
+
     #define DISPLAY(display, chosen, pixels, width, height) \
         CHECK(CGSizeEqualToSize(ShackPlayDisplayScreen(display, CGSizeMake(1376, 1032), chosen, pixels), CGSizeMake(width, height)))
     CGSize tv = CGSizeMake(3840, 2160), monitor = CGSizeMake(2560, 1440), wide = CGSizeMake(3440, 1440);

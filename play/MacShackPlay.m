@@ -58,6 +58,7 @@ static _Atomic bool g_background;   // Play is not in front (another app, e.g. M
 static UILabel *g_status;   // main queue
 static UIButton *g_home;    // main queue: the way to MacShack's Windows games screen, while no program has started
 static NSString *g_frameworks;   // Play's Frameworks: the shims a Mac game links
+static BOOL g_screenComing;   // main queue: MacShack had a TV or monitor, and it is not here yet: nothing on the device meanwhile
 static NSString *g_gamePrefix;   // a Windows game's own prefix, set once before its engine starts: Stop clears its registry
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
@@ -278,7 +279,7 @@ static void showTouchControls(UIView *over) {
         // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent. So do they over a
         // launcher, whose buttons they would cover: a finger is its mouse.
         // While a TV or monitor has the picture, the device has its own controls (ScreenControls.swift).
-        controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture() || PlayDisplayView();
+        controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture() || PlayDisplayView() || g_screenComing;
         ShackTouchPadSetConnected((!physical && touched) || WindowsScreenControls.padPlugged);   // posts its own connect: update runs again and changes nothing
     };
     for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged, MadeiraEngineScreenChanged])
@@ -659,7 +660,7 @@ static void showSplash(NSDictionary<NSString *, NSString *> *query) {   // g_que
     if (![fm fileExistsAtPath:picture ?: @""]) picture = nil;
     NSString *name = (local ? compat : install).lastPathComponent;
     dispatch_async(dispatch_get_main_queue(), ^{
-        [WindowsSplash showWithName:name picture:picture on:PlayDisplayView() ?: g_view];
+        [WindowsSplash showWithName:name picture:picture on:PlayDisplayView() ?: g_view screenComing:g_screenComing];
         NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
         [center addObserverForName:MadeiraEngineFirstPicture object:nil queue:nil usingBlock:^(NSNotification *n) { [WindowsSplash firstFrame]; }];
         // A launcher or a message needs the player. Many games show an empty window for a moment before they draw: not for that.
@@ -705,7 +706,15 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                         "Stop, then try a larger Resolution there, or set the game to run in a window." : nil);
         }];
     }
-    if (meetMacShack()) { askJIT(); watchForQuit(^{
+    BOOL met = meetMacShack();
+    // iOS lays out each process anew, and one in five leaves no large piece for the engine's code: a second one likely does.
+    if (met && !query[@"again"] && query[@"compat"].length && MadeiraEnginePoolSpaceIsShort(exe)) {
+        note(@"too little address space in one piece for the engine's code: Play starts once more");
+        reportExit(ShackPlayAgain);
+        backToMacShack();
+        return;
+    }
+    if (met) { askJIT(); watchForQuit(^{
         note(@"MacShack asked the program to stop");
         stopEngine();
         clearAmazon(g_gamePrefix);   // Stop ends Play without the run's own clear after the engine
@@ -1000,7 +1009,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     NSDictionary *launch = g_group ? [NSDictionary dictionaryWithContentsOfURL:[g_group URLByAppendingPathComponent:@"Launch/current.plist"]] : nil;
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
-        [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
+        [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"] screenComing:query[@"tv"] != nil];   // controls with it, before the game looks for pads
         PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); [PlayOverlay screenChanged:view]; });
     });
     keepRunning();
@@ -1122,11 +1131,18 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
         if (item.value) query[item.name] = item.value;
     if ([mode isEqualToString:@"run"]) {
         g_status.hidden = YES;   // the program has the screen
+        g_screenComing = query[@"tv"] != nil;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{   // PlayOverlay's screenWait
+            if (!g_screenComing) return;
+            g_screenComing = NO;
+            [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];
+        });
         showTouchControls(g_view);
         dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
             PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) {
                 noteDisplay(view); placePicture(view ?: g_view);
                 [WindowsSplash moveTo:view ?: g_view];
+                g_screenComing = NO;
                 [WindowsScreenControls show:view != nil over:g_view];
                 dispatch_async(dispatch_get_main_queue(), ^{   // showTouchControls looks again, once PlayDisplayView is gone too
                     [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];

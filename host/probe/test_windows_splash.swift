@@ -1,5 +1,6 @@
-// A Windows game's start screen (play/PlayOverlay.swift, SplashView.swift) in the iOS simulator (a booted one, 15 s): it fills
-// the device, moves to a TV and back, takes no touches, stays 6 s from its start at least, then goes; a launcher ends it at once.
+// A Windows game's start screen (play/PlayOverlay.swift, SplashView.swift) in the iOS simulator (a booted one, 25 s): it fills
+// the device, moves to a TV and back, takes no touches, stays 6 s from its start at least, then goes; a launcher
+// ends it at once; with a TV coming it is never on the device first.
 //
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); T="-target arm64-apple-ios26.0-simulator"; A=/tmp/WindowsSplash.app; mkdir -p $A
 // clang -fobjc-arc -Ihost -Iplay $=T -isysroot $S -c host/ShackTouchPad.m -o /tmp/ShackTouchPad.o
@@ -37,7 +38,7 @@ import UIKit
     window.addSubview(tv)
     tv.isHidden = true
 
-    WindowsSplash.show(name: "The Messenger", picture: art.path, on: device)
+    WindowsSplash.show(name: "The Messenger", picture: art.path, on: device, screenComing: false)
     check(device.subviews.count == 1 && device.subviews[0].frame == device.bounds, "it fills the device")
     check(device.hitTest(CGPoint(x: 50, y: 50), with: nil) === device, "touches go through")
     await wait(1)
@@ -65,11 +66,25 @@ import UIKit
     WindowsSplash.move(to: device)
     check(device.subviews.isEmpty, "it stays gone")
 
-    WindowsSplash.show(name: "A launcher", picture: nil, on: device)
+    WindowsSplash.show(name: "A launcher", picture: nil, on: device, screenComing: false)
     await wait(0.5)
     check(device.subviews.count == 1, "a second one")
     WindowsSplash.end(after: 0)
     await wait(1.5)
     check(device.subviews.isEmpty, "a launcher ends it at once")
+
+    WindowsSplash.show(name: "On a TV", picture: nil, on: device, screenComing: true)
+    await wait(1)
+    check(device.subviews.isEmpty, "nothing on the device while a TV is coming")
+    TestScreen(tv)
+    WindowsSplash.move(to: tv)
+    await wait(2.5)
+    check(device.subviews.isEmpty && tv.subviews.count == 1, "on the TV only")
+    WindowsSplash.end(after: 0)
+    await wait(1)
+    TestScreen(nil)
+    WindowsSplash.show(name: "No TV after all", picture: nil, on: device, screenComing: true)
+    await wait(3.5)
+    check(device.subviews.count == 1, "on the device after 3 s without one")
     print(failed ? "windows splash FAILED" : "windows splash ok")
 }

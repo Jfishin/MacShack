@@ -91,6 +91,8 @@ screen stayed black; with it, but with 8 GB of addresses kept for a web browser,
 MOTORSLICE Demo (Steam, Unreal Engine 5.7; 12-25, iPad Pro M5, D3DMetal engine): plays. It closed 27 and 6 s after its
 first picture until MacShack Play made D3DMetal's command lists smaller ([compat-playbook.md](compat-playbook.md)):
 after half a minute it has 333 of them, which would be 83 GB of addresses, and iOS had 25 GB left.
+12-26: one start ended at once ("DLL not found"): iOS had left 640 MB in one piece for the engine's code, Play took 512 of it
+and the game needs 601. Play now takes 608 there, and starts once more first (not yet seen on the iPad).
 
 Mr Records Demo (Steam, Unity IL2CPP; 12-25, iPad Pro M5): plays, about 60 fps.
 

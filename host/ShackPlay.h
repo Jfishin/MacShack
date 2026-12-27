@@ -27,6 +27,8 @@ typedef struct {
 // SteamIPC's reply carries a send right to MacShack's Steam ipcserver (com.valvesoftware.steam.ipctool), or null.
 enum { ShackPlayHello = 1, ShackPlayPing = 2, ShackPlayJIT = 3, ShackPlayExited = 4, ShackPlaySteamIPC = 5 };
 enum { ShackPlayQuit = 1, ShackPlayJITFailed = 2, ShackPlayJITByHand = 3 };
+// An Exited status: start this program once more, in a new Play (its address space came out short, MadeiraEngine.m). Not its end.
+enum { ShackPlayAgain = -3 };
 // The process Steam sees for whatever runs in MacShack Play (MacShack's stand-in pid; Play's Steam images report it too).
 enum { ShackPlaySteamPid = 1000003 };
 

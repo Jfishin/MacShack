@@ -3,6 +3,7 @@
 #import "ShackMask.h"
 #import "ShackSilence.h"
 #import "ShackSteamClient.h"
+#import "../play/PlayDisplay.h"
 #import <UIKit/UIKit.h>
 #import <stdatomic.h>
 #import <sys/resource.h>
@@ -35,6 +36,7 @@ static _Atomic long g_state = UIApplicationStateActive;   // from UIApplication'
 static BOOL g_alive;               // a Play process said hello and has not ended (its session right lives)
 static BOOL g_met;                 // this program's Play process said hello
 static BOOL g_opened;              // iOS took the link that starts this program
+static NSURLComponents *g_link;    // that link; nil once it was used a second time (ShackPlayAgain)
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {
@@ -93,6 +95,7 @@ static void finish(int status) {
     g_ended = nil;
 }
 
+static void openPlay(NSURL *play, int stepsLeft, unsigned start);
 static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
     switch (request->kind) {
         case ShackPlayHello:
@@ -123,6 +126,15 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
             break;
         }
         case ShackPlayExited:
+            if ((int)request->value == ShackPlayAgain && g_running && g_link) {
+                note(@"MacShack Play came up short of address space: once more");
+                g_link.queryItems = [g_link.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"again" value:@"1"]];
+                NSURL *link = g_link.URL;
+                g_link = nil;
+                g_met = g_opened = NO;
+                openPlay(link, 100, g_starts);
+                break;
+            }
             finish((int)request->value);
             break;
         case ShackPlaySteamIPC:   // Steam's ipcserver, for Play's Steam images
@@ -196,7 +208,17 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{
-        [UIApplication.sharedApplication openURL:play options:@{} completionHandler:^(BOOL ok) {
+        // With the picture on a TV or monitor: Play's start screen waits for that instead of showing on the device first. Once
+        // more (g_link nil): as the first time, for that screen may not be back yet.
+        static BOOL there;
+        NSURL *link = play;
+        if (![play.query containsString:@"again=1"]) there = PlayDisplayPixels().width > 0;
+        if (there) {
+            NSURLComponents *with = [NSURLComponents componentsWithURL:play resolvingAgainstBaseURL:NO];
+            with.queryItems = [with.queryItems ?: @[] arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"tv" value:@"1"]];
+            link = with.URL;
+        }
+        [UIApplication.sharedApplication openURL:link options:@{} completionHandler:^(BOOL ok) {
             dispatch_async(g_queue, ^{
                 note(@"open %@: %@", ShackMaskedURL(play), ok ? @"ok" : @"FAILED (MacShack Play not installed?)");
                 if (!ok) { ShackGameNotStarted(ShackPlayMissing); finish(ENOENT); return; }
@@ -316,6 +338,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         // The Metal HUD: Play settles it when its window opens, from this link (the launch note is read too late).
         if (!query[@"hud"] && [NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]) [items addObject:[NSURLQueryItem queryItemWithName:@"hud" value:@"1"]];
         url.queryItems = items;
+        g_link = url;
         openPlay(url.URL, 100, start);
     });
 }
