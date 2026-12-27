@@ -522,7 +522,7 @@ struct WindowsSetting {
         ]
     }
     @MainActor static var here: [WindowsSetting] {
-        guard let screen = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.screen else { return [] }
+        guard let screen = ShackDeviceScene()?.screen else { return [] }
         let d3dMetal = WindowsSetup.group.map { FileManager.default.fileExists(atPath: $0.appendingPathComponent("Windows/engine-d3dm/MadeiraEngine.dylib").path) }
         return all(points: screen.bounds.size, scale: screen.scale, hz: screen.maximumFramesPerSecond, d3dMetal: d3dMetal == true)
     }

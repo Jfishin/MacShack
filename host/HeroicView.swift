@@ -57,7 +57,7 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
         // macshack/play-options.ts): this screen's sizes and rate, the same facts Steam's Compatibility panel gets.
         // The view has no window yet, so the screen is the app's scene's; without one the page offers Steam's fixed
         // sizes and 60 Hz, as Steam's panel does with no facts.
-        if let screen = UIApplication.shared.connectedScenes.lazy.compactMap({ ($0 as? UIWindowScene)?.screen }).first {
+        if let screen = ShackDeviceScene()?.screen {
             let facts = ShackSteamWebFacts(screen.bounds.size, screen.scale, screen.maximumFramesPerSecond)
             content.addUserScript(WKUserScript(source: "window.macshackPlayFacts = \(facts);", injectionTime: .atDocumentStart,
                                                forMainFrameOnly: true))
@@ -69,6 +69,7 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
             }
             content.addUserScript(WKUserScript(source: source, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
+        content.addUserScript(WKUserScript(source: HeroicPads.script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
         content.add(WeakScriptHandler(self), name: "heroic")
         config.setURLSchemeHandler(HeroicKitFiles(root: kit, stores: URL(fileURLWithPath: heroic.home)
             .appendingPathComponent("Library/Application Support/heroic")), forURLScheme: "heroic-app")
@@ -92,10 +93,7 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
         // Edge to edge: Heroic's page runs under an iPhone's rounded corners and notch, and the kit's build of Heroic
         // keeps its controls clear of them with the page's safe-area insets (viewport-fit=cover, env(safe-area-inset-*)),
         // so its backgrounds reach the screen's edges as a native app's do.
-        NSLayoutConstraint.activate([
-            web.leadingAnchor.constraint(equalTo: view.leadingAnchor), web.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            web.topAnchor.constraint(equalTo: view.topAnchor), web.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        fill(view)
 
         status.text = "Starting Heroic…"
         status.textColor = .lightGray
@@ -129,6 +127,77 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
             self?.web.load(URLRequest(url: Self.page))
         }
         start()
+    }
+
+    private func fill(_ area: UIView) {
+        NSLayoutConstraint.activate([
+            web.leadingAnchor.constraint(equalTo: area.leadingAnchor), web.trailingAnchor.constraint(equalTo: area.trailingAnchor),
+            web.topAnchor.constraint(equalTo: area.topAnchor), web.bottomAnchor.constraint(equalTo: area.bottomAnchor)
+        ])
+    }
+
+    // MARK: A TV or monitor (HeroicScreen.swift)
+
+    private weak var display: UIView?
+    private var stayHere = false   // the player's choice, to type or sign in
+    private let pads = HeroicPads()
+    private lazy var trackpad = HeroicTrackpad(here: { [weak self] in self?.use(here: true) }, click: { [weak self] in
+        self?.script(HeroicTrackpad.clickScript, at: $0)
+    }, scroll: { [weak self] in self?.script(HeroicTrackpad.scrollScript, at: $0, by: $1) })
+    private lazy var back = UIButton(configuration: .gray(), primaryAction: UIAction(title: "Show on Connected Screen") { [weak self] _ in self?.use(here: false) })
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        guard !finished else { return }
+        PlayDisplayStart(self, nil) { [weak self] view in
+            self?.display = view
+            self?.placeWeb()
+        }
+    }
+    private func use(here: Bool) { stayHere = here; placeWeb() }
+    private func placeWeb() {
+        guard let web, !finished else { return }
+        let there = stayHere ? nil : display
+        web.removeFromSuperview()   // its constraints go too
+        trackpad.removeFromSuperview()
+        trackpad.pointer.removeFromSuperview()
+        back.removeFromSuperview()
+        if let there {
+            there.addSubview(web)
+            fill(there)
+            there.addSubview(trackpad.pointer)
+            trackpad.put(CGPoint(x: there.bounds.midX, y: there.bounds.midY))
+            trackpad.frame = view.bounds
+            trackpad.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            view.insertSubview(trackpad, at: 0)   // Cancel and the start's text stay above
+            pads.start(web)
+        } else {
+            view.insertSubview(web, at: 0)
+            fill(view)
+            pads.stop()
+            if display != nil {
+                back.translatesAutoresizingMaskIntoConstraints = false
+                view.addSubview(back)
+                NSLayoutConstraint.activate([back.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+                                             back.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -8)])
+            }
+        }
+        tellScreenZoom()
+    }
+    // A TV or monitor is read from further away: the page is laid out as on a 1080-line one, whatever its points are. By the
+    // page's viewport, which WebKit scales to the view: pageZoom above 1 magnified the page and left its width (iPad, 12-26).
+    // ponytail: a store's own page over it stays at 1.
+    private var screenZoom: CGFloat { web.superview === display ? max(1, (display?.bounds.height ?? 0) / 1080) : 1 }
+    private func tellScreenZoom() {
+        let there = screenZoom > 1 ? "'width=\(Int((web.superview?.bounds.width ?? 0) / screenZoom)), viewport-fit=cover'" : "null"
+        web.evaluateJavaScript("(m => { if (m) { m.dataset.device ??= m.content; m.content = \(there) ?? m.dataset.device } })(document.querySelector('meta[name=viewport]'))")
+        webviews.values.forEach { place($0, $0.rect) }
+    }
+    // In the page under the pointer: Heroic's own, or a store's over it.
+    private func script(_ source: String, at p: CGPoint, by d: CGPoint = .zero) {
+        let child = webviews.values.first { !$0.web.isHidden && $0.web.frame.contains(p) }?.web
+        let page: WKWebView = child ?? web, o = child?.frame.origin ?? .zero, z = child == nil ? web.pageZoom * screenZoom : 1
+        page.callAsyncJavaScript(source, arguments: ["x": (p.x - o.x) / z, "y": (p.y - o.y) / z, "dx": d.x / z, "dy": d.y / z], in: nil, in: .page)
     }
 
     // Node is prepared (signed on the device, the first time a while) and Heroic started off the main thread. A Cancel
@@ -168,6 +237,8 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
     private func finish(_ message: String?) {
         guard !finished else { return }
         finished = true
+        pads.stop()
+        PlayDisplayStop()
         heroic.toPage = nil
         heroic.hostCall = nil
         heroic.onEnded = nil
@@ -265,7 +336,7 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
     // the view's width in points whatever the pageZoom, so at Heroic's 80% it filled only 80% of the view.
     private func place(_ child: HeroicWebview, _ rect: [String: Any]) {
         child.rect = rect
-        func value(_ key: String) -> CGFloat { CGFloat((rect[key] as? NSNumber)?.doubleValue ?? 0) * web.pageZoom }
+        func value(_ key: String) -> CGFloat { CGFloat((rect[key] as? NSNumber)?.doubleValue ?? 0) * web.pageZoom * screenZoom }
         child.web.frame = CGRect(x: value("x"), y: value("y"), width: value("width"), height: value("height"))
         // Still loading while hidden: Heroic hides the element until its dom-ready.
         child.web.isHidden = !((rect["visible"] as? Bool) ?? false) || child.web.frame.isEmpty
@@ -307,10 +378,12 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         tellPageZoom()
+        pads.again()
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         tellPageZoom()
+        tellScreenZoom()
         spinner.stopAnimating()
         spinner.superview?.isHidden = true
     }
@@ -375,8 +448,8 @@ final class HeroicController: UIViewController, WKNavigationDelegate, WKUIDelega
             // placed again at the new scale.
             guard let factor = (params["factor"] as? NSNumber)?.doubleValue, factor.isFinite, factor > 0 else { return NSNull() }
             DispatchQueue.main.async {
-                guard let web = self.web else { return }
-                web.pageZoom = CGFloat(min(max(factor, 0.25), 5))
+                guard self.web != nil else { return }
+                self.web.pageZoom = CGFloat(min(max(factor, 0.25), 5))
                 self.tellPageZoom()
                 self.webviews.values.forEach { self.place($0, $0.rect) }
             }

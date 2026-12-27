@@ -334,10 +334,13 @@ static CGFloat gNativeScale;
 // The panel at the backing scale games are given (NSScreen: the render scale, 2x by default, ShackGameRenderScale), a
 // third fewer pixels per side at 2x on a 3x panel. Such a game then draws that many pixels: Hades II at 2x renders
 // 1912x880, and its 3824x1760 drawable clamped to the native 2868x1320 left the picture in the top-left two thirds. A
-// virtual display (SHACK_DISPLAY_SIZE) keeps the native panel.
+// virtual display (SHACK_DISPLAY_SIZE) keeps the native panel, or its own size where that is larger: a monitor's 1440 lines from
+// an iPhone.
 static CGSize maxDrawable(void) {
+    CGSize v;
+    if (ShackVirtualDisplaySize(&v)) return CGSizeMake(MAX(gNativePixels.width, v.width), MAX(gNativePixels.height, v.height));
     Class screen = NSClassFromString(@"NSScreen");
-    CGFloat s = screen && !ShackVirtualDisplaySize(NULL) ? ((CGFloat (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(screen, @selector(mainScreen)), NSSelectorFromString(@"backingScaleFactor")) : 0;
+    CGFloat s = screen ? ((CGFloat (*)(id, SEL))objc_msgSend)(((id (*)(id, SEL))objc_msgSend)(screen, @selector(mainScreen)), NSSelectorFromString(@"backingScaleFactor")) : 0;
     if (s <= 0 || gNativeScale <= 0 || s >= gNativeScale) return gNativePixels;
     return CGSizeMake(round(gNativePixels.width * s / gNativeScale), round(gNativePixels.height * s / gNativeScale));
 }

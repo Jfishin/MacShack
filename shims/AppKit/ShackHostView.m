@@ -49,6 +49,7 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
 @implementation ShackHostView {
     UIView *_guestCanvas;
     __weak UIView *_display;   // the canvas is there, not here
+    UIImageView *_arrow;   // the pointer there: iOS draws the device's own only on the device
     CGSize _virtualSize;
     BOOL _virtualTouchActive, _right;   // _right: the pointer's secondary button holds the current click
     NSView *_directView;   // the view whose taker has the current finger
@@ -93,6 +94,7 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
         for (UIView *v in guests) if (![v isKindOfClass:ShackKeyboardField.class]) [_guestCanvas addSubview:v];
     }
     _display = display;
+    if (!display) [_arrow removeFromSuperview];
     if (!_guestCanvas) return;
     [display ?: self addSubview:_guestCanvas];
     [self placeCanvas];
@@ -117,8 +119,27 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
     _guestCanvas.center = CGPointMake(CGRectGetMidX(fitted), CGRectGetMidY(fitted));
 }
 
+// The arrow on the TV or monitor, for three seconds after the pointer or a finger last moved; none for a game that draws its own.
+- (void)pointAt:(CGPoint)p {
+    const char *hide = getenv("SHACK_HIDE_POINTER");
+    if (hide && !strcmp(hide, "1")) return;
+    if (!_arrow) {
+        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:_virtualSize.height / 45 weight:UIImageSymbolWeightBold];
+        _arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"cursorarrow" withConfiguration:size]];
+        _arrow.tintColor = UIColor.whiteColor;
+        _arrow.layer.shadowOpacity = 1; _arrow.layer.shadowRadius = 2; _arrow.layer.shadowOffset = CGSizeZero;
+    }
+    if (_guestCanvas.subviews.lastObject != _arrow) [_guestCanvas addSubview:_arrow];
+    CGSize s = _arrow.bounds.size;
+    _arrow.center = CGPointMake(p.x + s.width * 0.3, p.y + s.height * 0.4);   // its tip at p
+    _arrow.hidden = NO;
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideArrow) object:nil];
+    [self performSelector:@selector(hideArrow) withObject:nil afterDelay:3];
+}
+- (void)hideArrow { _arrow.hidden = YES; }
 - (NSPoint)windowPointAt:(CGPoint)p {
     if (_guestCanvas) p = ShackDisplayCanvasPoint(p, _virtualSize, self.bounds);
+    if (_display) [self pointAt:p];
     return NSMakePoint(p.x, (_guestCanvas ? _virtualSize.height : self.bounds.size.height) - p.y);   // AppKit: origin bottom-left
 }
 - (NSPoint)windowPoint:(UITouch *)touch { return [self windowPointAt:[touch locationInView:self]]; }

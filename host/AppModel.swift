@@ -99,7 +99,7 @@ final class AppModel {
         if !handingOver { silentGame = nil }
         _ = ShackHomePrefsSync()   // Steam's settings for MacShack Play
         ShackHomeMirrorLogs()
-        if let root = hostRoot, let window = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first {
+        if let root = hostRoot, let window = ShackDeviceScene()?.windows.first {
             window.rootViewController = root
             root.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
@@ -342,18 +342,20 @@ final class AppModel {
     func launchSteamClient(arguments: [String]) {
         guard !launched else { return }
         launched = true   // LauncherView shows "Starting Steam…" from here until Steam's own screen replaces MacShack's
-        hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
+        hostRoot = ShackDeviceScene()?.windows.first?.rootViewController
         // A moment first, so "Starting Steam…" is on screen before the client's setup holds this thread. By then the
         // desktop's views are gone (LauncherView); hand their freed heap back to the system for Steam and its games.
         connectSteamDrives { [self] in
             _ = malloc_zone_pressure_relief(nil, 0)
             GameOverlay.show()
-            do { try ShackLoader.launchSteamClient(withArguments: arguments) }
-            catch let failure {
-                NSLog("[MacShack] the Steam client did not start: %@", failure.localizedDescription)
-                error = HeroicKit.plainWords(failure.localizedDescription)   // "Quit Heroic first" in plain words
-                launched = false
-                GameOverlay.hide()
+            GameOverlay.withDisplay { [self] in
+                do { try ShackLoader.launchSteamClient(withArguments: arguments) }
+                catch let failure {
+                    NSLog("[MacShack] the Steam client did not start: %@", failure.localizedDescription)
+                    error = HeroicKit.plainWords(failure.localizedDescription)   // "Quit Heroic first" in plain words
+                    launched = false
+                    GameOverlay.hide()
+                }
             }
         }
     }
@@ -378,7 +380,7 @@ final class AppModel {
         silentGame = SilentGame(title: title, text: "Signing in to Steam…")
         silentSteam = true
         launched = true
-        hostRoot = (UIApplication.shared.connectedScenes.first as? UIWindowScene)?.windows.first?.rootViewController
+        hostRoot = ShackDeviceScene()?.windows.first?.rootViewController
         connectSteamDrives { [self] in   // as launchSteamClient
             _ = malloc_zone_pressure_relief(nil, 0)
             do {

@@ -353,7 +353,7 @@ struct DesktopScreen<Content: View>: View {
     // An iPhone in landscape: the island is on the left when the screen's top is (landscapeRight), else on the right.
     static func islandSide() -> IslandSide? {
         guard UIDevice.current.userInterfaceIdiom == .phone,
-              let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return nil }
+              let scene = ShackDeviceScene() else { return nil }
         switch scene.effectiveGeometry.interfaceOrientation {
         case .landscapeRight: return .left
         case .landscapeLeft: return .right

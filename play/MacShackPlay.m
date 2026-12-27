@@ -308,6 +308,7 @@ static CGSize sizeOf(NSString *text) {   // "WxH"; zero for nil
     NSArray<NSString *> *wh = [text componentsSeparatedByString:@"x"];
     return wh.count == 2 ? CGSizeMake(wh[0].doubleValue, wh[1].doubleValue) : CGSizeZero;
 }
+static NSString *const kOnScreen = @"The game is on the connected screen.";
 // A TV or monitor came, changed or went (view nil).
 static void noteDisplay(UIView *view) {
     CGSize p = PlayDisplayPixels();
@@ -774,7 +775,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
                      "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
         return;
     }
-    note(@"%@", PlayDisplayWait());
+    note(@"%@", PlayDisplayWait(0.3));
     __block CAMetalLayer *layer;
     dispatch_sync(dispatch_get_main_queue(), ^{
         layer = (CAMetalLayer *)g_view.picture.layer;   // its Metal HUD was settled before the layer was made (willConnectToSession)
@@ -955,7 +956,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
-        PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); });
+        PlayDisplayStart(PlayOverlay.controller, kOnScreen, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); });
     });
     keepRunning();
     waitForGameMode();
@@ -985,7 +986,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     }];
     loadShims();
     BOOL translate = [launch[@"translate"] boolValue], jit = translate || [launch[@"requiresJIT"] boolValue];
-    note(@"%@", PlayDisplayWait());
+    note(@"%@", PlayDisplayWait(0.3));
     if (jit) dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay setMessage:@"Getting JIT ready (a few seconds)…"]; });
     if (jit && met) askJIT();   // MacShack's JIT extension connects while the game is prepared below
     __block NSDictionary *ready;
@@ -1076,7 +1077,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
         g_status.hidden = YES;   // the program has the screen
         showTouchControls(g_view);
         dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
-            PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) { noteDisplay(view); placePicture(view ?: g_view); });
+            PlayDisplayStart(g_view.window.rootViewController, kOnScreen, ^(UIView *view) { noteDisplay(view); placePicture(view ?: g_view); });
         });
         dispatch_async(g_queue, ^{ runGame(query); });
     } else if ([mode isEqualToString:@"back"]) {

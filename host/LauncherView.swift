@@ -132,7 +132,7 @@ struct LauncherView: View {
     // points at the top. The status bar is 32 high there: the clock lay on Close and the battery on +. A small window reports
     // the same status bar with none over it, and its own size as the screen's: only its place tells them apart.
     private static func clearStatusBar() {
-        guard let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene, let window = scene.windows.first, let root = window.rootViewController else { return }
+        guard let scene = ShackDeviceScene(), let window = scene.windows.first, let root = window.rootViewController else { return }
         let fills = window.convert(CGPoint.zero, to: scene.screen.coordinateSpace) == .zero
         root.additionalSafeAreaInsets.top = fills ? max(0, (scene.statusBarManager?.statusBarFrame.height ?? 0) - window.safeAreaInsets.top) : 0
     }

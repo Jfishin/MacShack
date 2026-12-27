@@ -14,6 +14,7 @@
 #import <sys/stat.h>
 #if TARGET_OS_IOS
 #import <UIKit/UIKit.h>
+#import "../shims/ShackScenes.h"
 #endif
 
 // What MacShack gives Node beyond HOME and TMPDIR: the channel's fd, MacShack Play's Wine path, and "1" while the
@@ -698,8 +699,7 @@ static id KeychainSet(id key, id value) {
     if ([method isEqual:@"screen.size"]) {
         __block CGSize size = CGSizeZero;
         dispatch_sync(dispatch_get_main_queue(), ^{
-            for (UIScene *scene in UIApplication.sharedApplication.connectedScenes)
-                if ([scene isKindOfClass:UIWindowScene.class]) { size = ((UIWindowScene *)scene).screen.bounds.size; break; }
+            size = ShackDeviceScene().screen.bounds.size;
         });
         // phone: an iPhone, where Heroic starts zoomed out (the kit's electron stand-in, setPhoneZoomDefault).
         BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;

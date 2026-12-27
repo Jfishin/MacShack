@@ -187,7 +187,7 @@ enum GameOverlay {
 
     // Shown when Steam starts; the island button stays for its whole run.
     static func show() {
-        guard window == nil, let scene = UIApplication.shared.connectedScenes.first as? UIWindowScene else { return }
+        guard window == nil, let scene = ShackDeviceScene() else { return }
         let model = GameOverlayModel()
         noticeObserver = NotificationCenter.default.addObserver(forName: Notification.Name("ShackGameNotStarted"), object: nil, queue: .main) { note in
             let why = note.object as? String
@@ -207,7 +207,29 @@ enum GameOverlay {
         if model.touchControls { ShackTouchPadSetConnected(true) }   // before Steam looks for pads, like a paired one
     }
 
+    // Big Picture fills a TV or monitor in its own shape: Steam gets a virtual display (SHACK_DISPLAY_SIZE) of it, 1440 lines
+    // high at most, so its size must be known before Steam starts. A game in MacShack Play takes the screen over meanwhile.
+    static func withDisplay(_ start: @escaping @MainActor () -> Void) {
+        guard let controller = window?.rootViewController else { return start() }
+        let asked = CFAbsoluteTimeGetCurrent()
+        PlayDisplayStart(controller, "Steam is on the connected screen.") { view in
+            NSLog("[MacShack] external screen %@ after %.2f s", view == nil ? "gone" : "up", CFAbsoluteTimeGetCurrent() - asked)
+            ShackAppKitSetDisplayView(view)
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            let found = PlayDisplayWait(1)   // it came after 0.4 to 0.5 s here, once later; Steam takes half a minute anyway
+            DispatchQueue.main.async {
+                let p = PlayDisplayPixels(), k = p.height > 1440 ? 1440 / p.height : 1
+                unsetenv("SHACK_DISPLAY_SIZE")
+                if p.width > 0 { setenv("SHACK_DISPLAY_SIZE", "\(Int(p.width * k) / 2 * 2)x\(Int(p.height * k) / 2 * 2)", 1) }
+                start()   // the log is Steam's from here
+                NSLog("[MacShack] %@, %.0fx%.0f", found, p.width, p.height)
+            }
+        }
+    }
+
     static func hide() {
+        PlayDisplayStop()
         ShackTouchPadSetConnected(false)
         if let noticeObserver { NotificationCenter.default.removeObserver(noticeObserver) }
         noticeObserver = nil

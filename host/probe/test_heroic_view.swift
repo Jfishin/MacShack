@@ -8,8 +8,9 @@
 // The results go to Documents/heroic-view.txt in the app's container, ending "heroic view ok" when everything held.
 // Booted simulator, after heroic-kit/build.sh (which leaves the kit in build/heroic-kit/kit):
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/HeroicPreview.app; rm -rf $A; mkdir -p $A
-// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S host/HeroicView.swift \
-//   host/probe/test_heroic_view.swift -o $A/HeroicPreview && cp host/probe/test_heroic_view.plist $A/Info.plist
+// clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c play/PlayDisplay.m -o /tmp/PlayDisplay.o
+// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header play/PlayDisplay.h \
+//   host/HeroicView.swift host/HeroicScreen.swift host/probe/test_heroic_view.swift /tmp/PlayDisplay.o -o $A/HeroicPreview && cp host/probe/test_heroic_view.plist $A/Info.plist
 // cp -R build/heroic-kit/kit $A/HeroicKit && codesign -fs - $A
 // xcrun simctl install booted $A && xcrun simctl launch booted com.example.heroic-preview
 // sleep 30; cat "$(xcrun simctl get_app_container booted com.example.heroic-preview data)/Documents/heroic-view.txt"

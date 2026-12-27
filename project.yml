@@ -289,6 +289,7 @@ targets:
         excludes:
           - "probe/**"
           - "steam-compat-panel.js"
+      - path: play/PlayDisplay.m   # Big Picture and Heroic on a TV or monitor
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
         buildPhase: resources
       - path: vendor/zsign/src

@@ -89,7 +89,9 @@ first, then start the game. The touch controls and the island menu stay on the d
 - Disconnected, the game goes on, on the device.
 - A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games draw at most
   1440 lines, Windows games in Local Games about 1080 and those from Steam or Heroic about 720.
-- MacShack itself, Big Picture and Heroic aren't fitted to it.
+- Big Picture and Heroic fill it too, and hand it to the game they start. MacShack's own desktop stays on the device.
+- A pointer shows there for the device's trackpad or mouse, or a finger on the device. Heroic takes clicks and scrolling that way;
+  to type or sign in, tap **Use Heroic Here**, then **Show on Connected Screen**.
 
 ## Per-game settings
 

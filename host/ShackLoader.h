@@ -1,8 +1,10 @@
 #import <Foundation/Foundation.h>
+@class UIView;
 void ShackAppKitRequestQuit(void);   // libShackAppKit
 void ShackAppKitPerform(dispatch_block_t block);   // libShackAppKit: on the running app's own main thread
 BOOL ShackAppKitOpenURL(NSString *url);   // libShackAppKit: as macOS opens a URL in the app; on its main thread
 void ShackAppKitSetNoWindows(BOOL on);   // libShackAppKit: the app's windows never take the screen
+void ShackAppKitSetDisplayView(UIView *view);   // libShackAppKit: the picture fills this view of a TV or monitor; nil: the device
 void ShackAppKitToggleKeyboard(void);   // libShackAppKit: the iOS keyboard for the running game
 // Power: frame caps and render scales (ShackLoader.m), live where it can be (ShackMetal.m, libShackCV, libShackAppKit).
 int ShackGameFrameCap(NSString *name, BOOL translate);
