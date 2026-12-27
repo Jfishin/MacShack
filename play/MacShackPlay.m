@@ -258,6 +258,7 @@ static void startPads(void) {
 static void showTouchControls(UIView *over) {
     TouchControlsView *controls = [[TouchControlsView alloc] initWithFrame:over.bounds];
     controls.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+    controls.letsTouchesBy = YES;
     [over addSubview:controls];
     // The controls start hidden and their pad unplugged, until a finger is on the picture or 1.5 s pass with no keyboard
     // or mouse (they showed for a moment at every start, 11-28; GameController reports a keyboard only after this runs).
@@ -802,7 +803,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (request[@"game"]) {
         note(@"screen %@", request[@"screen"]);
         __block CGSize device;
-        dispatch_sync(dispatch_get_main_queue(), ^{ device = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal); });
+        dispatch_sync(dispatch_get_main_queue(), ^{ device = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal); PlayDisplayLetTurn(); });
         NSString *args = ShackPlayUnityArguments(exe, request[@"args"], request[@"screen"], sizeText(device), compat);
         if (args && ![args isEqual:request[@"args"]]) { request[@"args"] = args; note(@"another screen than last time: %@", args); }
         // The engine writes the registry, where the game keeps it, every 30 s.
@@ -1007,6 +1008,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     dispatch_sync(dispatch_get_main_queue(), ^{
         showMacGameOn(PlayDisplayView());
         ready = ShackGamePrepareProcess(launchForDisplay(launch), &error);
+        if (ready && getenv("SHACK_DISPLAY_SIZE")) PlayDisplayLetTurn();   // else its size is the device's own
     });
     if (!ready) {
         note(@"not started: %@", error.localizedDescription);
@@ -1221,6 +1223,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 @interface ShackPlayAppDelegate : UIResponder <UIApplicationDelegate>
 @end
 @implementation ShackPlayAppDelegate
+- (UIInterfaceOrientationMask)application:(UIApplication *)application supportedInterfaceOrientationsForWindow:(UIWindow *)window { return PlayDisplayOrientations(); }
 - (void)applicationWillTerminate:(UIApplication *)application { stopEngine(); }   // swiped away in the app switcher
 @end
 

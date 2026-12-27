@@ -16,14 +16,16 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
         self.key = key
         super.init(frame: .zero)
         backgroundColor = .black
-        let controls = ScreenControls(input: HeroicInput(pad: self), touch: false, extra: UIAction(title: "Use Heroic Here") { _ in here() })
+        let controls = ScreenControls(input: HeroicInput(pad: self), extra: UIAction(title: "Use Heroic Here") { _ in here() })
         addSubview(controls)
         // A real trackpad or mouse: its pointer's place here is the arrow's place there, and only that one shows.
         let wheel = UIPanGestureRecognizer(target: self, action: #selector(scrolled))
         wheel.allowedScrollTypesMask = .all
         wheel.allowedTouchTypes = []
         let hover = UIHoverGestureRecognizer(target: self, action: #selector(hovered))
-        for g in [wheel, hover, UITapGestureRecognizer(target: self, action: #selector(tapped))] { addGestureRecognizer(g) }
+        let click = UITapGestureRecognizer(target: self, action: #selector(tapped))
+        click.allowedTouchTypes = [UITouch.TouchType.indirectPointer.rawValue as NSNumber]   // a finger's are the controls'
+        for g in [wheel, hover, click] { addGestureRecognizer(g) }
         addInteraction(UIPointerInteraction(delegate: self))
     }
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }

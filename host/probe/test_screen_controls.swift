@@ -74,7 +74,7 @@ private struct Listener: ScreenInput {
         let old = Data(#"{"style":"star","size":2,"red":1,"green":0,"blue":0,"speed":1.5,"stays":true}"#.utf8)
         if (try? JSONDecoder().decode(PointerLook.self, from: old)) != PointerLook(style: .arrow, size: 2, green: 0, blue: 0, speed: 1.5, stays: true) { failed = true; print("FAILED: a style that is gone keeps the rest") }
         ScreenPointer.group = URL.temporaryDirectory.appending(path: UUID().uuidString)   // a player's first time
-        let unseen = ScreenControls(input: Listener(), touch: true)
+        let unseen = ScreenControls(input: Listener())
         if unseen.mode != .controller || ScreenControls.padPlugged { failed = true; print("FAILED: controls that don't show plug no pad in") }
         w.addSubview(unseen)
         if !ScreenControls.padPlugged { failed = true; print("FAILED: the controller plugs its pad in once it shows") }
@@ -82,8 +82,8 @@ private struct Listener: ScreenInput {
         NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
         if unseen.mode != .keyboard { failed = true; print("FAILED: back in front, the mode picked in the other app") }
         unseen.removeFromSuperview()
-        for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402)] {
-            let c = ScreenControls(input: Listener(), touch: true)
+        for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402), CGSize(width: 402, height: 874)] {
+            let c = ScreenControls(input: Listener())
             c.frame = CGRect(origin: .zero, size: size)
             w.addSubview(c)
             for m in ScreenControls.Mode.allCases { c.show(m); c.layoutIfNeeded(); wait(0.05); shot(c, "\(m.rawValue)-\(Int(size.width))") }

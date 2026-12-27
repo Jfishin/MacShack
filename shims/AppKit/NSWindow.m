@@ -3,12 +3,15 @@
 #import "../ShackScenes.h"
 #import <objc/message.h>
 
+// The view that fills a TV or monitor (play/PlayDisplay.m); nil without one. The window that has the screen has it there.
+static __weak UIView *gDisplay;   // main thread
+
 @interface ShackWindowVC : UIViewController @end
 @implementation ShackWindowVC
 - (BOOL)prefersStatusBarHidden { return YES; }
 - (BOOL)prefersHomeIndicatorAutoHidden { return YES; }
 - (UIRectEdge)preferredScreenEdgesDeferringSystemGestures { return UIRectEdgeAll; }
-- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return UIInterfaceOrientationMaskLandscape; }
+- (UIInterfaceOrientationMask)supportedInterfaceOrientations { return gDisplay ? UIInterfaceOrientationMaskAllButUpsideDown : UIInterfaceOrientationMaskLandscape; }   // the app has the last word (PlayDisplayOrientations)
 @end
 
 @protocol ShackWindowDelegate <NSObject> @optional - (void)windowDidBecomeKey:(NSNotification *)n; @end
@@ -83,8 +86,6 @@ static void TellOcclusion(NSArray<NSWindow *> *windows) {
                                                             userInfo:@{@"WebContentsOcclusionCheckerMac": @YES}];
     });
 }
-// The view that fills a TV or monitor (play/PlayDisplay.m); nil without one. The window that has the screen has it there.
-static __weak UIView *gDisplay;   // main thread
 __attribute__((visibility("default"))) void ShackAppKitSetDisplayView(UIView *view) {   // main thread
     gDisplay = view;
     if (gOwner) [gOwner->_host shack_showOn:view];

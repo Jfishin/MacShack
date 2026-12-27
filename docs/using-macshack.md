@@ -86,13 +86,13 @@ With iOS or iPadOS 27 or later, a game fills a TV or monitor connected by cable 
 first, then start the game. The island menu stays on the device, and the device becomes what you play with. Its bar at the top picks:
 
 - **Controller**: the on-screen pad. Its **STEAM** button is Steam's own.
-- **Trackpad**: slide to move the pointer, tap to click, tap and hold to drag, two fingers to scroll, a two-finger tap for a right
-  click. The two buttons below can be held.
-- **Keyboard**: the trackpad above a whole keyboard. Keys can be held, several at once; Shift, Ctrl, Alt and ⌘ stay for the next key.
-- **Touch**: the device is the picture, and a finger touches the same place on it; a circle there shows where (not in Heroic).
+- **Mouse & Keyboard**: a trackpad above a whole keyboard. Slide to move the pointer, tap to click, tap and hold to drag, two fingers
+  to scroll, a two-finger tap for a right click; the two buttons can be held. So can keys, several at once; Shift, Ctrl, Alt and ⌘
+  stay for the next key.
 - **Pointer**: its shape, size, color, the trackpad's speed, or a picture of your own; also in MacShack's Settings.
 
-The mode you pick stays for Steam's menu and the next game.
+What you pick stays for Steam's menu and the next game. An iPhone can be held upright meanwhile, and ticks as you press the
+on-screen controller.
 
 More on that screen:
 

@@ -2,8 +2,8 @@ import GameController
 import SwiftUI
 import UIKit
 
-// While a TV or monitor has the picture, the device is what the player holds: a controller, a trackpad, a trackpad with a keyboard, or
-// (Touch) the picture's own place for fingers. Over Steam, Heroic and games alike; what they do goes to a ScreenInput.
+// While a TV or monitor has the picture, the device is what the player holds: a controller, or a trackpad with
+// a keyboard. Over Steam, Heroic and games alike; what they do goes to a ScreenInput.
 @MainActor
 protocol ScreenInput {
     func move(_ dx: CGFloat, _ dy: CGFloat)       // points of the screen's view
@@ -24,33 +24,31 @@ struct AppKitInput: ScreenInput {
     func key(_ hid: Int, _ character: String, _ down: Bool) { send(3, Double(hid), down ? 1 : 0, character.utf16.first ?? 0) }
     // Where the pointer is, from fingers and a real trackpad alike.
     static func drawPointer() {
-        find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint, Int32) -> Void) -> Void).self)? { p, finger in
-            MainActor.assumeIsolated { finger == 0 ? ScreenPointer.move(to: p) : ScreenPointer.finger(at: p, down: finger == 1) }
-        }
+        find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint) -> Void) -> Void).self)? { p in MainActor.assumeIsolated { ScreenPointer.move(to: p) } }
     }
 }
 
 final class ScreenControls: UIView {
     enum Mode: String, CaseIterable {
-        case controller, trackpad, keyboard, touch
+        case controller, keyboard
+        var name: String { self == .controller ? "Controller" : "Mouse & Keyboard" }
     }
     // The on-screen pad stays plugged in once it was: unplugged under a running game, menus ran down on their own (iPad, 11-13).
     private(set) static var padPlugged = false
 
-    private let input: ScreenInput, modes: [Mode]
+    private let input: ScreenInput, modes = Mode.allCases
     private let bar = UIStackView(), pad = TouchControlsView(), surface: TrackpadSurface, keys: KeyboardSurface
     private var picker = UISegmentedControl()
-    private(set) var mode = Mode.trackpad
+    private(set) var mode = Mode.keyboard
 
-    // `touch`: fingers can go to what is below this view. `extra`: one more button in the bar.
-    init(input: ScreenInput, touch: Bool, extra: UIAction? = nil) {
+    // `extra`: one more button in the bar.
+    init(input: ScreenInput, extra: UIAction? = nil) {
         self.input = input
-        modes = Mode.allCases.filter { touch || $0 != .touch }
         surface = TrackpadSurface(input)
         keys = KeyboardSurface(input)
         super.init(frame: .zero)
-        picker = UISegmentedControl(items: modes.map(\.rawValue.capitalized))   // words: as symbols, Touch passed for the trackpad
-        for i in modes.indices { picker.setWidth(96, forSegmentAt: i) }
+        picker = UISegmentedControl(items: modes.map(\.name))
+        for (i, w) in [110, 160].enumerated() { picker.setWidth(CGFloat(w), forSegmentAt: i) }
         picker.addAction(UIAction { [weak self] _ in self?.picked() }, for: .valueChanged)
         let look = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "cursorarrow.motionlines")) { [weak self] a in self?.showLook(a.sender as? UIView) })
         look.accessibilityLabel = "Pointer"
@@ -73,7 +71,7 @@ final class ScreenControls: UIView {
         ScreenPointer.reload()
         let physical = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
         let first = ScreenPointer.controls.flatMap(Mode.init) ?? .controller
-        show(!modes.contains(first) || (first == .controller && physical) ? .trackpad : first)
+        show(first == .controller && physical ? .keyboard : first)
     }
 
     private func picked() {
@@ -84,7 +82,7 @@ final class ScreenControls: UIView {
     func show(_ m: Mode) {
         mode = m
         picker.selectedSegmentIndex = modes.firstIndex(of: m) ?? 0
-        surface.isHidden = m != .trackpad && m != .keyboard
+        surface.isHidden = m != .keyboard
         keys.isHidden = m != .keyboard
         pad.isHidden = m != .controller
         plug()
@@ -113,18 +111,18 @@ final class ScreenControls: UIView {
         let below = CGRect(x: 0, y: bar.frame.maxY + 6, width: bounds.width, height: bounds.height - bar.frame.maxY - 6)
         pad.frame = below
         // The strip at the sides' middle opens the MacShack menu; the keyboard keeps to the safe area.
-        let high = mode == .keyboard ? min(below.height * 0.62, 400) : 0
+        let high = min(below.height * 0.62, 400, bounds.width * 0.6)
         keys.frame = CGRect(x: area.minX + 6, y: area.maxY - high, width: area.width - 12, height: high)
-        let side = max(66, safeAreaInsets.left + 8, safeAreaInsets.right + 8)
-        surface.frame = CGRect(x: side, y: below.minY + 4, width: bounds.width - side * 2, height: (mode == .keyboard ? keys.frame.minY - 8 : area.maxY - 10) - below.minY - 4)
+        let side = bounds.height > bounds.width && traitCollection.userInterfaceIdiom == .phone ? 6 : max(66, safeAreaInsets.left + 8, safeAreaInsets.right + 8)
+        surface.frame = CGRect(x: side, y: below.minY + 4, width: bounds.width - side * 2, height: keys.frame.minY - 8 - below.minY - 4)
     }
     override func hitTest(_ p: CGPoint, with event: UIEvent?) -> UIView? {
         guard !isHidden else { return nil }
         if let hit = bar.hitTest(convert(p, to: bar), with: event) { return hit }
         // A real mouse's or trackpad's events are for the view below, which knows the pointer.
-        if let event, event.type == .hover || event.type == .scroll || !event.buttonMask.isEmpty { return nil }
+        if TouchControlsView.isPointer(event) { return nil }
         for v in [pad, keys, surface] as [UIView] where !v.isHidden { if let hit = v.hitTest(convert(p, to: v), with: event) { return hit } }
-        return nil
+        return self   // beside them a finger does nothing
     }
 }
 

@@ -7,9 +7,21 @@ static __weak UIViewController *gController;   // the device's
 static BOOL gIdle;   // idleTimerDisabled before
 static BOOL gAway;   // another app has the screen: the picture waits in gWindow, or it would show on the device first when this app is back
 
+static BOOL gTurns;
+static void askTurn(void) {
+    for (UIWindow *w in ShackDeviceScene().windows) [w.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+}
+
 UIView *PlayDisplayView(void) { return gWindow.rootViewController.view; }
 CGSize PlayDisplayPixels(void) { UIScreen *s = ShackDisplayScene().screen; return s ? s.nativeBounds.size : CGSizeZero; }
 NSInteger PlayGameHz(void) { return ShackGameScreen().maximumFramesPerSecond; }
+
+// Not for a game that was up before the screen came: it would take the turned device's size.
+UIInterfaceOrientationMask PlayDisplayOrientations(void) {
+    BOOL phone = UIDevice.currentDevice.userInterfaceIdiom == UIUserInterfaceIdiomPhone;
+    return phone && gWindow && gTurns ? UIInterfaceOrientationMaskAllButUpsideDown : UIInterfaceOrientationMaskLandscape;
+}
+void PlayDisplayLetTurn(void) { gTurns = YES; askTurn(); }
 
 static void leave(void) {
     if (!gWindow) return;
@@ -17,6 +29,7 @@ static void leave(void) {
     gWindow.hidden = YES;
     gWindow = nil;
     gAway = NO;
+    askTurn();
     UIApplication.sharedApplication.idleTimerDisabled = gIdle;
 }
 
@@ -41,6 +54,7 @@ static void leave(void) {
     gIdle = UIApplication.sharedApplication.idleTimerDisabled;
     UIApplication.sharedApplication.idleTimerDisabled = YES;   // nobody touches the device now, and its lock ends the picture
     gMoved(PlayDisplayView());
+    askTurn();
 }
 - (void)windowScene:(UIWindowScene *)scene didUpdateEffectiveGeometry:(UIWindowSceneGeometry *)old {
     if (gWindow.windowScene != scene || CGRectEqualToRect(gWindow.frame, scene.screen.bounds)) return;
@@ -77,6 +91,7 @@ void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
 
 void PlayDisplayStop(void) {
     leave();
+    gTurns = NO;
     gMoved = nil;
     if (@available(iOS 27.0, *)) if (gRegistration) [gController unregisterSceneAccessory:gRegistration];
     gRegistration = nil;

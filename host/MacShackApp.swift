@@ -1,8 +1,14 @@
 import SwiftUI
 import GameController
 
+// Landscape, but for a phone while a TV or monitor has the picture.
+final class MacShackDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask { PlayDisplayOrientations() }
+}
+
 @main
 struct MacShackApp: App {
+    @UIApplicationDelegateAdaptor(MacShackDelegate.self) private var delegate
     @Environment(\.scenePhase) private var scenePhase
     @State private var app = AppModel()
     @State private var pad = PadNav()

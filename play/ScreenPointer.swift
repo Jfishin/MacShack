@@ -155,20 +155,6 @@ struct PointerLook: Codable, Equatable {
         if !look.stays { perform(#selector(hide), with: nil, afterDelay: 3) }
     }
     @objc static func hide() { view.isHidden = true }
-    // Touch: where the finger is while it is down. No pointer, which would seem to jump back to wherever a finger lands.
-    static func finger(at p: CGPoint, down: Bool) {
-        guard down, let screen = PlayDisplayView() else { spot.isHidden = true; return }
-        hide()
-        let side = screen.bounds.height / 22
-        spot.frame = CGRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side)
-        spot.layer.cornerRadius = side / 2
-        spot.layer.borderWidth = side / 16
-        spot.layer.borderColor = UIColor.black.withAlphaComponent(0.35).cgColor
-        spot.backgroundColor = UIColor.white.withAlphaComponent(0.45)
-        if screen.subviews.last !== spot { screen.addSubview(spot) }
-        spot.isHidden = false
-    }
-    private static let spot = UIView()
 
     // What the device is while a screen has the picture (ScreenControls.Mode), for both apps.
     static var controls: String? {

@@ -46,17 +46,15 @@ static BOOL (*gDirectScroll)(id view, CGPoint p, CGPoint delta);
 void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScroll = fn; }
 
 // Where the pointer is on the TV or monitor, in its view's points: the host draws it (play/ScreenPointer.swift), iOS only on the device.
-// finger: 0 the pointer, 1 a finger on the device, 2 it lifts.
-static void (*gPointed)(CGPoint p, int finger);
+static void (*gPointed)(CGPoint p);
 static CGPoint gRemote;   // the pointer's place in the canvas, whichever window has it: the device's on-screen trackpad moves it on from there
-__attribute__((visibility("default"))) void ShackAppKitSetPointed(void (*fn)(CGPoint, int)) { gPointed = fn; }
+__attribute__((visibility("default"))) void ShackAppKitSetPointed(void (*fn)(CGPoint)) { gPointed = fn; }
 BOOL ShackCursorHidden(void);   // NSCursor.m
 
 @interface ShackHostView () <UIPointerInteractionDelegate> @end
 @implementation ShackHostView {
     UIView *_guestCanvas;
     __weak UIView *_display;   // the canvas is there, not here
-    int _finger;   // gPointed's, for the touch at hand
     unsigned _remoteButtons;
     CGSize _virtualSize;
     BOOL _virtualTouchActive, _right;   // _right: the pointer's secondary button holds the current click
@@ -130,20 +128,14 @@ BOOL ShackCursorHidden(void);   // NSCursor.m
 - (void)pointAt:(CGPoint)p {
     gRemote = p;
     const char *hide = getenv("SHACK_HIDE_POINTER");   // the game draws its own
-    if (gPointed && !(hide && !strcmp(hide, "1")) && (_finger || !ShackCursorHidden())) gPointed([_guestCanvas convertPoint:p toView:_display], _finger);
+    if (gPointed && !(hide && !strcmp(hide, "1")) && !ShackCursorHidden()) gPointed([_guestCanvas convertPoint:p toView:_display]);
 }
 - (NSPoint)windowPointAt:(CGPoint)p {
     if (_guestCanvas) p = ShackDisplayCanvasPoint(p, _virtualSize, self.bounds);
     if (_display) [self pointAt:p];
     return NSMakePoint(p.x, (_guestCanvas ? _virtualSize.height : self.bounds.size.height) - p.y);   // AppKit: origin bottom-left
 }
-static int FingerOf(UITouch *t) { return t.type != UITouchTypeDirect ? 0 : t.phase == UITouchPhaseEnded || t.phase == UITouchPhaseCancelled ? 2 : 1; }
-- (NSPoint)windowPoint:(UITouch *)touch {
-    _finger = FingerOf(touch);
-    NSPoint p = [self windowPointAt:[touch locationInView:self]];
-    _finger = 0;
-    return p;
-}
+- (NSPoint)windowPoint:(UITouch *)touch { return [self windowPointAt:[touch locationInView:self]]; }
 - (NSEvent *)mouseEvent:(NSEventType)t at:(CGPoint)p time:(NSTimeInterval)time {
     NSEvent *e = [NSEvent new]; e.type = t; e.window = self.nsWindow; e.windowNumber = self.nsWindow.windowNumber; e.timestamp = time;
     e.modifierFlags = NSEvent.modifierFlags; e.buttonNumber = 0; e.clickCount = 0;
@@ -152,9 +144,7 @@ static int FingerOf(UITouch *t) { return t.type != UITouchTypeDirect ? 0 : t.pha
     return e;
 }
 - (NSEvent *)mouseEvent:(NSEventType)t touch:(UITouch *)touch {
-    _finger = FingerOf(touch);
     NSEvent *e = [self mouseEvent:t at:[touch locationInView:self] time:touch.timestamp];
-    _finger = 0;
     e.clickCount = touch.tapCount;
     BOOL up = t == NSEventTypeLeftMouseUp || t == NSEventTypeRightMouseUp;
     if (_right) e.buttonNumber = 1;

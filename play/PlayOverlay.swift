@@ -22,6 +22,7 @@ final class PlayOverlayModel {
     var splashShownAt = Date.now
     var message: String?   // the splash's status line: JIT, or why the game did not start
     var islandRect: CGRect {   // as GameOverlayModel's: the island's spot, sideways, with a margin
+        if size.height > size.width { return CGRect(x: (size.width - 175) / 2, y: 0, width: 175, height: max(40, islandInset)) }   // a phone held upright
         let width = max(60, islandInset + 6), height: CGFloat = 125 + 50
         return CGRect(x: islandLeft ? 0 : size.width - width, y: (size.height - height) / 2, width: width, height: height)
     }
@@ -89,9 +90,9 @@ private final class PlayOverlayController: UIHostingController<PlayOverlayView> 
         super.viewDidLayoutSubviews()
         model.size = view.bounds.size
         model.islandLeft = view.window?.windowScene?.effectiveGeometry.interfaceOrientation != .landscapeLeft
-        if let insets = view.window?.safeAreaInsets { model.islandInset = model.islandLeft ? insets.left : insets.right }
+        if let insets = view.window?.safeAreaInsets { model.islandInset = model.size.height > model.size.width ? insets.top : model.islandLeft ? insets.left : insets.right }
     }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { PlayDisplayOrientations() }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
@@ -141,6 +142,7 @@ struct PlayOverlayView: View {
                             Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                         }
                     }
+                    .lineLimit(1).minimumScaleFactor(0.6)   // upright
                     .padding(28)
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
                 }
@@ -203,7 +205,7 @@ private struct PlayScreenSplash: View {
         guard let w = window as? PlayPassthroughWindow, let model else { return }
         let on = screen != nil
         if on, w.controls == nil {
-            let c = ScreenControls(input: AppKitInput(), touch: true)
+            let c = ScreenControls(input: AppKitInput())
             c.frame = w.bounds
             c.isHidden = model.showPanel
             w.insertSubview(c, belowSubview: w.pad)
@@ -253,7 +255,7 @@ private struct WindowsInput: ScreenInput {
     @MainActor @objc(show:over:) static func show(_ on: Bool, over view: UIView) {
         guard on != (controls != nil) else { return }
         controls?.removeFromSuperview()
-        controls = on ? ScreenControls(input: WindowsInput(), touch: true) : nil
+        controls = on ? ScreenControls(input: WindowsInput()) : nil
         guard let controls else { return }
         controls.frame = view.bounds
         view.addSubview(controls)

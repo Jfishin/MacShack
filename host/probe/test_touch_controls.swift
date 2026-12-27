@@ -23,7 +23,9 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         let left = CGPoint(x: 0.14 * 956, y: 0.55 * 440), right = CGPoint(x: 0.71 * 956, y: 0.80 * 440), dpad = CGPoint(x: 0.29 * 956, y: 0.80 * 440)
         let RT = CGPoint(x: 0.94 * 956, y: 0.10 * 440)
 
-        check(v.point(inside: A, with: nil) && !v.point(inside: CGPoint(x: 478, y: 220), with: nil), "only controls take touches")
+        check(v.point(inside: A, with: nil) && v.point(inside: CGPoint(x: 478, y: 220), with: nil), "a finger beside the controls does not reach the game")
+        v.letsTouchesBy = true
+        check(v.point(inside: A, with: nil) && !v.point(inside: CGPoint(x: 478, y: 220), with: nil), "unless it is let by")
         v.begin(1, at: A); spin(); check(pad.buttonA.isPressed, "A pressed")
         v.end(1); spin(); check(!pad.buttonA.isPressed, "A released")
 
@@ -57,6 +59,26 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         check(!press(12) && opened == 1, "over a game it opens Steam's menu, once, and is no Guide")
         TouchControlsView.steamAction = nil; TouchControlsView.steamIsGuide = false; v.layoutIfNeeded()
         check(!v.point(inside: steam, with: nil), "and it goes")
+
+        func ticks(_ what: () -> Void) -> Int { let n = TouchControlsView.ticks; what(); return TouchControlsView.ticks - n }
+        check(ticks { v.begin(20, at: X); v.move(20, to: at(X, 2, 0)) } == 1 && ticks { v.move(20, to: Y) } == 1 && ticks { v.end(20) } == 0, "a tick for X, one for Y, none for letting go")
+        check(ticks { v.begin(21, at: left) } == 1 && ticks { v.move(21, to: at(left, 40, 0)) } == 1 && ticks { v.move(21, to: at(left, 45, 5)) } == 0, "left stick: taken, then right")
+        check(ticks { v.move(21, to: at(left, 30, -33)) } == 0 && ticks { v.move(21, to: at(left, 0, -40)) } == 1 && ticks { v.move(21, to: at(left, -40, 0)) } == 1, "a diagonal is quiet, up and left tick")
+        v.end(21)
+        check(ticks { v.begin(22, at: right); v.move(22, to: at(right, 40, 0)); v.move(22, to: at(right, 0, 40)) } == 1, "right stick: only when taken")
+        v.end(22)
+
+        // A phone held upright: every control on the screen, none over another
+        v.frame = CGRect(x: 0, y: 0, width: 402, height: 766)
+        TouchControlsView.steamIsGuide = true; v.layoutIfNeeded()
+        let shown = v.subviews.filter { !$0.isHidden && $0.frame.width >= 36 }
+        for (i, a) in shown.enumerated() {
+            check(v.bounds.insetBy(dx: 4, dy: 4).contains(a.frame), "on the screen: \(a.frame)")
+            for b in shown[(i + 1)...] where abs(a.center.x - b.center.x) + abs(a.center.y - b.center.y) > 1 {
+                let gap = hypot(a.center.x - b.center.x, a.center.y - b.center.y), round = (min(a.frame.width, a.frame.height) + min(b.frame.width, b.frame.height)) / 2
+                check(!a.frame.intersects(b.frame) || gap >= round - 1, "apart: \(a.frame) \(b.frame)")
+            }
+        }
         print("touch controls ok")
 
     }

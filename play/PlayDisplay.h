@@ -15,6 +15,9 @@ void PlayDisplayStop(void);   // `moved` gets nil, and the screen is iOS's again
 // JIT is set up. About `calm` seconds without one (0.3 is enough in Play). What it found, for the report.
 NSString *PlayDisplayWait(double calm);
 UIView *_Nullable PlayDisplayView(void);
+// What the device may be turned to: a phone also upright while a screen has the picture. After `moved`, its windows are asked again.
+UIInterfaceOrientationMask PlayDisplayOrientations(void);
+void PlayDisplayLetTurn(void);   // the program's screen has its size, whatever the device's shape is
 CGSize PlayDisplayPixels(void);   // zero without one
 NSInteger PlayGameHz(void);       // of the screen the picture is on
 

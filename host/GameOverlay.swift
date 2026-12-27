@@ -22,6 +22,7 @@ final class GameOverlayModel {
     // The island's spot, sideways: its far edge sits 11 pt inside the safe area (measured: 14 pt on a 62 pt
     // inset, 11 on 59), its length is 125 pt. The button covers it from the screen edge with a margin all round.
     var islandRect: CGRect {
+        if size.height > size.width { return CGRect(x: (size.width - 175) / 2, y: 0, width: 175, height: max(40, islandInset)) }   // a phone held upright
         let width = max(60, islandInset + 6), height: CGFloat = 125 + 50
         return CGRect(x: islandLeft ? 0 : size.width - width, y: (size.height - height) / 2, width: width, height: height)
     }
@@ -109,9 +110,9 @@ private final class OverlayController: UIHostingController<AnyView> {
         model.size = view.bounds.size
         // Landscape-right puts the top of the phone, and the island, on the left.
         model.islandLeft = view.window?.windowScene?.effectiveGeometry.interfaceOrientation != .landscapeLeft
-        if let insets = view.window?.safeAreaInsets { model.islandInset = model.islandLeft ? insets.left : insets.right }
+        if let insets = view.window?.safeAreaInsets { model.islandInset = model.size.height > model.size.width ? insets.top : model.islandLeft ? insets.left : insets.right }
     }
-    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { .landscape }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask { PlayDisplayOrientations() }
     override var prefersStatusBarHidden: Bool { true }
     override var prefersHomeIndicatorAutoHidden: Bool { true }
     override var preferredScreenEdgesDeferringSystemGestures: UIRectEdge { .all }
@@ -178,6 +179,7 @@ struct GameOverlayView: View {
                     Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                 }
             }
+            .lineLimit(1).minimumScaleFactor(0.6)   // upright
             .padding(28)
             .glassEffect(.regular, in: .rect(cornerRadius: 28))
         }
@@ -225,7 +227,7 @@ enum GameOverlay {
             guard let w = window as? PassthroughWindow else { return }
             if view == nil { w.controls?.removeFromSuperview(); w.controls = nil }
             else if w.controls == nil {
-                let c = ScreenControls(input: AppKitInput(), touch: true)
+                let c = ScreenControls(input: AppKitInput())
                 c.frame = w.bounds
                 w.insertSubview(c, belowSubview: w.pad)
                 w.controls = c
@@ -237,7 +239,7 @@ enum GameOverlay {
             DispatchQueue.main.async {
                 let p = PlayDisplayPixels(), k = p.height > 1440 ? 1440 / p.height : 1
                 unsetenv("SHACK_DISPLAY_SIZE")
-                if p.width > 0 { setenv("SHACK_DISPLAY_SIZE", "\(Int(p.width * k) / 2 * 2)x\(Int(p.height * k) / 2 * 2)", 1) }
+                if p.width > 0 { PlayDisplayLetTurn(); setenv("SHACK_DISPLAY_SIZE", "\(Int(p.width * k) / 2 * 2)x\(Int(p.height * k) / 2 * 2)", 1) }
                 start()   // the log is Steam's from here
                 NSLog("[MacShack] %@, %.0fx%.0f", found, p.width, p.height)
             }
