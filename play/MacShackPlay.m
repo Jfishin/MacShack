@@ -1126,6 +1126,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     if (!fromMacShack) return;   // the home screen stays up
     started = YES;
     g_home.hidden = YES;
+    ScreenMouse.log = ^(NSString *line) { ShackPlayInputNote(line); };
     NSMutableDictionary<NSString *, NSString *> *query = [NSMutableDictionary dictionary];
     for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems)
         if (item.value) query[item.name] = item.value;

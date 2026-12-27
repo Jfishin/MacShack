@@ -47,6 +47,7 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
 
 // Where the pointer is on the TV or monitor, in its view's points: the host draws it (play/ScreenPointer.swift), iOS only on the device.
 static void (*gPointed)(CGPoint p);
+static BOOL gMouseScrolls;   // the host hears the locked mouse's scrolls itself (remote:)
 static CGPoint gRemote;   // the pointer's place in the canvas, whichever window has it: the device's on-screen trackpad moves it on from there
 __attribute__((visibility("default"))) void ShackAppKitSetPointed(void (*fn)(CGPoint)) { gPointed = fn; }
 BOOL ShackCursorHidden(void);   // NSCursor.m
@@ -152,7 +153,16 @@ BOOL ShackCursorHidden(void);   // NSCursor.m
     return e;
 }
 - (UIPointerStyle *)pointerInteraction:(UIPointerInteraction *)i styleForRegion:(UIPointerRegion *)r { return [UIPointerStyle hiddenPointerStyle]; }
+// With a TV or monitor the host locks the pointer and moves its own arrow (play/ScreenControls.swift): where UIKit has it means nothing.
+- (BOOL)pointerIsRemote { return _display && self.window.windowScene.pointerLockState.locked; }
+- (CGPoint)pointerOf:(UIGestureRecognizer *)g {
+    if (!self.pointerIsRemote) return [g locationInView:self];
+    CGRect fitted = ShackDisplayCanvasRect(_virtualSize, self.bounds);
+    CGFloat scale = fitted.size.width / _virtualSize.width;
+    return CGPointMake(fitted.origin.x + gRemote.x * scale, fitted.origin.y + gRemote.y * scale);
+}
 - (void)hover:(UIHoverGestureRecognizer *)g {
+    if (self.pointerIsRemote) return;
     if (g.state != UIGestureRecognizerStateBegan && g.state != UIGestureRecognizerStateChanged) return;
     [NSApp shack_deliver:[self mouseEvent:NSEventTypeMouseMoved at:[g locationInView:self] time:NSProcessInfo.processInfo.systemUptime]];
 }
@@ -170,7 +180,8 @@ BOOL ShackCursorHidden(void);   // NSCursor.m
 // it 1:1, keeps to the axis it starts on (a wheel's sideways drift turned Big Picture's shelves) and coasts on itself.
 // A scroll shorter than a tap's slop is cancelled, so it never clicks.
 - (void)scroll:(UIPanGestureRecognizer *)g {
-    CGPoint at = [g locationInView:self], t = [g translationInView:self];
+    if (gMouseScrolls && self.pointerIsRemote) return;
+    CGPoint at = [self pointerOf:g], t = [g translationInView:self];
     UIGestureRecognizerState s = g.state;
     if (s == UIGestureRecognizerStateBegan) {
         [self stopCoasting]; _scrolled = CGPointZero; _panAnchor = at; _panFar = 0;
@@ -265,6 +276,7 @@ static NSEventModifierFlags ModifierFlagForKeyCode(unsigned short k) {
 // looks around with it. what: 0 move by x, y points of the screen; 1 button x (0 left, 1 right), down if y; 2 scroll by x, y;
 // 3 the key with HID usage x, down if y, typing c.
 - (void)remote:(int)what x:(double)x y:(double)y character:(unichar)c {
+    if (what == 4) { gMouseScrolls = YES; return; }
     if (!_guestCanvas || !_display) return;
     if (what == 3) { [self key:ShackMacKeyCode((UIKeyboardHIDUsage)x) down:y != 0 characters:c ? [NSString stringWithCharacters:&c length:1] : @"" plain:nil time:NSProcessInfo.processInfo.systemUptime]; return; }
     CGFloat scale = _guestCanvas.transform.a ?: 1;

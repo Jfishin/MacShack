@@ -308,6 +308,7 @@ private struct WindowsSplashView: View {
 
 // A Windows game's, over its view on the device.
 private struct WindowsInput: ScreenInput {
+    var hearsMouse: Bool { true }
     func move(_ dx: CGFloat, _ dy: CGFloat) { ShackPlayRemoteMove(dx, dy) }
     func button(_ n: Int, _ down: Bool) { ShackPlayRemoteButton(n, down) }
     func scroll(_ dx: CGFloat, _ dy: CGFloat) { ShackPlayRemoteScroll(dx, dy) }

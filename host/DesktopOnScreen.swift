@@ -226,11 +226,11 @@ final class DeskControls: UIView, UIPointerInteractionDelegate {
         return CGPoint(x: p.x / max(bounds.width, 1) * area.width, y: p.y / max(bounds.height, 1) * area.height)
     }
     func pointerInteraction(_ interaction: UIPointerInteraction, styleFor region: UIPointerRegion) -> UIPointerStyle? { .hidden() }
-    @objc private func hovered(_ g: UIHoverGestureRecognizer) { if g.state == .began || g.state == .changed { stage.put(there(g.location(in: self))) } }
+    @objc private func hovered(_ g: UIHoverGestureRecognizer) { if !ScreenMouse.captured, g.state == .began || g.state == .changed { stage.put(there(g.location(in: self))) } }
     @objc private func scrolled(_ g: UIPanGestureRecognizer) {
         let t = there(g.translation(in: self))
         g.setTranslation(.zero, in: self)
-        if t != .zero { stage.scroll(t.x, t.y) }
+        if t != .zero, !(ScreenMouse.captured && ScreenMouse.scrolls) { stage.scroll(t.x, t.y) }
     }
     private var right = false
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {

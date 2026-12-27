@@ -72,7 +72,7 @@ private struct Listener: ScreenInput {
 
         for v in [t, k] as [UIView] { v.removeFromSuperview() }
         let old = Data(#"{"style":"star","size":2,"red":1,"green":0,"blue":0,"speed":1.5,"stays":true}"#.utf8)
-        if (try? JSONDecoder().decode(PointerLook.self, from: old)) != PointerLook(style: .arrow, size: 2, green: 0, blue: 0, speed: 1.5, stays: true) { failed = true; print("FAILED: a style that is gone keeps the rest") }
+        if (try? JSONDecoder().decode(PointerLook.self, from: old)) != PointerLook(style: .arrow, size: 2, green: 0, blue: 0, stays: true) { failed = true; print("FAILED: a style that is gone keeps the rest") }
         ScreenPointer.group = URL.temporaryDirectory.appending(path: UUID().uuidString)   // a player's first time
         let unseen = ScreenControls(input: Listener())
         if unseen.mode != .controller || ScreenControls.padPlugged { failed = true; print("FAILED: controls that don't show plug no pad in") }
@@ -89,6 +89,16 @@ private struct Listener: ScreenInput {
             for m in ScreenControls.Mode.allCases { c.show(m); c.layoutIfNeeded(); wait(0.05); shot(c, "\(m.rawValue)-\(Int(size.width))") }
             c.removeFromSuperview()
         }
+        // The mouse for the screen: every window's controller asks iOS to lock the pointer, and only then.
+        for c in [UIViewController(), UIHostingController(rootView: EmptyView())] as [UIViewController] {
+            ScreenMouse.patch(type(of: c)); ScreenMouse.patch(type(of: c))
+            let before = c.prefersPointerLocked
+            ScreenMouse.wanted = true
+            let on = c.prefersPointerLocked && c.childViewControllerForPointerLock == nil
+            ScreenMouse.wanted = false
+            if before || !on || c.prefersPointerLocked { failed = true; print("FAILED: the pointer's lock, \(type(of: c))") }
+        }
+        if abs(ScreenMouse.gain(0, across: 2) - 1.4) > 0.001 || abs(ScreenMouse.gain(100, across: 2) - 4.4) > 0.001 { failed = true; print("FAILED: the mouse's speed") }
         // A tap on the controls' window must not take the hardware keyboard from Steam's.
         w.makeKeyAndVisible()
         let over = ControlsWindow(frame: w.bounds)

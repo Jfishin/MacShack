@@ -48,7 +48,7 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
     private var gain: CGFloat { (PlayDisplayView()?.bounds.width ?? 0) / max(bounds.width, 1) }
 
     @objc private func hovered(_ g: UIHoverGestureRecognizer) {
-        guard g.state == .began || g.state == .changed, let area = PlayDisplayView()?.bounds, bounds.width > 0 else { return }
+        guard !ScreenMouse.captured, g.state == .began || g.state == .changed, let area = PlayDisplayView()?.bounds, bounds.width > 0 else { return }
         let p = g.location(in: self)
         put(CGPoint(x: p.x / bounds.width * area.width, y: p.y / bounds.height * area.height))
     }
@@ -56,6 +56,7 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
     @objc private func scrolled(_ g: UIPanGestureRecognizer) {
         let t = g.translation(in: self)
         g.setTranslation(.zero, in: self)
+        guard !(ScreenMouse.captured && ScreenMouse.scrolls) else { return }
         scroll(at, CGPoint(x: -t.x * gain, y: -t.y * gain))
     }
     @objc fileprivate func tapped() { click(at) }

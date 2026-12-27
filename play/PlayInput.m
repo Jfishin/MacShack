@@ -49,6 +49,7 @@ void ShackPlayHardwareInputUsed(BOOL used) {
     [NSNotificationCenter.defaultCenter postNotificationName:ShackPlayHardwareInputChanged object:nil];
 }
 
+static CGPoint gSpot = {0.5, 0.5};
 // Pointer events by kind, noted once a second while there are any.
 static unsigned gAbsolute, gRelative, gWheel;
 static void countNote(void) {
@@ -56,7 +57,7 @@ static void countNote(void) {
     CFAbsoluteTime now = CFAbsoluteTimeGetCurrent();
     if (now - last < 1 || !(gAbsolute | gRelative | gWheel)) return;
     last = now;
-    ShackPlayInputNote([NSString stringWithFormat:@"pointer: %u absolute moves, %u relative, %u wheel notches", gAbsolute, gRelative, gWheel]);
+    ShackPlayInputNote([NSString stringWithFormat:@"pointer: %u absolute moves, %u relative, %u wheel notches, at %.2f %.2f%@", gAbsolute, gRelative, gWheel, gSpot.x, gSpot.y, ScreenMouse.captured ? @" (captured)" : @""]);
     gAbsolute = gRelative = gWheel = 0;
 }
 
@@ -75,7 +76,6 @@ static void releaseAll(void) {
 }
 
 // Where the pointer is in the program's picture, 0...1, and to the program. On a TV or monitor MacShack draws it, unless the program hides its own.
-static CGPoint gSpot = {0.5, 0.5};
 static BOOL gCursorShown = YES;   // as of the last tick
 static void pointTo(CGPoint spot, CGSize screen) {
     gSpot = CGPointMake(fmin(fmax(spot.x, 0), 1), fmin(fmax(spot.y, 0), 1));
@@ -163,19 +163,20 @@ static void attachMouse(GCMouse *mouse) {
     // keeps coming at the screen's edges); +y is up, Windows' is down.
     m.mouseMovedHandler = ^(GCMouseInput *input, float dx, float dy) {
         if (gActive) ShackPlayHardwareInputUsed(YES);
-        if (!gActive || !gLocked) return;
-        moveRaw(dx, -dy);
+        if (!gActive) return;
+        if (gLocked) moveRaw(dx, -dy); else [ScreenMouse movedX:dx y:-dy];   // on a TV or monitor: the arrow there
     };
     // Locked, UIKit sends no pointer touches: the buttons and the wheel come from here. Unlocked they come from the
     // game view's own events (ShackPlayInputPointerTouch, the scroll recogniser), which carry where the pointer is.
     GCControllerButtonValueChangedHandler button = ^(GCControllerButtonInput *b, float value, BOOL pressed) {
-        if (gActive && gLocked) setButtons(mouseButtons(m));
+        if (gActive && (gLocked || ScreenMouse.captured)) setButtons(mouseButtons(m));
     };
     m.leftButton.pressedChangedHandler = button;
     m.rightButton.pressedChangedHandler = button;
     m.middleButton.pressedChangedHandler = button;
     m.scroll.valueChangedHandler = ^(GCControllerDirectionPad *pad, float first, float second) {
-        if (gActive && gLocked) scroll(second, -first);   // GCMouse: the wheel is the first value, negative away from the user
+        if (ScreenMouse.captured) [ScreenMouse scrolledX:first y:second];
+        if (gActive && (gLocked || ScreenMouse.captured)) scroll(second, -first);   // GCMouse: the wheel is the first value, negative away from the user
     };
 }
 
@@ -186,10 +187,10 @@ static void attachMouse(GCMouse *mouse) {
     // Only while the pointer is over the view: as a hover ends (the pointer locks, leaves) UIKit reports 0,0.
     if (!gActive || (hover.state != UIGestureRecognizerStateBegan && hover.state != UIGestureRecognizerStateChanged)) return;
     ShackPlayHardwareInputUsed(YES);
-    if (!gLocked) moveTo([hover locationInView:gView]);
+    if (!gLocked && !ScreenMouse.captured) moveTo([hover locationInView:gView]);
 }
 - (void)scroll:(UIPanGestureRecognizer *)pan {
-    if (!gActive || gLocked) return;
+    if (!gActive || gLocked || (ScreenMouse.captured && ScreenMouse.scrolls)) return;
     CGPoint t = [pan translationInView:gView];
     [pan setTranslation:CGPointZero inView:gView];
     scroll(-t.x / 40, t.y / 40);   // 40 points of scrolling to a notch; content follows the fingers
@@ -230,7 +231,8 @@ static void attachMouse(GCMouse *mouse) {
     gCarryX = gCarryY = 0;
     [gView.window.rootViewController setNeedsUpdateOfPrefersPointerLocked];
     // The program shows its cursor again: back to where the iPad's pointer is (camera look left Wine's anywhere).
-    if (!lock && gPointerKnown) moveTo(gPointer);
+    if (!lock && PlayDisplayView()) { pointTo(gSpot, MadeiraEngineScreen()); drawPointer(); }   // there: where the arrow was
+    else if (!lock && gPointerKnown) moveTo(gPointer);
 
     ShackPlayInputNote([NSString stringWithFormat:@"the program %@ its cursor: pointer lock %@", lock ? @"hides" : @"shows", lock ? @"asked for" : @"given up"]);
 }
@@ -245,7 +247,7 @@ static void attachMouse(GCMouse *mouse) {
 @end
 
 void ShackPlayInputPointerTouch(UITouch *touch, UIEventButtonMask buttons) {
-    if (!gActive || gLocked) return;
+    if (!gActive || gLocked || ScreenMouse.captured) return;
     moveTo([touch locationInView:gView]);   // before the button: the click lands where the pointer is
     BOOL ended = touch.phase == UITouchPhaseEnded || touch.phase == UITouchPhaseCancelled;
     setButtons(ended ? 0 : ((buttons & UIEventButtonMaskPrimary ? 1 : 0) | (buttons & UIEventButtonMaskSecondary ? 2 : 0) |
