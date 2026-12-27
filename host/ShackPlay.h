@@ -101,6 +101,9 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
 // Keeps MacShack running in the background with no program out: iOS ends it within seconds otherwise, and with it a
 // launch silent Steam is on, or the saves Steam uploads after a game.
 void ShackPlayHold(BOOL on);
+// Steam runs in this process: until it quits, MacShack goes on while another app is in front. Suspended with Steam, it is
+// killed (0xdead10cc: Steam holds file locks then), and the player comes back to a MacShack that starts from the beginning.
+void ShackPlaySteamStarted(void);
 // The screen doesn't sleep while anyone here wants it on: what ends first doesn't let it sleep under the others. Main thread.
 void ShackKeepScreenOn(BOOL on, NSString *who);
 // A program that this MacShack started is out in MacShack Play. Any thread.

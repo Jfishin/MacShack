@@ -144,6 +144,8 @@ static void *fileCall(const char *name) { return !strcmp(name, "open") ? ShackHo
                      arrayByAddingObjectsFromArray:[extra filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"SELF != '--shack-watch'"]]];
     ShackWatchStart([extra containsObject:@"--shack-watch"]);
     NSLog(@"[MacShack] args %@", [args componentsJoinedByString:@" "]);
-    return ShackStartGuest(codePath, exePath, args, nil, NULL, error);
+    if (!ShackStartGuest(codePath, exePath, args, nil, NULL, error)) return NO;
+    ShackPlaySteamStarted();
+    return YES;
 }
 @end

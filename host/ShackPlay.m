@@ -24,6 +24,7 @@ static NSMutableArray<NSString *> *g_report;
 static CFAbsoluteTime g_start, g_awayAt;
 static BOOL g_returned;            // Play's report merged for this program
 static BOOL g_held;               // ShackPlayHold: silence without a program
+static BOOL g_steam, g_behind;    // Steam runs in this process; another app is in front of MacShack
 static NSURL *g_group;
 static NSString *g_mode = @"run";
 static _Atomic BOOL g_running;     // a program is out in MacShack Play
@@ -83,7 +84,9 @@ static void startSilence(void) {
         else NSLog(@"[MacShack] keep-alive audio: %@", said);   // no program: no report to write it in
     });
 }
-static void stopSilence(void) { if (!g_running && !g_held) ShackSilenceStop(); }   // it may be suspended again, once nothing needs it
+static void stopSilence(void) {   // it may be suspended again, once nothing needs it
+    if (!g_running && !g_held && !(g_steam && g_behind)) ShackSilenceStop();
+}
 
 // The program's end, reported once: Play's own Exited, or Play's process gone without one (-1).
 static void finish(int status) {
@@ -169,7 +172,19 @@ static void observe(void) {   // main queue
         atomic_store(&g_state, UIApplicationStateActive);
         dispatch_async(g_queue, ^{
             if (g_awayAt && !g_returned) { g_returned = YES; back(); }
+            g_behind = NO;
+            stopSilence();
         });
+    }];
+    // At the last moment in front: iOS starts no sound for an app that is in the background already.
+    [center addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+        dispatch_async(g_queue, ^{
+            g_behind = YES;
+            if (g_steam) startSilence();
+        });
+    }];
+    [center addObserverForName:@"ShackGuestExited" object:nil queue:nil usingBlock:^(NSNotification *n) {   // Steam quit
+        dispatch_async(g_queue, ^{ g_steam = NO; stopSilence(); });
     }];
     atomic_store(&g_state, UIApplication.sharedApplication.applicationState);
 }
@@ -268,6 +283,14 @@ void ShackPlayHold(BOOL on) {
     dispatch_async(g_queue, ^{
         g_held = on;
         if (on) startSilence(); else stopSilence();
+    });
+}
+
+void ShackPlaySteamStarted(void) {
+    setUp();
+    dispatch_async(g_queue, ^{
+        g_steam = YES;
+        if (g_behind) startSilence();
     });
 }
 

@@ -20,6 +20,9 @@ Install and play from Steam Big Picture as on a Mac, with cloud saves and achiev
 on your device the first time they start; Intel games are translated as they run. To skip Big Picture, [pin a
 game](desktop.md#pin-a-game-skip-big-picture) to the desktop.
 
+Steam stays open while you use another app, so you come back to where you were. That uses some battery: quit Steam when you
+are done playing.
+
 ## Local Games
 
 For games you own that come from neither Steam nor Heroic, from itch.io for example. Tap **+** and pick a Windows `.exe`,
