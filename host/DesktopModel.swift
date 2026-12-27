@@ -238,6 +238,7 @@ final class ShellSettings {
         menuScale = min(max(defaults.object(forKey: "menuBar.scale") as? Double ?? 1, Self.menuScales.lowerBound), Self.menuScales.upperBound)
         menuBackground = defaults.bool(forKey: "menuBar.background")
         pinsFree = defaults.bool(forKey: "desktop.pins.free")
+        onScreen = defaults.object(forKey: "desktop.onScreen") as? Bool ?? true
         mode = .desktop
         mode = startMode
     }
@@ -259,6 +260,7 @@ final class ShellSettings {
     }
     var menuBackground: Bool { didSet { defaults.set(menuBackground, forKey: "menuBar.background") } }
     var pinsFree: Bool { didSet { defaults.set(pinsFree, forKey: "desktop.pins.free") } }   // pins anywhere, else on the grid
+    var onScreen: Bool { didSet { defaults.set(onScreen, forKey: "desktop.onScreen") } }   // on a TV or monitor, while one is connected
     var picture: DeskPicture { didSet { defaults.set(picture.rawValue, forKey: "desktop.picture") } }
     var ownPicture: String? { didSet { defaults.set(ownPicture, forKey: "desktop.ownPicture") } }   // one of DesktopPicture's, over `picture`
     var iconStamp = 0   // bumped when a dock icon of yours changes, so the dock reads them again (not saved)

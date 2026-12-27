@@ -391,8 +391,12 @@ struct DeskBackground: View {
 struct Wallpaper: View {
     private let logo = UIImage(named: "ShackLogo")
     var picture: DeskPicture = .midnight
+    @Environment(\.onMonitor) private var onMonitor
 
     var body: some View {
+        if onMonitor { field } else { field.drawingGroup() }   // flattened, it is cut to the device's size
+    }
+    private var field: some View {
         GeometryReader { g in
             let w = g.size.width, h = g.size.height
             ZStack {
@@ -416,9 +420,9 @@ struct Wallpaper: View {
             }
         }
         .ignoresSafeArea()
-        .drawingGroup()
     }
 }
+extension EnvironmentValues { @Entry var onMonitor = false }   // the desktop is on a TV or monitor (DesktopOnScreen.swift)
 
 // The top line: the ◆ menu (a shack), the front window's name (on iPad a menu: its size, full screen, minimize,
 // close), then controller, battery and clock on the right.

@@ -79,6 +79,7 @@ or iOS kills dyld on a cached invalid page.
 | The desktop's Files browser: listing, links, places, prefixes, sizes, previews | `swiftc -parse-as-library host/FilesModel.swift host/probe/test_files_model.swift -o /tmp/t && /tmp/t` (expect `files model ok`) |
 | Games and folders pinned to the desktop: Steam's manifests, Local Games, keeping them, layout | header of `host/probe/test_desktop_pins.swift` (expect `desktop pins ok`) |
 | MacShack's desktop (iOS simulator preview) | header of `host/probe/test_desktop.swift` |
+| MacShack's desktop on a TV or monitor: clicks, drags, scrolling and typing there, lending the screen to Steam, Heroic and games (simulator) | header of `host/probe/test_desktop_on_screen.swift` (expect `desktop on screen ok`) |
 | Desktop OpenGL on ES 3 (iOS simulator): vertex attributes, color masks, queries, BGRA uploads, surface size, render targets, texture parameters, several shaders of one stage | headers of `host/probe/test_gl_attribs.m`, `test_gl_colormask.m`, `test_gl_queries.m`, `test_gl_repack.m`, `test_gl_surface.m`, `test_gl_targets.m`, `test_gl_texparams.m` (expect `gl <name> ok` from each) and `test_glsl_link.m` (expect `glsl link ok`) |
 
 ### Local Games

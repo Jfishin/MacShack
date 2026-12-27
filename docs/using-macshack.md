@@ -108,7 +108,10 @@ More on that screen:
 - Disconnected, the game goes on, on the device.
 - A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games draw at most
   1440 lines, Windows games in Local Games about 1080 and those from Steam or Heroic about 720.
-- Big Picture and Heroic fill it too, and hand it to the game they start. MacShack's own desktop stays on the device.
+- Big Picture and Heroic fill it too, and hand it to the game they start.
+- MacShack's desktop fills it as well, with the same controls on the device. A two-finger tap is a long press, for menus. Questions,
+  Files and Photos open on the device. **Use Desktop Here** in the bar brings it back for now; **Show the desktop there** in
+  Settings > Desktop & Dock turns it off, and the screen then shows what the device does.
 - A trackpad or mouse connected to the device moves the pointer there too. Heroic takes clicks, scrolling and typing; for a
   sign-in that won't, tap **Use Heroic Here**, then **Show on Connected Screen**.
 

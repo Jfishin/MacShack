@@ -1,5 +1,12 @@
 #import "PlayDisplay.h"
 
+// Never key: keyboard and pads stay with the device's window, also when MacShack's desktop there is clicked.
+@interface PlayDisplayWindow : UIWindow
+@end
+@implementation PlayDisplayWindow
+- (BOOL)canBecomeKeyWindow { return NO; }
+@end
+
 static UIWindow *gWindow;   // on the screen
 static void (^gMoved)(UIView *);
 static id gRegistration;
@@ -8,11 +15,19 @@ static BOOL gIdle;   // idleTimerDisabled before
 static BOOL gAway;   // another app has the screen: the picture waits in gWindow, or it would show on the device first when this app is back
 
 static BOOL gTurns;
+static void (^gKept)(UIView *);   // PlayDisplayKeep's
+static UIViewController *gKeeper;
+static BOOL gBorrowed;
 static void askTurn(void) {
     for (UIWindow *w in ShackDeviceScene().windows) [w.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
 }
 
+#ifdef PLAY_DISPLAY_TEST   // the simulator offers apps no such screen: a view of the check's (host/probe/test_desktop_on_screen.swift)
+static UIView *gTest;
+UIView *PlayDisplayView(void) { return gWindow ? gTest : nil; }
+#else
 UIView *PlayDisplayView(void) { return gWindow.rootViewController.view; }
+#endif
 CGSize PlayDisplayPixels(void) { UIScreen *s = ShackDisplayScene().screen; return s ? s.nativeBounds.size : CGSizeZero; }
 NSInteger PlayGameHz(void) { return ShackGameScreen().maximumFramesPerSecond; }
 
@@ -47,10 +62,10 @@ static void leave(void) {
         gMoved(PlayDisplayView());   // its size or rate may be another now
         return;
     }
-    gWindow = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
+    gWindow = [[PlayDisplayWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     gWindow.rootViewController = [UIViewController new];
     gWindow.rootViewController.view.backgroundColor = UIColor.blackColor;
-    gWindow.hidden = NO;   // never key: keyboard and pads stay with the device's window
+    gWindow.hidden = NO;
     gIdle = UIApplication.sharedApplication.idleTimerDisabled;
     UIApplication.sharedApplication.idleTimerDisabled = YES;   // nobody touches the device now, and its lock ends the picture
     gMoved(PlayDisplayView());
@@ -70,8 +85,21 @@ static void leave(void) {
 }
 @end
 
+static void give(void (^to)(UIView *)) {   // the screen stays up
+    if (gWindow && gMoved) gMoved(nil);
+    gTurns = NO;
+    gMoved = to;
+    if (gWindow) gMoved(PlayDisplayView());
+    askTurn();
+}
+
 void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
-    if (gRegistration) return;
+    if (gRegistration) {
+        if (!gKept || gBorrowed) return;
+        gBorrowed = YES;
+        give([moved copy]);
+        return;
+    }
     gMoved = [moved copy];
     gController = controller;
     static dispatch_once_t once;
@@ -82,6 +110,10 @@ void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
             });
         }];
     });
+#ifdef PLAY_DISPLAY_TEST
+    gRegistration = @"test";
+    return;
+#endif
     if (@available(iOS 27.0, *)) {
         UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:@"Display" sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive];
         c.delegateClass = PlayDisplaySceneDelegate.class;
@@ -90,11 +122,27 @@ void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
 }
 
 void PlayDisplayStop(void) {
+    BOOL kept = gKept && gController == gKeeper;
+    if (kept && !gBorrowed) return;   // nobody else has it
+    gBorrowed = NO;
+    if (kept) { give(gKept); return; }
     leave();
     gTurns = NO;
     gMoved = nil;
+#ifndef PLAY_DISPLAY_TEST
     if (@available(iOS 27.0, *)) if (gRegistration) [gController unregisterSceneAccessory:gRegistration];
+#endif
     gRegistration = nil;
+    if (gKept) PlayDisplayStart(gKeeper, gKept);
+}
+
+void PlayDisplayKeep(UIViewController *controller, void (^moved)(UIView *)) {
+    BOOL idle = !gBorrowed && (!gRegistration || gController == gKeeper);
+    gKept = nil;
+    if (idle) PlayDisplayStop();
+    gKept = [moved copy];
+    gKeeper = controller;
+    if (idle && gKept) PlayDisplayStart(controller, gKept);
 }
 
 // iOS offers the screen only to an app in front, and says nothing before (neither the registration nor UIScreen.captured, iPad
@@ -117,3 +165,12 @@ NSString *PlayDisplayWait(double calm) {
     }
     return [NSString stringWithFormat:@"external screen %@ (%.2f s)", up ? @"up" : @"none", now - start];
 }
+
+#ifdef PLAY_DISPLAY_TEST
+void PlayDisplayTest(UIView *view) {
+    if (!view) { leave(); return; }
+    gTest = view;
+    gWindow = view.window;
+    if (gMoved) gMoved(view);
+}
+#endif

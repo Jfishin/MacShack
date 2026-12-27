@@ -255,6 +255,11 @@ struct DesktopDockPane: View {
             LabeledContent("Size") { Slider(value: $shell.menuScale, in: ShellSettings.menuScales).frame(maxWidth: 240) }
             Toggle("Show menu bar background", isOn: $shell.menuBackground)
         }
+        Section {
+            Toggle("Show the desktop there", isOn: $shell.onScreen)
+        } header: { Text("TV or monitor") } footer: {
+            Text("The desktop fills the connected screen, and this device becomes its controls. Off: that screen shows what this one does. Needs iOS or iPadOS 27.")
+        }
         Section("Start") {
             Picker("When MacShack opens", selection: $shell.startIn) {
                 Text("Desktop").tag(StartChoice.desktop)

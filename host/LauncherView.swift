@@ -8,7 +8,10 @@ import GameController
 struct LauncherView: View {
     @Environment(AppModel.self) private var app
     @Environment(ShellSettings.self) private var shell
+    @Environment(PadNav.self) private var pad
+    @Environment(Appearance.self) private var look
     @Environment(\.scenePhase) private var scenePhase
+    private let display = DeskDisplay.shared   // a TV or monitor for the desktop
     @State private var page: Page?
     @State private var desk = LauncherView.newDesk()   // here, so the windows are still there when Steam or Heroic gives the screen back
     @State private var status = LauncherView.menuStatus()
@@ -41,24 +44,19 @@ struct LauncherView: View {
                     // "Starting Steam…". The desktop or first screen (pictures, glass, window contents) is let go before
                     // Steam takes the screen, so games get that memory; `desk` keeps where the windows were.
                     if app.steamOnScreen {
-                        if let game = app.silentGame {   // a pinned game: Steam has no screen of its own
-                            SilentSteamScreen(title: game.title, text: game.text, playing: game.playing, quitting: quitter.quitting && !app.handingOver,
-                                              stuck: quitter.showForceQuit, opening: app.handingOver, openNow: app.canOpenNow ? { app.canOpenNow = false } : nil,
-                                              quit: { app.stopFollowing(); quitter.quit() }, forceQuit: quitter.forceQuit)
-                        } else {
-                            SteamStarting()
-                        }
+                        starting.background { if let view = display.view { DeskOnMonitor(screen: view, content: there(starting)) } }
+                    } else if shell.mode == .desktop, let view = display.view, !display.here {
+                        DeskOnMonitor(screen: view, press: { pad.dispatch($0) }, useHere: { display.here = true }, content: there(desktop))
+                            .ignoresSafeArea()
+                            .statusBarHidden()
+                            .persistentSystemOverlays(.hidden)
+                            .defersSystemGestures(on: .all)
                     } else if shell.mode == .desktop {
-                        DesktopScreen(state: desk, status: status, notice: Binding { app.error } set: { app.error = $0 },
-                                      launch: launch, play: play) { window in
-                            switch window {
-                            case .games: LocalGamesWindow()
-                            // equatable: a window drag redraws the desktop, not the Settings panes (they read files)
-                            case .settings: DesktopSettings(pane: $desk.pane, setUpSteam: { setupMode = $0 }).equatable()
-                            default: EmptyView()
+                        desktop.overlay(alignment: .top) {
+                            if display.view != nil {
+                                Button("Show on Connected Screen") { display.here = false }.buttonStyle(.glass).controlSize(.small).padding(.top, 4)
                             }
                         }
-                        .environment(\.unthemed, true)
                     } else {
                         LauncherScreen(steamReady: AppModel.steamClientReady, heroicReady: HeroicKit.installedDir != nil,
                                        bigPicture: { launch(.steam) }, heroic: { launch(.heroic) }, localGames: { page = .games }, settings: { page = .settings },
@@ -101,6 +99,7 @@ struct LauncherView: View {
             }
             app.openPage = nil
         }
+        .onChange(of: wantsScreen, initial: true) { _, on in display.keep(on) }
         .onChange(of: app.scans) { _, n in desk.scans = n }
         // The external drives: looked for while MacShack is in front; Files and the pins show what is found (DesktopState).
         .task(id: scenePhase) { if scenePhase == .active { await app.watchDrive() } }
@@ -127,6 +126,36 @@ struct LauncherView: View {
                 .preferredColorScheme(.dark)
         }
     }
+
+    // MARK: What the first screen is made of, here or on a TV or monitor
+
+    private var desktop: some View {
+        DesktopScreen(state: desk, status: status, notice: Binding { app.error } set: { app.error = $0 },
+                      launch: launch, play: play) { window in
+            switch window {
+            case .games: LocalGamesWindow()
+            // equatable: a window drag redraws the desktop, not the Settings panes (they read files)
+            case .settings: DesktopSettings(pane: $desk.pane, setUpSteam: { setupMode = $0 }).equatable()
+            default: EmptyView()
+            }
+        }
+        .environment(\.unthemed, true)
+    }
+    @ViewBuilder private var starting: some View {
+        if let game = app.silentGame {   // a pinned game: Steam has no screen of its own
+            SilentSteamScreen(title: game.title, text: game.text, playing: game.playing, quitting: quitter.quitting && !app.handingOver,
+                              stuck: quitter.showForceQuit, opening: app.handingOver, openNow: app.canOpenNow ? { app.canOpenNow = false } : nil,
+                              quit: { app.stopFollowing(); quitter.quit() }, forceQuit: quitter.forceQuit)
+        } else {
+            SteamStarting()
+        }
+    }
+    // That screen's views are not under this one, so they are given MacShackApp's objects again.
+    private func there(_ content: some View) -> some View {
+        content.environment(app).environment(pad).environment(look).environment(shell).tint(look.accent)
+            .environment(\.padActive, setupMode == nil)
+    }
+    private var wantsScreen: Bool { shell.mode == .desktop && shell.onScreen && (page == nil || page == .heroic) }
 
     // iPadOS 27 draws MacShack on its side over the whole screen of an iPad held upright, but leaves it a small window's 10
     // points at the top. The status bar is 32 high there: the clock lay on Close and the battery on +. A small window reports

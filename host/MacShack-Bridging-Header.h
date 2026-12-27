@@ -11,6 +11,7 @@
 #import "ShackSteamClient.h"
 #import "ShackSteamSilent.h"
 #import "ShackTouchPad.h"
+#import "ShackRemoteTouch.h"
 #import "ShackHooks.h"
 #import "ShackPlay.h"
 #import "ShackDrive.h"
