@@ -92,6 +92,7 @@ struct CompatibilityPanel: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     @Environment(PadNav.self) private var pad
+    @Environment(\.unthemed) private var onDesktop
     let name: String
     @State private var engine = ""
     @State private var options = ""
@@ -153,6 +154,9 @@ struct CompatibilityPanel: View {
             .padding(16)
         }
         .presentationBackground(.clear)
+        // The desktop's menu bar still shows around the panel, and a full-screen cover decides for itself: no iPadOS clock over it.
+        .statusBarHidden(onDesktop)
+        .persistentSystemOverlays(onDesktop ? .hidden : .automatic)
         .onAppear { engine = WindowsSettings.engine(name); options = WindowsSettings.options(name) }
         .padHandler { press in   // kept as it was when the panel opened (PadNav): what is set now is read at each press
             let fields = self.sections.flatMap(\.fields)

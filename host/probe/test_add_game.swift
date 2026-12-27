@@ -84,6 +84,7 @@ import SwiftUI
         await driving()
         settings()
         await controller()
+        await statusBar()
     }
 
     // MARK: +
@@ -457,6 +458,20 @@ import SwiftUI
         expect(WindowsSettings.options("Old") == "", "back to the defaults")
         WindowsSettings.forget("Old")
         expect(UserDefaults.standard.string(forKey: "winOptions.Old") == nil && WindowsSettings.options("Old") == "", "forgotten")
+    }
+
+    /// The Compatibility panel over the desktop, which has a menu bar of its own: no iPadOS clock and battery on top of it.
+    @MainActor static func statusBar() async {
+        for onDesktop in [true, false] {
+            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 600))
+            let host = UIHostingController(rootView: CompatibilityPanel(name: "Bar").environment(app).environment(PadNav()).environment(\.unthemed, onDesktop))
+            window.rootViewController = host
+            window.isHidden = false
+            window.layoutIfNeeded()
+            try? await Task.sleep(for: .milliseconds(300))
+            expect(host.prefersStatusBarHidden == onDesktop, "status bar hidden: \(host.prefersStatusBarHidden), on the desktop: \(onDesktop)")
+            window.isHidden = true
+        }
     }
 
     /// A controller in the Compatibility panel itself: every press works on what is set by then, not on what was set as it opened.
