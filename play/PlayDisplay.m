@@ -5,6 +5,7 @@
 @end
 @implementation PlayDisplayWindow
 - (BOOL)canBecomeKeyWindow { return NO; }
+- (BOOL)_usesWindowServerHitTesting { return YES; }   // UIKit's: a touch for this window (host/ShackRemoteTouch.m) is not looked up among the device's
 @end
 
 static UIWindow *gWindow;   // on the screen
@@ -167,6 +168,7 @@ NSString *PlayDisplayWait(double calm) {
 }
 
 #ifdef PLAY_DISPLAY_TEST
+UIWindow *PlayDisplayTestWindow(UIWindowScene *scene) { return [[PlayDisplayWindow alloc] initWithWindowScene:scene]; }
 void PlayDisplayTest(UIView *view) {
     if (!view) { leave(); return; }
     gTest = view;

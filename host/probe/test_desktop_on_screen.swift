@@ -49,7 +49,8 @@ struct DeskOnScreenCheck: App {
         func expect(_ v: Bool, _ what: String) { print(v ? "ok   \(what)" : "FAILED \(what)"); if !v { ok = false } }
         func wait(_ s: Double) async { try? await Task.sleep(for: .seconds(s)) }
         let scene = ShackDeviceScene()!, main = scene.windows[0]
-        let fake = ControlsWindow(windowScene: scene); fake.windowLevel = .normal + 2; fake.rootViewController = UIViewController(); fake.isHidden = false
+        let fake = PlayDisplayTestWindow(scene); fake.windowLevel = .normal - 1;   // under the device's: touches must come by window, not by place
+         fake.rootViewController = UIViewController(); fake.isHidden = false
         let tv = UIView(frame: CGRect(x: 0, y: 0, width: 1920, height: 1920 * fake.bounds.height / fake.bounds.width))
         tv.backgroundColor = .black; tv.clipsToBounds = true
         let k = fake.bounds.width / 1920
@@ -67,10 +68,12 @@ struct DeskOnScreenCheck: App {
         guard let controls = find(main, DeskControls.self) else { print("FAILED no controls"); return }
         let stage = controls.stage
         expect(find(controls, ScreenControls.self) != nil && !tv.subviews.isEmpty, "the desktop is there, the controls are here")
-        func click(_ p: CGPoint) async { stage.put(p); stage.button(0, true); await wait(0.06); stage.button(0, false); await wait(0.5) }
+        let z = max(1, tv.bounds.height / 900)   // the desktop's points are larger there (DeskStage)
+        func place(_ p: CGPoint) { stage.put(CGPoint(x: p.x * z, y: p.y * z)) }
+        func click(_ p: CGPoint) async { place(p); stage.button(0, true); await wait(0.06); stage.button(0, false); await wait(0.5) }
         func drag(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) async {
-            stage.put(p); stage.button(0, true)
-            for _ in 0..<10 { await wait(0.016); stage.move(dx / 10, dy / 10) }
+            place(p); stage.button(0, true)
+            for _ in 0..<10 { await wait(0.016); stage.move(dx * z / 10, dy * z / 10) }
             await wait(0.05); stage.button(0, false); await wait(0.4)
         }
         desk.open(.games)
@@ -100,7 +103,7 @@ struct DeskOnScreenCheck: App {
         await wait(0.8)
         let s = desk.stack.frontWindow!.frame
         func scroller(_ v: UIView) -> [UIScrollView] { (v as? UIScrollView).map { [$0] } ?? v.subviews.flatMap(scroller) }
-        stage.put(CGPoint(x: s.maxX - s.width * 0.3, y: s.midY))
+        place(CGPoint(x: s.maxX - s.width * 0.3, y: s.midY))
         let y0 = scroller(tv).map(\.contentOffset.y)
         for _ in 0..<12 { stage.scroll(0, -12); await wait(0.016) }
         await wait(0.6)

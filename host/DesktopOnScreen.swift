@@ -118,7 +118,20 @@ final class DeskStage: NSObject, ScreenInput {
         area.addSubview(host.view)
         host.didMove(toParent: root)
         put(CGPoint(x: screen.bounds.midX, y: screen.bounds.midY))
+        // --desk-click x,y (0 to 1 of that screen): a click there after a moment, to see from the Mac that they arrive.
+        let args = ProcessInfo.processInfo.arguments
+        if let i = args.firstIndex(of: "--desk-click"), i + 1 < args.count, !Self.clicked {
+            Self.clicked = true
+            let p = args[i + 1].split(separator: ",").compactMap { Double($0) }
+            guard p.count == 2 else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
+                put(CGPoint(x: area.bounds.width * p[0], y: area.bounds.height * p[1]))
+                button(0, true)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { self.button(0, false) }
+            }
+        }
     }
+    private static var clicked = false
     func leave() {
         letGo()
         area.endEditing(true)
