@@ -17,8 +17,8 @@ Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
 ---
  app/Madeira/IOSDisplayShim.m        | 36 ++++++++++++++++++++--
  build/ntdll-unix/virtual_ios.c      | 59 ++++++++++++++++++++++++++++++++++++-
- build/ntdll-unix/wg_parser_av_ios.c | 12 ++++++--
- 3 files changed, 102 insertions(+), 5 deletions(-)
+ build/ntdll-unix/wg_parser_av_ios.c | 15 ++++++++--
+ 3 files changed, 105 insertions(+), 5 deletions(-)
 
 diff --git a/app/Madeira/IOSDisplayShim.m b/app/Madeira/IOSDisplayShim.m
 index 71d4763..d7eda88 100644
@@ -163,7 +163,7 @@ index 45b848b..4c0decf 100644
              funcs64 = (const void *)dxmt_winemetal_unix_call_funcs;
              funcs_wow64 = (const void *)dxmt_winemetal_unix_call_wow64_funcs;
 diff --git a/build/ntdll-unix/wg_parser_av_ios.c b/build/ntdll-unix/wg_parser_av_ios.c
-index 3ca4206..952dfd8 100644
+index 3ca4206..42d0c74 100644
 --- a/build/ntdll-unix/wg_parser_av_ios.c
 +++ b/build/ntdll-unix/wg_parser_av_ios.c
 @@ -3050,7 +3050,14 @@ static int mav_get_buffer( struct mav_parser *p, int stream, struct mav_buffer *
@@ -182,7 +182,7 @@ index 3ca4206..952dfd8 100644
          for (i = 0; i < p->stream_count; i++)
          {
              p->streams[i]->reader = pthread_self();
-@@ -3060,7 +3067,8 @@ static int mav_get_buffer( struct mav_parser *p, int stream, struct mav_buffer *
+@@ -3060,13 +3067,17 @@ static int mav_get_buffer( struct mav_parser *p, int stream, struct mav_buffer *
          {
              struct mav_stream *c = p->streams[i];
              if (mav_stream_next( p, c ) != MAV_OK || !c->enabled) continue;
@@ -192,3 +192,12 @@ index 3ca4206..952dfd8 100644
          }
          status = s ? MAV_OK : MAV_NO_BUFFER;
      }
+     if (status == MAV_OK)
+     {
+         *buffer = s->cur;
++        /* Audio goes first only once: wm_reader.c comes back here for the rest of a block over 16 KB, and qasf's
++         * audio allocator has one buffer, which the audio renderer keeps until the graph runs. */
++        if (stream < 0 && s->type == MAV_STREAM_AUDIO) s->cur.discontinuity = 0;
+         /* One line per stream, so a device log tells a stream nobody asked
+          * for (a renderer the media session dropped) from one that fails to
+          * decode. */
