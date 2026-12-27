@@ -1,6 +1,6 @@
 #import "ShackAppKit.h"
+#import "ShackEventQueue.h"
 #import "ShackTerminate.h"
-#import <pthread.h>
 NSApplication *NSApp;
 
 // Threading, as on a Mac: the thread that calls -run is the app thread. Delegate callbacks run on it synchronously, -run
@@ -9,12 +9,12 @@ NSApplication *NSApp;
 // relies on thread-locals set up in main()). SHACK_APP_THREAD=main keeps the older model, the delegate on UIKit's main
 // thread, for engines built around it (the loader sets it for Unreal, which runs its game on a thread of its own).
 NSArray *ShackNibLaunchWindows(void);   // ShackNib.m
-@implementation NSApplication { NSMutableArray<NSWindow *> *_windows; NSWindow *_key; dispatch_semaphore_t _forever; NSEvent *_current; CFRunLoopRef _appLoop; NSMutableArray<NSEvent *> *_pumpQueue; BOOL _pumping; CFRunLoopRef _pumpLoop; CFRunLoopSourceRef _pumpWake; BOOL _running; BOOL _stopRequested; }
+@implementation NSApplication { NSMutableArray<NSWindow *> *_windows; NSWindow *_key; dispatch_semaphore_t _forever; NSEvent *_current; CFRunLoopRef _appLoop; BOOL _running; BOOL _stopRequested; }
 + (NSApplication *)sharedApplication {
     static dispatch_once_t o; dispatch_once(&o, ^{ NSApp = [self new]; });
     return NSApp;
 }
-- (instancetype)init { if ((self = [super init])) { _windows = [NSMutableArray array]; _pumpQueue = [NSMutableArray array]; _forever = dispatch_semaphore_create(0); } return self; }
+- (instancetype)init { if ((self = [super init])) { _windows = [NSMutableArray array]; _forever = dispatch_semaphore_create(0); } return self; }
 - (NSArray<NSWindow *> *)windows { return _windows; }
 - (NSWindow *)keyWindow { return _key; }
 - (CFRunLoopRef)shack_appLoop { return _appLoop ?: CFRunLoopGetMain(); }
@@ -137,43 +137,20 @@ __attribute__((visibility("default"))) void ShackAppKitPostKey(unsigned short ke
 // get their turn. What such a game posts comes back from here, as in AppKit: Feral wakes its main thread with an NSApplicationDefined
 // event and runs its main-thread tasks only when the pump returns it. Until a game first pumps, a posted event goes straight to
 // sendEvent: (the -run model).
-static void PumpWake(void *info) {}
-static pthread_mutex_t gPumpLock = PTHREAD_MUTEX_INITIALIZER;
-- (NSEvent *)shack_takeQueued:(NSEventMask)m dequeue:(BOOL)dq {
-    NSEvent *found = nil;
-    pthread_mutex_lock(&gPumpLock);
-    _pumping = YES;
-    CFRunLoopRef loop = CFRunLoopGetCurrent();
-    if (_pumpLoop != loop) {   // a source, not CFRunLoopStop: a post that lands before the loop starts still ends its wait
-        if (!_pumpWake) { CFRunLoopSourceContext ctx = { .perform = PumpWake }; _pumpWake = CFRunLoopSourceCreate(NULL, 0, &ctx); }
-        CFRunLoopAddSource(loop, _pumpWake, kCFRunLoopCommonModes);
-        _pumpLoop = loop;
-    }
-    for (NSUInteger i = 0; i < _pumpQueue.count && !found; i++) {
-        NSEvent *e = _pumpQueue[i];
-        if (m & (1ULL << e.type)) { found = e; if (dq) [_pumpQueue removeObjectAtIndex:i]; }
-    }
-    pthread_mutex_unlock(&gPumpLock);
-    return found;
-}
 - (NSEvent *)nextEventMatchingMask:(NSEventMask)m untilDate:(NSDate *)d inMode:(NSString *)mode dequeue:(BOOL)dq {
     static dispatch_once_t o; dispatch_once(&o, ^{ NSLog(@"[ShackAppKit] nextEventMatchingMask: pumps the app thread's run loop; events arrive via sendEvent:, posted ones from here"); });
     if (!(ShackAppKitIsAppLoop(CFRunLoopGetCurrent()) || NSThread.isMainThread)) return nil;
     for (;;) {
-        NSEvent *e = [self shack_takeQueued:m dequeue:dq];
+        NSEvent *e = ShackEventTake(m, dq);
         if (e) return e;
         NSTimeInterval left = d ? d.timeIntervalSinceNow : 0;
         CFRunLoopRunInMode(kCFRunLoopDefaultMode, MAX(0, left), true);
-        if (left <= 0) return [self shack_takeQueued:m dequeue:dq];
+        if (left <= 0) return ShackEventTake(m, dq);
     }
 }
 - (void)postEvent:(NSEvent *)e atStart:(BOOL)f {
     if (!e) return;
-    CFRunLoopRef loop = NULL;
-    pthread_mutex_lock(&gPumpLock);
-    if (_pumping) { if (f) [_pumpQueue insertObject:e atIndex:0]; else [_pumpQueue addObject:e]; loop = _pumpLoop; }
-    pthread_mutex_unlock(&gPumpLock);
-    if (loop) { CFRunLoopSourceSignal(_pumpWake); CFRunLoopWakeUp(loop); return; }
+    if (ShackEventPost((id<ShackTyped>)e, f, _appLoop)) return;
     dispatch_async(dispatch_get_main_queue(), ^{ [self sendEvent:e]; });
 }
 - (NSWindow *)windowWithWindowNumber:(NSInteger)n { for (NSWindow *w in _windows) if (w.windowNumber == n) return w; return nil; }

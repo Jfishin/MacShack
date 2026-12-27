@@ -71,6 +71,7 @@ or iOS kills dyld on a cached invalid page.
 | Virtual display geometry (`SHACK_DISPLAY_SIZE`) | `clang host/probe/test_display_profile.c -framework CoreGraphics -o /tmp/t && /tmp/t` |
 | Layer autoresizing (iOS simulator; Chromium's layer tree) | header of `host/probe/test_layer_resize.m` (expect `layer resize ok`) |
 | Main-nib parsing | header of `host/probe/test_nib.m` |
+| Events an app posts to itself, with two threads waiting for them (Steam's and Chromium's) | header of `host/probe/test_event_queue.m` |
 | Quit sequence (`terminate:`, `applicationShouldTerminate:`) | `clang -fobjc-arc shims/AppKit/ShackTerminate.m host/probe/test_terminate.m -framework Foundation -o /tmp/t && /tmp/t` (expect `terminate ok`) |
 | MacShack's first screen (iOS simulator preview) | header of `host/probe/test_launcher.swift` |
 | Controller presses for MacShack's own screens | `swiftc -parse-as-library host/PadNav.swift host/probe/test_pad_nav.swift -o /tmp/t && /tmp/t` (expect `pad nav ok`) |

@@ -145,7 +145,7 @@ differ now, so retest those from Big Picture.
 | Valheim | Unity, Mono | Plays (10-08) | From Big Picture it has Valve's Steam |
 | Dave the Diver | Unity 6, IL2CPP | Plays (10-08) | |
 | Stray | Unreal 4.27 | Plays (10-08), about 60 fps with audio | Needs project-folder detection and case-insensitive dlopen |
-| Mina the Hollower | SDL2 | Played (9-26) | Falls back to local saves without Steam |
+| Mina the Hollower | SDL2 | Played (9-26); on a 2560x1440 monitor from Big Picture, 60 fps in its intro (12-26, iPad Pro M5) | Falls back to local saves without Steam |
 | Factorio 2.0 | SDL2, Metal | Plays (10-08), 60 fps with audio | |
 | Cosmic Call | Godot 3.5, GLES3 via `ShackGL`, GodotSteam | Playable (9-26) | Needs two data files: an `override.cfg` beside the executable with `[rendering]` `quality/reflections/high_quality_ggx=false`, `texture_array_reflections=false`, `irradiance_max_size=64` (the desktop radiance filter locked up the GPU), and the game's own `savefile.ini` and `config.ini` (from `Contents/Resources/UI/main/`) copied into its Godot user-data folder |
 | Brotato (Epic, from Heroic) | Godot 3.7, GLES via `ShackGL` | Plays (12-13) | Godot 3 draws only with OpenGL: MacShack turns it on for a game whose `.pck` says Godot 3 (`ShackDrawsWithOpenGL`); before that it quit at once with `pixelFormat == nullptr` |
