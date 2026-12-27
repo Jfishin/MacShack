@@ -40,6 +40,7 @@ final class AppModel {
     var drivesRead = false          // that list was read
     var driveStatus = ""
     var steamPlaces = Set(UserDefaults.standard.stringArray(forKey: "drive.steam") ?? []) { didSet { UserDefaults.standard.set(steamPlaces.sorted(), forKey: "drive.steam") } }   // Steam libraries on drives that Steam uses
+    var steamWrites = Set(UserDefaults.standard.stringArray(forKey: "drive.steam.writes") ?? []) { didSet { UserDefaults.standard.set(steamWrites.sorted(), forKey: "drive.steam.writes") } }     // those of them where Steam may update and install
     var steamFound: [String: [String]] = [:]    // in each folder on a drive that is there
     var driveScans = Set(UserDefaults.standard.stringArray(forKey: "drive.scans") ?? []) { didSet { UserDefaults.standard.set(driveScans.sorted(), forKey: "drive.scans") } }
     @ObservationIgnored var looking = Set<String>()     // the drives that are being looked for

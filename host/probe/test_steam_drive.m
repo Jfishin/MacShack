@@ -9,6 +9,7 @@
 #include <copyfile.h>
 #include <fcntl.h>
 #include <stdio.h>
+#include <sys/mount.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -53,6 +54,119 @@ static NSDictionary *state(NSString *at) {
 }
 static NSString *read_(NSString *path) { return [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:NULL]; }
 
+static NSString *gImage;
+static void detach(void) { if (gImage) system([NSString stringWithFormat:@"hdiutil detach -quiet -force '%@'", gImage].UTF8String); }
+
+// Where the player lets Steam: it updates, installs and uninstalls on the drive, a small disk image here, as its folders are on
+// another disk than Steam's library. After the rest, whose guard is on already.
+static void writing(void) {
+    NSString *image = [root stringByAppendingPathComponent:@"ssd"], *steam = [root stringByAppendingPathComponent:@"steam"], *lib = [image stringByAppendingPathComponent:@"Lib/steamapps"];
+    NSURL *group = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"group2"]], *backup = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"backup2"]], *log = [NSURL fileURLWithPath:[root stringByAppendingPathComponent:@"log2.txt"]];
+    CHECK(!system([NSString stringWithFormat:@"cd '%@' && mkdir ssd && hdiutil create -quiet -size 30m -fs APFS -volname t t.dmg && hdiutil attach -quiet -nobrowse -mountpoint '%@' t.dmg", root, image].UTF8String));
+    gImage = image;
+    atexit(detach);
+    gDrive = [NSURL fileURLWithPath:image isDirectory:YES];
+    for (NSString *file in @[@"Doom/a.exe", @"Newer/a.exe", @"Half/a.exe", @"Both/Both.exe", @"Both/Both.app/Contents/MacOS/Both", @"Paused/a.exe"]) put([@"ssd/Lib/steamapps/common/" stringByAppendingString:file], 1000);
+    game(120, @"Doom", @"Doom", 4, 7, 7, 0, 1000);
+    game(130, @"Both", @"Both", 4, 7, 7, 0, 2000);
+    game(160, @"Newer", @"Newer", 6, 7, 8, 50, 1000);
+    game(170, @"Half", @"Half", 1026, 0, 8, 50, 1000);
+    game(175, @"Paused", @"Paused", 1030, 7, 8, 50, 1000);      // an update the computer began
+    NSString *mine = [group.path stringByAppendingPathComponent:@"SteamDrive/one-Lib"], *apps = [mine stringByAppendingPathComponent:@"steamapps"];
+    NSString *(^ours)(int) = ^(int app) { return [apps stringByAppendingFormat:@"/appmanifest_%d.acf", app]; };
+    NSString *(^theirs)(int) = ^(int app) { return [lib stringByAppendingFormat:@"/appmanifest_%d.acf", app]; };
+    void (^start)(NSSet *) = ^(NSSet *writable) {
+        CHECK(!ShackSteamDrivePrepare(@[@"one/Lib"], writable, group, steam, backup, log, nil, 10).count, @"%@", read_(log.path));
+        ShackSteamDriveSetup(steam, group, YES);
+        ShackSteamDriveGuard(NULL);
+    };
+    NSSet *on = [NSSet setWithObject:@"one/Lib"];
+    NSDictionary *before = state(image);
+    start(nil);
+    CHECK(![fm fileExistsAtPath:ours(160)] && [state(image) isEqual:before]);
+    start(on);
+    CHECK([state(image) isEqual:before], @"a start alone changes nothing on the drive");
+    CHECK([read_(ours(160)) containsString:@"\t\"StateFlags\"\t\t\"6\"\n"] && [read_(ours(160)) containsString:@"\t\"TargetBuildID\"\t\t\"8\"\n"] && [read_(ours(160)) containsString:@"\t\"AutoUpdateBehavior\"\t\t\"1\"\n"]);
+    CHECK([read_(ours(120)) containsString:@"\t\"StateFlags\"\t\t\"4\"\n"] && [read_(ours(175)) containsString:@"\t\"StateFlags\"\t\t\"6\"\n"] && ![fm fileExistsAtPath:ours(170)] && ![fm fileExistsAtPath:ours(130)]);
+
+    // The free space is the drive's
+    struct statfs a, b;
+    CHECK(!statfs(mine.fileSystemRepresentation, &a) && !statfs(image.fileSystemRepresentation, &b) && a.f_blocks == b.f_blocks && !statfs(root.fileSystemRepresentation, &b) && a.f_blocks != b.f_blocks);
+    NSNumber *space = nil, *all = nil;
+    NSDictionary *values = [[NSURL fileURLWithPath:apps] resourceValuesForKeys:@[NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLIsDirectoryKey] error:NULL];
+    CHECK([values[NSURLVolumeAvailableCapacityForImportantUsageKey] longLongValue] > 0 && [values[NSURLVolumeAvailableCapacityForImportantUsageKey] longLongValue] < 31 << 20 && [values[NSURLIsDirectoryKey] boolValue], @"%@", values);
+    CHECK([[NSURL fileURLWithPath:mine] getResourceValue:&all forKey:NSURLVolumeTotalCapacityKey error:NULL] && all.longLongValue < 31 << 20 &&
+          [[NSURL fileURLWithPath:root] getResourceValue:&space forKey:NSURLVolumeTotalCapacityKey error:NULL] && space.longLongValue > 31 << 20);
+
+    // What is left out, and the drive's other files, stay guarded
+    const char *(^at)(NSString *) = ^(NSString *path) { return [apps stringByAppendingPathComponent:path].fileSystemRepresentation; };
+#define NO_(call) do { errno = 0; CHECK((call) && errno == EROFS, @"(%s)", strerror(errno)); } while (0)
+    NO_(mkdir(at(@"downloading/170"), 0755)); NO_(mkdir(at(@"common/both"), 0755)); NO_(unlink([lib stringByAppendingPathComponent:@"common/Half/a.exe"].fileSystemRepresentation));
+    NO_(unlink(theirs(120).fileSystemRepresentation)); NO_(mkdir([lib stringByAppendingPathComponent:@"x"].fileSystemRepresentation, 0755)); NO_(unlink([lib stringByAppendingPathComponent:@"common/Doom"].fileSystemRepresentation));
+    CHECK([state(image) isEqual:before]);
+
+    // An update: staged on the drive, moved into the game, and told to the drive's manifest
+    void (^file)(const char *) = ^(const char *path) { FILE *f = fopen(path, "w"); CHECK(f, @"%s: %s", path, strerror(errno)); fputs("new", f); fclose(f); };
+    void (^says)(int, int, int, int) = ^(int app, int flags, int build, int depot) {
+        NSString *old = read_(ours(app)) ?: [read_(ours(120)) stringByReplacingOccurrencesOfString:@"Doom" withString:@"New"];
+        old = [old stringByReplacingOccurrencesOfString:@"\"120\"" withString:[NSString stringWithFormat:@"\"%d\"", app]];
+        for (NSArray *k in @[@[@"StateFlags", @(flags)], @[@"buildid", @(build)], @[@"manifest", @(depot)]])
+            old = [old stringByReplacingOccurrencesOfString:[NSString stringWithFormat:@"\"%@\"\\t\\t\"\\d+\"", k[0]] withString:[NSString stringWithFormat:@"\"%@\"\t\t\"%@\"", k[0], k[1]] options:NSRegularExpressionSearch range:NSMakeRange(0, old.length)];
+        CHECK([old writeToFile:ours(app) atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    };
+    BOOL (^soon)(BOOL (^)(void)) = ^(BOOL (^is)(void)) { for (int i = 0; i < 100 && !is(); i++) usleep(100000); return is(); };
+    CHECK(!mkdir(at(@"downloading/160"), 0755) && [fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"downloading/160"]] && mkdir(at(@"downloading/160"), 0755) && errno == EEXIST);
+    says(160, 1030, 7, 77);
+    CHECK(!mkdir(at(@"downloading/160/sub"), 0755));
+    file(at(@"downloading/160/sub/a.exe"));
+    CHECK(soon(^{ return [read_(theirs(160)) containsString:@"\"1030\""]; }), @"%@", read_(theirs(160)));
+    CHECK([read_(theirs(160)) containsString:@"\"AutoUpdateBehavior\"\t\t\"0\""], @"the computer's own wish stays");
+    // MacShack ends here; at its next start Steam goes on
+    start(on);
+    CHECK([read_(ours(160)) containsString:@"\"1030\""] && [fm fileExistsAtPath:@(at(@"downloading/160/sub/a.exe"))]);
+    CHECK(!rename(at(@"downloading/160/sub/a.exe"), at(@"common/Newer/a.exe")) && !rmdir(at(@"downloading/160/sub")) && !rmdir(at(@"downloading/160")));
+    CHECK(![fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"downloading/160"]] && [read_([lib stringByAppendingPathComponent:@"common/Newer/a.exe"]) isEqual:@"new"]);
+    says(160, 4, 8, 78);
+    CHECK(soon(^{ return (BOOL)([read_(theirs(160)) containsString:@"\"78\""] && [read_(theirs(160)) containsString:@"\"StateFlags\"\t\t\"4\""]); }), @"%@", read_(theirs(160)));
+
+    // A new game
+    CHECK(!mkdir(at(@"downloading/200"), 0755));
+    says(200, 1026, 0, 0);
+    file(at(@"downloading/200/a.exe"));
+    CHECK(soon(^{ return [read_(theirs(200)) containsString:@"\"1026\""]; }));
+    start(on);      // begun, with no folder in common yet
+    CHECK([read_(ours(200)) containsString:@"\"1026\""] && ![fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/New"]]);
+    CHECK(!mkdir(at(@"common/New"), 0755) && rename(at(@"downloading/200"), at(@"common/New2")) && errno == EXDEV && !rename(at(@"downloading/200/a.exe"), at(@"common/New/a.exe")));
+    CHECK(!mkdir(at(@"common/New/b.app"), 0755) && !mkdir(at(@"common/New/b.app/Contents"), 0755) && !mkdir(at(@"common/New/b.app/Contents/MacOS"), 0755));     // Mac and Windows: Steam installed it, so it stays
+    file(at(@"downloading/200/rest"));
+    CHECK(!unlink(at(@"downloading/200")) && ![fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"downloading/200"]], @"a download thrown away frees the drive");
+    says(200, 4, 3, 5);
+    CHECK([[read_(ours(200)) stringByReplacingOccurrencesOfString:@"\"1000\"" withString:@"\"3\""] writeToFile:ours(200) atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    NSString *library = nil, *why = nil;
+    CHECK([ShackSteamDriveResolve(@(at(@"common/New/a.exe")), &library, NULL, &why) isEqual:[lib stringByAppendingPathComponent:@"common/New/a.exe"]]);
+    start(on);      // told the drive only now
+    CHECK([read_(theirs(200)) containsString:@"\"StateFlags\"\t\t\"4\""] && [fm fileExistsAtPath:ours(200)] && [fm fileExistsAtPath:@(at(@"common/New/a.exe"))], @"%@", read_(log.path));
+
+    // The computer changed a game meanwhile: its manifest wins
+    says(120, 1030, 7, 77);
+    game(120, @"Doom", @"Doom", 4, 9, 9, 0, 1000);
+    start(on);
+    CHECK([read_(ours(120)) containsString:@"\"buildid\"\t\t\"9\""] && [read_(theirs(120)) containsString:@"\"buildid\"\t\t\"9\""]);
+
+    // The drive is away: Steam's files don't land on this device; nothing is taken off
+    detach();
+    gDrive = nil;
+    errno = 0;
+    CHECK(mkdir(at(@"common/Later"), 0755) && errno == EROFS && unlink(at(@"common/New")) && errno == EROFS && !fopen(at(@"common/New/c"), "w"));
+    CHECK(!system([NSString stringWithFormat:@"hdiutil attach -quiet -nobrowse -mountpoint '%@' '%@/t.dmg'", image, root].UTF8String));
+    gDrive = [NSURL fileURLWithPath:image isDirectory:YES];
+
+    // Uninstalled in Steam
+    CHECK(!unlink(at(@"common/New/a.exe")) && !rmdir(at(@"common/New/b.app/Contents/MacOS")) && !rmdir(at(@"common/New/b.app/Contents")) && !rmdir(at(@"common/New/b.app")) && !rmdir(at(@"common/New")) && !unlink(ours(200).fileSystemRepresentation));
+    CHECK(soon(^{ return (BOOL)![fm fileExistsAtPath:theirs(200)]; }) && ![fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/New"]]);
+    CHECK([fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/Half/a.exe"]] && [read_(theirs(170)) containsString:@"\"1026\""] && [read_(theirs(175)) containsString:@"\"1030\""] && [fm fileExistsAtPath:theirs(130)]);
+}
+
 int main(void) {
     @autoreleasepool {
         fm = NSFileManager.defaultManager;
@@ -96,16 +210,16 @@ int main(void) {
         CHECK([ShackSteamDriveFind([gDrive URLByAppendingPathComponent:@"Lib"]) isEqual:@[@""]]);
         NSMutableDictionary *left = [NSMutableDictionary dictionary], *windows = [NSMutableDictionary dictionary];
         NSSet *installed = ShackSteamDriveInstalled(steam, group);
-        for (ShackSteamDriveGame *g in ShackSteamDriveLook([gDrive URLByAppendingPathComponent:@"Lib"], installed, nil)) { left[g.app] = g.left ?: @""; windows[g.app] = @(g.windows); }
+        for (ShackSteamDriveGame *g in ShackSteamDriveLook([gDrive URLByAppendingPathComponent:@"Lib"], installed, nil, nil)) { left[g.app] = g.left ?: @""; windows[g.app] = @(g.windows); }
         NSDictionary *want = @{@"100": @"", @"110": @"", @"120": @"", @"130": @"both Mac and Windows", @"140": @"only 0.0 GB of its", @"150": @"aren't on the drive (160.0 GB)", @"160": @"needs an update",
                                @"170": @"isn't finished", @"180": @"installed on this device already", @"190": @"can't be read", @"195": @"can't be read"};
         CHECK(left.count == want.count, @"%@", left);
         for (NSString *app in want) CHECK([want[app] length] ? [left[app] containsString:want[app]] : ![left[app] length], @"%@: %@", app, left[app]);
         CHECK(![windows[@"100"] boolValue] && ![windows[@"110"] boolValue] && [windows[@"120"] boolValue]);
-        for (ShackSteamDriveGame *g in ShackSteamDriveLook([gDrive URLByAppendingPathComponent:@"Lib"], installed, @"no engine")) if ([g.app isEqual:@"120"]) CHECK([g.left isEqual:@"no engine"]);
+        for (ShackSteamDriveGame *g in ShackSteamDriveLook([gDrive URLByAppendingPathComponent:@"Lib"], installed, @"no engine", nil)) if ([g.app isEqual:@"120"]) CHECK([g.left isEqual:@"no engine"]);
 
         // Connected
-        NSArray *(^prepare)(NSArray *, double) = ^(NSArray *places, double seconds) { return ShackSteamDrivePrepare(places, group, steam, backup, log, nil, seconds); };
+        NSArray *(^prepare)(NSArray *, double) = ^(NSArray *places, double seconds) { return ShackSteamDrivePrepare(places, nil, group, steam, backup, log, nil, seconds); };
         CHECK(!prepare(@[@"one/Lib"], 10).count);
         ShackSteamDriveSetup(steam, group, YES);
         NSString *mine = [group.path stringByAppendingPathComponent:@"SteamDrive/one-Lib"], *apps = [mine stringByAppendingPathComponent:@"steamapps"];
@@ -248,6 +362,8 @@ int main(void) {
         gDrive = second;
         CHECK(!stat(program, &info) && info.st_ino && [read_(log.path) containsString:@"can't be opened"] && [read_(log.path) containsString:@"opened again at"]);
 
+        writing();
+
         // Steam's own binaries call nothing else that changes a file by its path. (By an open file: that was opened for it.)
         NSString *macos = [NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Steam/Steam.AppBundle/Steam/Contents/MacOS"];
         NSSet *guarded = [NSSet setWithArray:ShackSteamDriveGuarded()];
@@ -265,6 +381,7 @@ int main(void) {
             for (NSString *call in changes) if ([uses containsObject:call]) CHECK([guarded containsObject:call], @"%@ uses %@", name, call);
             looked++;
         }
+        detach(); gImage = nil;
         [fm removeItemAtPath:root error:NULL];
         printf("steam drive ok%s\n", looked ? "" : " (no Steam on this Mac: its binaries were not looked at)");
     }

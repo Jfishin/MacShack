@@ -5,7 +5,9 @@
 #import <copyfile.h>
 #import <dlfcn.h>
 #import <fcntl.h>
+#import <objc/runtime.h>
 #import <stdatomic.h>
+#import <sys/mount.h>
 #import <sys/stat.h>
 #import <sys/time.h>
 #import <sys/xattr.h>
@@ -62,6 +64,13 @@ static NSString *stateLine(NSString *text) {
     return [NSString stringWithFormat:@"state %@, build %@ of %@, to download %@, depots %@", value(text, @"StateFlags"), value(text, @"buildid"),
             value(text, @"TargetBuildID") ?: value(text, @"buildid"), value(text, @"BytesToDownload") ?: @"0", depots(text)];
 }
+// How far the game is: an update or a download that has begun, or which files there are. Steam's wishes and a start don't count.
+enum { kInstalled = 4, kBegun = 256, kCommitting = 4194304 };
+static long long flagsOf(NSString *text) { return value(text, @"StateFlags").longLongValue; }
+static NSString *progress(NSString *text) {
+    long long flags = flagsOf(text);
+    return [NSString stringWithFormat:@"%lld %@ %@", flags >= kBegun ? flags : flags & kInstalled, value(text, @"buildid"), depots(text)];
+}
 static NSArray<NSString *> *manifests(NSString *steamapps) {
     return [[[files() contentsOfDirectoryAtPath:steamapps error:NULL] filteredArrayUsingPredicate:
              [NSPredicate predicateWithFormat:@"SELF BEGINSWITH 'appmanifest_' AND SELF ENDSWITH '.acf'"]] sortedArrayUsingSelector:@selector(compare:)];
@@ -86,7 +95,7 @@ NSArray<NSString *> *ShackSteamDriveFind(NSURL *folder) {
 
 @interface ShackSteamDriveGame ()
 @property (nonatomic) NSString *app, *name, *folder, *left, *text;     // text: Steam's manifest for it
-@property (nonatomic) BOOL windows;
+@property (nonatomic) BOOL windows, update, own;       // update: Steam may do it. own: Steam got or began it here, and has its tool
 @end
 @implementation ShackSteamDriveGame
 @end
@@ -100,6 +109,8 @@ NSSet<NSString *> *ShackSteamDriveInstalled(NSString *steamRoot, NSURL *group) {
 
 static NSString *gigabytes(long long bytes) { return [NSString stringWithFormat:@"%.1f GB", bytes / 1e9]; }
 static NSString *const kSharedApp = @"228980", *const kSharedFolder = @"Steamworks Shared";    // Steam's own redistributables
+
+static NSString *const kBoth = @"it has both Mac and Windows programs, so MacShack can't tell which version it is";
 
 // Whether the game's files are all there, and for which system.
 static void inspect(ShackSteamDriveGame *game, NSString *folder, long long wanted, NSString *noWindows) {
@@ -120,12 +131,12 @@ static void inspect(ShackSteamDriveGame *game, NSString *folder, long long wante
     }
     game.windows = windows;
     if (there < wanted / 100 * 98) game.left = [NSString stringWithFormat:@"only %@ of its %@ are on the drive", gigabytes(there), gigabytes(wanted)];
-    else if (mac && windows) game.left = @"it has both Mac and Windows programs, so MacShack can't tell which version it is";
+    else if (mac && windows) game.left = kBoth;
     else if (!mac && !windows) game.left = @"no program was found in its folder";
     else if (windows) game.left = noWindows;
 }
 
-NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSString *> *installed, NSString *noWindows) {
+NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSString *> *installed, NSString *noWindows, NSSet<NSString *> *here) {
     NSString *steamapps = [library.path stringByAppendingPathComponent:@"steamapps"];
     NSMutableArray *all = [NSMutableArray array];
     for (NSString *name in manifests(steamapps)) {
@@ -145,9 +156,17 @@ NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSStri
         NSString *build = value(text, @"buildid"), *target = value(text, @"TargetBuildID");
         BOOL newer = target.longLongValue && ![target isEqual:build], dir = NO;
         NSString *at = [steamapps stringByAppendingFormat:@"/common/%@", folder];
-        if (![files() fileExistsAtPath:at isDirectory:&dir] || !dir) game.left = [NSString stringWithFormat:@"its files aren't on the drive (%@)", gigabytes(size)];
-        else if (flags != 4 && !(flags == 6 && !newer && !download)) {     // 4: installed; 2: an update is wanted, here with nothing to load
-            game.left = flags == 6 && newer ? @"it needs an update: let Steam on your computer finish it" : @"its download isn't finished: let Steam on your computer finish it";
+        BOOL its = [here containsObject:app], begun = its && flags >= kBegun;
+        if (begun) {        // Steam goes on with it here
+            game.own = YES;
+            inspect(game, at, 0, nil);
+            game.left = nil;
+        } else if (![files() fileExistsAtPath:at isDirectory:&dir] || !dir) game.left = [NSString stringWithFormat:@"its files aren't on the drive (%@)", gigabytes(size)];
+        else if (here && (flags & kInstalled) && !(flags & kCommitting) && (flags != 4 || newer) && ![installed containsObject:app]) {
+            inspect(game, at, size, noWindows);
+            game.update = !game.left;
+        } else if (flags != 4 && !(flags == 6 && !newer && !download)) {     // 4: installed; 2: an update is wanted, here with nothing to load
+            game.left = flags == 6 && newer ? @"it needs an update: turn on “Updates and new games” here, or let Steam on your computer do it" : @"its download isn't finished: let Steam on your computer finish it";
             if (newer || flags != 6) {      // the files may be missing on top of that
                 NSString *left = game.left;
                 game.left = nil;
@@ -156,6 +175,7 @@ NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSStri
             }
         } else if ([installed containsObject:app]) game.left = @"it is installed on this device already";
         else inspect(game, at, size, noWindows);
+        if (its && [game.left isEqual:kBoth]) { game.left = nil; game.own = YES; }     // Steam installed it here and knows
     }
     return all;
 }
@@ -170,6 +190,9 @@ NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSStri
     NSString *latest;                      // the drive's manifests as they were at the start
     NSArray<ShackSteamDriveGame *> *games; // Steam's
     NSMutableDictionary<NSString *, NSString *> *made;     // manifest → its text as Steam got it
+    BOOL writes;                           // Steam updates its games and installs new ones there
+    NSMutableSet<NSString *> *folders;     // in steamapps/common, that Steam has a link to
+    NSSet<NSString *> *blocked;            // writes: folders and numbers of the games left out that have files there
 }
 @end
 @implementation ShackSteamDriveLibrary
@@ -182,18 +205,63 @@ static NSString *home(NSURL *group) { return [group.path stringByAppendingPathCo
 
 // The links again: the drive's path can change with every plugging in. Only links go, never what they lead to.
 static void link_(ShackSteamDriveLibrary *one) {
+    BOOL before = gOurs;
     gOurs = YES;
-    NSString *common = [one->path stringByAppendingPathComponent:@"steamapps/common"];
-    for (NSString *name in [files() contentsOfDirectoryAtPath:common error:NULL]) {
-        const char *at = [common stringByAppendingPathComponent:name].fileSystemRepresentation;
-        struct stat info;
-        if (lstat(at, &info)) continue;
-        if (S_ISLNK(info.st_mode)) unlink(at);
-        else if (S_ISDIR(info.st_mode) && ![name isEqual:kSharedFolder]) rmdir(at);     // an empty one that Steam made
+    for (NSString *kind in @[@"common", @"downloading"]) {
+        NSString *mine = [one->path stringByAppendingFormat:@"/steamapps/%@", kind], *theirs = [one->root stringByAppendingFormat:@"/steamapps/%@", kind];
+        BOOL games = [kind isEqual:@"common"];
+        NSMutableSet *names = games ? [one->folders mutableCopy] : [NSMutableSet set];
+        for (NSString *name in [files() contentsOfDirectoryAtPath:mine error:NULL]) {
+            const char *at = [mine stringByAppendingPathComponent:name].fileSystemRepresentation;
+            struct stat info;
+            if (lstat(at, &info)) continue;
+            if (S_ISLNK(info.st_mode)) { unlink(at); if (!games && one->writes) [names addObject:name]; }
+            else if (S_ISDIR(info.st_mode) && ![name isEqual:kSharedFolder] && ![name isEqual:kSharedApp]) rmdir(at);     // an empty one that Steam made
+        }
+        for (NSString *name in names) {
+            NSString *to = [theirs stringByAppendingPathComponent:name];
+            struct stat info;
+            if (!one->writes || !stat(to.fileSystemRepresentation, &info)) symlink(to.fileSystemRepresentation, [mine stringByAppendingPathComponent:name].fileSystemRepresentation);
+        }
     }
-    for (ShackSteamDriveGame *game in one->games)
-        symlink([one->root stringByAppendingFormat:@"/steamapps/common/%@", game.folder].fileSystemRepresentation, [common stringByAppendingPathComponent:game.folder].fileSystemRepresentation);
-    gOurs = NO;
+    gOurs = before;
+}
+
+// What Steam did to the games on the drive, in the drive's own manifests, as the computer's Steam must know it: a game's build and
+// files, an update that has begun (Steam there goes on with it), a new game. Never over one that changed on the drive meanwhile:
+// `latest` has the drive's as they were last. uninstalled: also a game Steam took off the drive.
+static void giveBack(ShackSteamDriveLibrary *one, BOOL uninstalled) {
+    BOOL before = gOurs;
+    gOurs = YES;
+    @synchronized (one) {
+        NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"], *theirs = [one->root stringByAppendingPathComponent:@"steamapps"];
+        if (manifests(theirs).count) {
+            for (NSString *name in manifests(mine)) {
+                NSString *ours = manifestText(mine, name), *known = manifestText(one->latest, name), *now = manifestText(theirs, name), *folder = value(ours ?: @"", @"installdir");
+                if ([name containsString:kSharedApp] || !folder.length || [folder containsString:@"/"] || ![name isEqual:[NSString stringWithFormat:@"appmanifest_%@.acf", value(ours, @"appid")]]) continue;
+                if (!(known == now || [known isEqual:now]) || (known && [progress(ours) isEqual:progress(known)])) continue;
+                // An update the computer began: Steam here was told only that one is wanted, and hasn't begun
+                if (known && flagsOf(ours) < kBegun && (flagsOf(ours) & 2) && [depots(ours) isEqual:depots(known)] && [value(ours, @"buildid") isEqual:value(known, @"buildid")]) continue;
+                NSString *text = setting(ours, @"AutoUpdateBehavior", (known ? value(known, @"AutoUpdateBehavior") : nil) ?: @"0"), *to = [theirs stringByAppendingPathComponent:name],
+                         *half = [to stringByAppendingString:@".macshack"];
+                if (![text writeToFile:half atomically:NO encoding:NSUTF8StringEncoding error:NULL] || ![manifestText(theirs, half.lastPathComponent) isEqual:text] || rename(half.fileSystemRepresentation, to.fileSystemRepresentation)) {
+                    unlink(half.fileSystemRepresentation);
+                    say([name stringByAppendingString:@": could not be written to the drive"]);
+                    continue;
+                }
+                [text writeToFile:[one->latest stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+                if (uninstalled && !one->made[name]) one->made[name] = text;
+                say([NSString stringWithFormat:@"to the drive's %@: %@", name, stateLine(text)]);
+            }
+            for (NSString *name in uninstalled ? one->made.allKeys : @[]) {
+                NSString *folder = [theirs stringByAppendingFormat:@"/common/%@", value(one->made[name], @"installdir")], *to = [theirs stringByAppendingPathComponent:name];
+                if ([files() fileExistsAtPath:[mine stringByAppendingPathComponent:name]] || [files() contentsOfDirectoryAtPath:folder error:NULL].count) continue;
+                if ([manifestText(one->latest, name) isEqual:manifestText(theirs, name)] && !unlink(to.fileSystemRepresentation)) say([name stringByAppendingString:@": uninstalled, gone from the drive too"]);
+                one->made[name] = nil;
+            }
+        }
+    }
+    gOurs = before;
 }
 
 static void keepManifests(NSString *steamapps, NSString *to) {
@@ -204,7 +272,7 @@ static void keepManifests(NSString *steamapps, NSString *to) {
     }
 }
 
-static ShackSteamDriveLibrary *layOut(NSString *place, NSURL *group, NSURL *backup, NSSet *installed, NSString *noWindows, NSString **why) {
+static ShackSteamDriveLibrary *layOut(NSString *place, BOOL writes, NSURL *group, NSURL *backup, NSSet *installed, NSString *noWindows, NSString **why) {
     ShackSteamDriveLibrary *one = [ShackSteamDriveLibrary new];
     NSRange slash = [place rangeOfString:@"/"];
     one->place = place;
@@ -227,18 +295,30 @@ static ShackSteamDriveLibrary *layOut(NSString *place, NSURL *group, NSURL *back
         if (manifests(half).count != manifests(steamapps).count || ![files() moveItemAtPath:half toPath:first error:NULL]) { *why = @"its manifests could not be copied to this device first"; return nil; }
     }
     one->latest = [kept stringByAppendingPathComponent:@"latest"];
+    one->path = [home(group) stringByAppendingPathComponent:key];
+    one->writes = writes;
+    NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"];
+    NSMutableSet *here = writes ? [NSMutableSet set] : nil;      // what Steam has here, and the drive knows it
+    if (writes) {
+        if ([files() fileExistsAtPath:one->latest]) giveBack(one, NO);      // of a run that ended too soon for it
+        for (NSString *name in manifests(mine))
+            if ([manifestText(one->latest, name) isEqual:manifestText(steamapps, name)] && [progress(manifestText(mine, name)) isEqual:progress(manifestText(steamapps, name))])
+                [here addObject:[[name substringFromIndex:12] stringByDeletingPathExtension]];
+    }
     [files() removeItemAtPath:one->latest error:NULL];
     keepManifests(steamapps, one->latest);
 
     NSMutableArray *games = [NSMutableArray array];
-    for (ShackSteamDriveGame *game in ShackSteamDriveLook([NSURL fileURLWithPath:one->root isDirectory:YES], installed, noWindows)) {
+    NSMutableSet *blocked = [NSMutableSet set];
+    for (ShackSteamDriveGame *game in ShackSteamDriveLook([NSURL fileURLWithPath:one->root isDirectory:YES], installed, noWindows, here)) {
         say([NSString stringWithFormat:@"%@ %@: %@; %@", game.app, game.name, game.left ? [@"left out, " stringByAppendingString:game.left] : game.windows ? @"Windows" : @"Mac", stateLine(game.text ?: @"")]);
         if (!game.left) [games addObject:game];
+        else if (game.folder.length && [files() contentsOfDirectoryAtPath:[steamapps stringByAppendingFormat:@"/common/%@", game.folder] error:NULL].count) [blocked addObjectsFromArray:@[game.folder.lowercaseString, game.app]];
     }
     one->games = games;
+    one->blocked = blocked;
+    one->folders = [NSMutableSet setWithArray:[games valueForKey:@"folder"]];
 
-    one->path = [home(group) stringByAppendingPathComponent:key];
-    NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"];
     for (NSString *folder in @[@"common", @"downloading", @"compatdata"])
         if (![files() createDirectoryAtPath:[mine stringByAppendingPathComponent:folder] withIntermediateDirectories:YES attributes:nil error:&error]) { *why = error.localizedDescription; return nil; }
     NSString *about = manifestText(one->path, @"libraryfolder.vdf");
@@ -249,10 +329,13 @@ static ShackSteamDriveLibrary *layOut(NSString *place, NSURL *group, NSURL *back
             writeToFile:[one->path stringByAppendingPathComponent:@"libraryfolder.vdf"] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
     }
     // Made anew each time: what Steam wrote into them is about its wishes, and the files on the drive are as the drive's say.
-    NSMutableDictionary *played = [NSMutableDictionary dictionary];
+    // Only what Steam has begun there stays as Steam has it.
+    NSMutableDictionary *played = [NSMutableDictionary dictionary], *begun = [NSMutableDictionary dictionary];
     for (NSString *name in manifests(mine)) {
         if ([name containsString:kSharedApp]) continue;
-        played[name] = value(manifestText(mine, name) ?: @"", @"LastPlayed");
+        NSString *was = manifestText(mine, name) ?: @"";
+        played[name] = value(was, @"LastPlayed");
+        if (flagsOf(was) >= kBegun) begun[name] = was;
         [files() removeItemAtPath:[mine stringByAppendingPathComponent:name] error:NULL];
     }
     link_(one);
@@ -262,22 +345,24 @@ static ShackSteamDriveLibrary *layOut(NSString *place, NSURL *group, NSURL *back
         NSString *name = [NSString stringWithFormat:@"appmanifest_%@.acf", game.app], *text = game.text;
         char to[PATH_MAX];
         ssize_t n = readlink([mine stringByAppendingFormat:@"/common/%@", game.folder].fileSystemRepresentation, to, sizeof to);
-        if (n <= 0) { say([game.name stringByAppendingString:@": no link, left out"]); continue; }
+        if (n <= 0 && !game.own) { say([game.name stringByAppendingString:@": no link, left out"]); continue; }
         // Installed, and updated only when the player starts it (1), not by itself
-        NSDictionary *as = @{@"StateFlags": @"4", @"AutoUpdateBehavior": @"1", @"ScheduledAutoUpdate": @"0", @"UpdateResult": @"0", @"BytesToDownload": @"0", @"BytesDownloaded": @"0",
-                             @"BytesToStage": @"0", @"BytesStaged": @"0", @"TargetBuildID": value(text, @"buildid") ?: @"0",
+        NSString *build = value(text, @"buildid") ?: @"0";
+        NSDictionary *as = @{@"StateFlags": game.update ? @"6" : @"4", @"AutoUpdateBehavior": @"1", @"ScheduledAutoUpdate": @"0", @"UpdateResult": @"0", @"BytesToDownload": @"0", @"BytesDownloaded": @"0",
+                             @"BytesToStage": @"0", @"BytesStaged": @"0", @"TargetBuildID": game.update ? value(text, @"TargetBuildID") ?: build : build,
                              @"LastPlayed": [NSString stringWithFormat:@"%lld", MAX([played[name] longLongValue], value(text, @"LastPlayed").longLongValue)]};
-        for (NSString *k in as) text = setting(text, k, as[k]);
+        if (game.own && flagsOf(text) >= kBegun && begun[name]) text = begun[name];
+        else for (NSString *k in as) text = setting(text, k, as[k]);
         if (![text writeToFile:[mine stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:NULL]) continue;
         one->made[name] = text;
         [there addObject:game];
     }
     one->games = there;
-    if (!there.count) { *why = @"no game in it can be played from here yet"; return nil; }
+    if (!there.count && !writes) { *why = @"no game in it can be played from here yet"; return nil; }
     return one;
 }
 
-NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSURL *group, NSString *steamRoot, NSURL *backup, NSURL *log, NSString *noWindows, double seconds) {
+NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSSet<NSString *> *writable, NSURL *group, NSString *steamRoot, NSURL *backup, NSURL *log, NSString *noWindows, double seconds) {
     gLog = log;
     NSMutableArray<NSString *> *left = [NSMutableArray array];
     NSMutableDictionary<NSString *, ShackSteamDriveLibrary *> *ready = [NSMutableDictionary dictionary];
@@ -288,7 +373,7 @@ NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSURL *
     for (NSString *place in places)
         dispatch_group_async(all, queue, ^{     // a drive that hangs takes only its own library
             NSString *why = nil;
-            ShackSteamDriveLibrary *one = layOut(place, group, backup, installed, noWindows, &why);
+            ShackSteamDriveLibrary *one = layOut(place, [writable containsObject:place], group, backup, installed, noWindows, &why);
             @synchronized (ready) { if (one) ready[place] = one; else whys[place] = why ?: @"?"; }
         });
     dispatch_group_wait(all, dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)));
@@ -304,8 +389,10 @@ NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSURL *
                     NSString *name = [NSString stringWithFormat:@"appmanifest_%@.acf", game.app];
                     [files() removeItemAtPath:[one->path stringByAppendingFormat:@"/steamapps/%@", name] error:NULL];
                     one->made[name] = nil;
+                    [one->folders removeObject:game.folder];
+                    one->blocked = [one->blocked setByAddingObjectsFromArray:@[game.folder.lowercaseString, game.app]];
                 }
-                one->games = games;
+                if (games.count != one->games.count) { one->games = games; link_(one); }
                 [use addObject:one];
             } else {
                 NSString *name = [place.lastPathComponent isEqual:[place componentsSeparatedByString:@"/"].firstObject] || [place hasSuffix:@"/"] ? @"Its Steam library" : place.lastPathComponent;
@@ -329,6 +416,7 @@ void ShackSteamDriveSetup(NSString *steam, NSURL *group, BOOL windows) {
             one->made[name] = nil;
             say([game.name stringByAppendingString:@": left out, Steam Play isn't in place in this Steam"]);
         }
+        for (ShackSteamDriveGame *game in one->games) if (game.windows) { [one->folders removeObject:game.folder]; one->blocked = [one->blocked setByAddingObjectsFromArray:@[game.folder.lowercaseString, game.app]]; }
         one->games = [one->games filteredArrayUsingPredicate:[NSPredicate predicateWithFormat:@"windows == NO"]];
         link_(one);
     }
@@ -348,7 +436,7 @@ void ShackSteamDriveSetup(NSString *steam, NSURL *group, BOOL windows) {
     if (ready.count) ShackSteamPlayEdit([steam stringByAppendingPathComponent:@"config/config.vdf"], nil, ^NSString *(NSString *text) {
         NSString *now = text;
         for (ShackSteamDriveLibrary *one in ready)
-            for (ShackSteamDriveGame *game in one->games) now = ShackVDFSetGameTool(now, game.app, game.windows ? ShackSteamPlayTool : nil) ?: now;
+            for (ShackSteamDriveGame *game in one->games) if (!game.own) now = ShackVDFSetGameTool(now, game.app, game.windows ? ShackSteamPlayTool : nil) ?: now;
         return [now isEqual:text] ? nil : now;
     });
     for (ShackSteamDriveLibrary *one in ready) say([NSString stringWithFormat:@"Steam has %lu games of the drive's %@", (unsigned long)one->games.count, one->folder.length ? one->folder : @"library"]);
@@ -397,6 +485,7 @@ NSString *ShackSteamDriveReport(void) {
     NSMutableArray *lines = [NSMutableArray array];
     for (ShackSteamDriveLibrary *one in gReady) {
         reopen(one);
+        @synchronized (one) {
         NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"], *theirs = [one->root stringByAppendingPathComponent:@"steamapps"];
         NSArray *now = manifests(mine);
         for (NSString *name in [one->made.allKeys sortedArrayUsingSelector:@selector(compare:)]) {
@@ -411,6 +500,7 @@ NSString *ShackSteamDriveReport(void) {
             if (![[NSData dataWithContentsOfFile:[one->latest stringByAppendingPathComponent:name]] isEqual:[NSData dataWithContentsOfFile:[theirs stringByAppendingPathComponent:name]]]) [changed addObject:name];
         [lines addObject:!there.count ? @"the drive's own manifests: the drive isn't there" : changed.count || ![before isEqual:there]
             ? [NSString stringWithFormat:@"the drive's own manifests CHANGED: %@", [changed componentsJoinedByString:@" "]] : [NSString stringWithFormat:@"the drive's own %lu manifests: unchanged", (unsigned long)there.count]];
+        }
     }
     for (NSString *line in lines) say(line);
     return [lines componentsJoinedByString:@"\n"];
@@ -422,7 +512,8 @@ NSString *ShackSteamDriveReport(void) {
 // system call of their own (host/probe/test_steam_drive.m looks through the imports). Refused under the games' folders on the
 // drive, spelled either way, and where Steam stages downloads and lays out new games in that library: "read-only file system".
 // What only touches a file's looks (mode, dates, attributes) is skipped and said to be done, as Steam may do it before a start.
-typedef struct { char mine[PATH_MAX], drive[PATH_MAX]; } Roots;
+// Where Steam may update and install, only the games it isn't given and all else on the drive are refused.
+typedef struct { char mine[PATH_MAX], drive[PATH_MAX]; bool writes; const char **blocked; int blockedCount; } Roots;
 static Roots *_Atomic gRoots;
 static _Atomic int gRootCount;
 
@@ -432,6 +523,9 @@ static void guardRoots(void) {
     for (NSUInteger i = 0; i < all.count; i++) {
         strlcpy(new[i].mine, plain(all[i]->path).fileSystemRepresentation, PATH_MAX);
         strlcpy(new[i].drive, plain(all[i]->root).fileSystemRepresentation, PATH_MAX);
+        new[i].writes = all[i]->writes;
+        new[i].blocked = calloc(MAX(all[i]->blocked.count, 1), sizeof(char *));
+        for (NSString *name in all[i]->blocked) new[i].blocked[new[i].blockedCount++] = strdup(name.fileSystemRepresentation);
     }
     atomic_store(&gRoots, new);
     atomic_store(&gRootCount, (int)all.count);
@@ -441,13 +535,23 @@ static const char *after(const char *path, const char *folder) {
     size_t n = strlen(folder);
     return !strncasecmp(path, folder, n) && (!path[n] || path[n] == '/') ? path + n : NULL;
 }
+// "/steamapps/common/<its name>/…", or the same in downloading. inside: only what is in that folder, not itself.
+static bool inGame(const Roots *r, const char *rest, bool inside) {
+    const char *in = after(rest, "/steamapps/common") ?: after(rest, "/steamapps/downloading");
+    if (!in || !*in++) return false;
+    const char *end = strchr(in, '/') ?: in + strlen(in);
+    if (end == in || (inside && !*end)) return false;
+    for (int i = 0; i < r->blockedCount; i++) if (strlen(r->blocked[i]) == (size_t)(end - in) && !strncasecmp(r->blocked[i], in, end - in)) return false;
+    return true;
+}
 static bool protects(const char *path) {
     if (!strncmp(path, "/private/", 9)) path += 8;
     Roots *roots = atomic_load(&gRoots);
     for (int i = 0; i < atomic_load(&gRootCount); i++) {
-        if (after(path, roots[i].drive)) return true;
-        const char *in = after(path, roots[i].mine), *rest;
-        if (!in) continue;
+        const char *in = after(path, roots[i].drive), *rest;
+        if (in) return !roots[i].writes || !inGame(&roots[i], in, true);
+        if (!(in = after(path, roots[i].mine))) continue;
+        if (roots[i].writes) return ((rest = after(in, "/steamapps/common")) || (rest = after(in, "/steamapps/downloading"))) && *rest && !inGame(&roots[i], in, false);
         if (!*in || !strcasecmp(in, "/steamapps")) return true;
         if ((rest = after(in, "/steamapps/common"))) return !*rest || !after(rest, "/Steamworks Shared");
         if ((rest = after(in, "/steamapps/downloading"))) return !*rest || !strstr(rest, "228980");
@@ -498,6 +602,7 @@ static int (*n_chmod)(const char *, mode_t), (*n_lchmod)(const char *, mode_t), 
 static int (*n_utimes)(const char *, const struct timeval *), (*n_removexattr)(const char *, const char *, int);
 static int (*n_setxattr)(const char *, const char *, const void *, size_t, uint32_t, int);
 
+static int (*n_statfs)(const char *, struct statfs *);
 static int (*n_stat)(const char *, struct stat *), (*n_lstat)(const char *, struct stat *);
 
 static bool writes(int flags) { return (flags & O_ACCMODE) != O_RDONLY || (flags & (O_CREAT | O_TRUNC)); }
@@ -511,16 +616,117 @@ static int g_openat(int d, const char *p, int f, ...) {
     return n_openat(d, p, f, m);
 }
 static FILE *g_fopen(const char *p, const char *m) { return m && strpbrk(m, "wa+x") && refuses("fopen", p) ? NULL : n_fopen(p, m); }
+// A game's folder in common or downloading, where Steam may write: on the drive, here is the link to it.
+static ShackSteamDriveLibrary *itsFolder(const char *path, NSString **kind, NSString **name) {
+    if (gOurs || !path || *path != '/' || !atomic_load(&gRootCount)) return nil;
+    NSString *asked = @(path);
+    while (asked.length > 1 && [asked hasSuffix:@"/"]) asked = [asked substringToIndex:asked.length - 1];
+    for (ShackSteamDriveLibrary *one in asked ? gReady : nil) {
+        NSArray *parts = one->writes ? [below(asked, one->path) componentsSeparatedByString:@"/"] : nil;     // "", steamapps, common, game
+        if (parts.count != 4 || ![parts[1] isEqual:@"steamapps"] || ![@[@"common", @"downloading"] containsObject:parts[2]] || ![parts[3] length] || [parts[3] hasPrefix:@"."] ||
+            [@[kSharedFolder, kSharedApp] containsObject:parts[3]]) continue;
+        *kind = parts[2]; *name = parts[3];
+        return one;
+    }
+    return nil;
+}
+static NSString *rootNow(ShackSteamDriveLibrary *one) {
+    struct stat info;
+    return !n_stat([one->root stringByAppendingPathComponent:@"steamapps"].fileSystemRepresentation, &info) ? one->root : reopen(one);
+}
+static bool isLink(const char *path) { struct stat info; return !n_lstat(path, &info) && S_ISLNK(info.st_mode); }
+static bool makesFolder(const char *path, mode_t mode, int *result) {
+    @autoreleasepool {
+        NSString *kind, *name;
+        ShackSteamDriveLibrary *one = itsFolder(path, &kind, &name);
+        struct stat info;
+        if (!one || !n_lstat(path, &info)) return false;
+        NSString *root = rootNow(one);
+        *result = -1;
+        if (!root) { errno = EROFS; return true; }
+        @synchronized (one) {
+            NSString *its = [root stringByAppendingFormat:@"/steamapps/%@", kind], *to = [its stringByAppendingPathComponent:name];
+            n_mkdir(its.fileSystemRepresentation, 0755);
+            if (n_mkdir(to.fileSystemRepresentation, mode) && errno != EEXIST) return true;
+            *result = n_symlink(to.fileSystemRepresentation, [one->path stringByAppendingFormat:@"/steamapps/%@/%@", kind, name].fileSystemRepresentation);
+            if (!*result && [kind isEqual:@"common"]) [one->folders addObject:name];
+        }
+        say([NSString stringWithFormat:@"%@/%@ is on the drive now", kind, name]);
+        return true;
+    }
+}
+// all: a link to a download's folder goes with what is in it; a game's only when it is empty.
+static bool dropsFolder(const char *path, bool all, int *result) {
+    @autoreleasepool {
+        NSString *kind, *name;
+        ShackSteamDriveLibrary *one = itsFolder(path, &kind, &name);
+        if (!one || !isLink(path)) return false;
+        NSString *root = rootNow(one);
+        *result = -1;
+        if (!root) { errno = EROFS; return true; }
+        @synchronized (one) {
+            NSString *to = [root stringByAppendingFormat:@"/steamapps/%@/%@", kind, name];
+            if (all && [kind isEqual:@"downloading"]) { gOurs = YES; [files() removeItemAtPath:to error:NULL]; gOurs = NO; }
+            if (n_rmdir(to.fileSystemRepresentation) && errno != ENOENT) return true;
+            *result = n_unlink([one->path stringByAppendingFormat:@"/steamapps/%@/%@", kind, name].fileSystemRepresentation);
+            if ([kind isEqual:@"common"]) [one->folders removeObject:name];
+        }
+        return true;
+    }
+}
 static int g_mkdir(const char *p, mode_t m) {
     struct stat info;
+    int r;
+    if (!refusedAt(AT_FDCWD, p) && makesFolder(p, m, &r)) return r;
     return stat(p, &info) && refuses("mkdir", p) ? -1 : n_mkdir(p, m);     // one that is there: "exists", as ever
 }
 static int g_mkstemp(char *p) { return refuses("mkstemp", p) ? -1 : n_mkstemp(p); }
 static int g_mkfifo(const char *p, mode_t m) { return refuses("mkfifo", p) ? -1 : n_mkfifo(p, m); }
-static int g_unlink(const char *p) { return refuses("unlink", p) ? -1 : n_unlink(p); }
-static int g_rmdir(const char *p) { return refuses("rmdir", p) ? -1 : n_rmdir(p); }
-static int g_remove(const char *p) { return refuses("remove", p) ? -1 : n_remove(p); }
-static int g_rename(const char *a, const char *b) { return refuses("rename", a) || refuses("rename to", b) ? -1 : n_rename(a, b); }
+static int g_unlink(const char *p) { int r; return refuses("unlink", p) ? -1 : dropsFolder(p, true, &r) ? r : n_unlink(p); }
+static int g_rmdir(const char *p) { int r; return refuses("rmdir", p) ? -1 : dropsFolder(p, false, &r) ? r : n_rmdir(p); }
+static int g_remove(const char *p) { int r; return refuses("remove", p) ? -1 : dropsFolder(p, true, &r) ? r : n_remove(p); }
+static int g_rename(const char *a, const char *b) {
+    if (refuses("rename", a) || refuses("rename to", b)) return -1;
+    @autoreleasepool {      // the link itself: file by file instead, as between two disks
+        NSString *kind, *name;
+        if ((itsFolder(a, &kind, &name) && isLink(a)) || (itsFolder(b, &kind, &name) && isLink(b))) { say([NSString stringWithFormat:@"rename of a folder refused: %s", a]); errno = EXDEV; return -1; }
+    }
+    return n_rename(a, b);
+}
+// The free space of such a library is the drive's.
+static NSString *driveFor(NSString *path) {
+    if (!gOurs && path.length) for (ShackSteamDriveLibrary *one in gReady) if (one->writes && (below(path, one->path) || below(path, one->root))) return one->root;
+    return nil;
+}
+static int g_statfs(const char *p, struct statfs *b) {
+    @autoreleasepool {
+        NSString *drive = p && *p == '/' && atomic_load(&gRootCount) ? driveFor(@(p)) : nil;
+        if (drive && !n_statfs(drive.fileSystemRepresentation, b)) return 0;
+    }
+    return n_statfs(p, b);
+}
+static id (*n_values)(NSURL *, SEL, NSArray *, NSError **);
+static BOOL (*n_value)(NSURL *, SEL, id *, NSURLResourceKey, NSError **);
+static id g_values(NSURL *url, SEL cmd, NSArray<NSURLResourceKey> *keys, NSError **error) {
+    BOOL space = NO;
+    for (NSString *key in keys) space |= [key hasPrefix:@"NSURLVolume"];
+    NSString *drive = space && url.isFileURL ? driveFor(url.path) : nil;
+    if (!drive) return n_values(url, cmd, keys, error);
+    NSMutableDictionary *all = [n_values(url, cmd, keys, error) mutableCopy];
+    [[NSURL fileURLWithPath:drive isDirectory:YES] removeAllCachedResourceValues];
+    NSDictionary *its = n_values([NSURL fileURLWithPath:drive isDirectory:YES], cmd, [keys arrayByAddingObject:NSURLVolumeAvailableCapacityKey], NULL);
+    for (NSString *key in keys) if ([key hasPrefix:@"NSURLVolume"] && its[key]) all[key] = its[key];
+    // "for important usage" is 0 on an external drive
+    for (NSString *key in @[NSURLVolumeAvailableCapacityForImportantUsageKey, NSURLVolumeAvailableCapacityForOpportunisticUsageKey])
+        if ([keys containsObject:key] && ![all[key] longLongValue]) all[key] = its[NSURLVolumeAvailableCapacityKey];
+    return all;
+}
+static BOOL g_value(NSURL *url, SEL cmd, id *to, NSURLResourceKey key, NSError **error) {
+    if (!to || ![key hasPrefix:@"NSURLVolume"] || !url.isFileURL || !driveFor(url.path)) return n_value(url, cmd, to, key, error);
+    NSDictionary *all = g_values(url, @selector(resourceValuesForKeys:error:), @[key], error);
+    *to = all[key];
+    return all != nil;
+}
 static int g_symlink(const char *to, const char *p) { return refuses("symlink", p) ? -1 : n_symlink(to, p); }
 static int g_link(const char *a, const char *b) { return refuses("link", a) || refuses("link to", b) ? -1 : n_link(a, b); }
 static int g_copyfile(const char *a, const char *b, copyfile_state_t s, copyfile_flags_t f) {
@@ -545,7 +751,7 @@ static int cameBack(const char *call, const char *path) {
         NSString *asked = @(path);
         for (ShackSteamDriveLibrary *one in asked ? gReady : nil) {
             NSArray *parts = [below(asked, one->path).lowercaseString componentsSeparatedByString:@"/"];     // "", steamapps, common, game, …
-            if (parts.count < 5 || ![parts[1] isEqual:@"steamapps"] || ![parts[2] isEqual:@"common"] || [parts[3] isEqual:kSharedFolder.lowercaseString]) continue;
+            if (parts.count < 5 || ![parts[1] isEqual:@"steamapps"] || !([parts[2] isEqual:@"common"] || (one->writes && [parts[2] isEqual:@"downloading"])) || [parts[3] isEqual:kSharedFolder.lowercaseString]) continue;
             static NSObject *turn;
             static dispatch_once_t once;
             dispatch_once(&once, ^{ turn = [NSObject new]; });
@@ -589,7 +795,7 @@ static int g_lstat(const char *p, struct stat *b) {
 static struct rebinding kGuards[] = {
     HOOK(open), {"open$NOCANCEL", g_open, NULL}, HOOK(openat), HOOK(fopen), {"fopen$DARWIN_EXTSN", g_fopen, NULL}, HOOK(mkdir), HOOK(mkstemp), HOOK(mkfifo), HOOK(unlink), HOOK(rmdir), HOOK(remove),
     HOOK(rename), HOOK(symlink), HOOK(link), HOOK(copyfile), HOOK(chmod), HOOK(lchmod), HOOK(chown), HOOK(utime), HOOK(utimes), HOOK(removexattr), HOOK(setxattr),
-    HOOK(stat), HOOK(lstat),
+    HOOK(stat), HOOK(lstat), HOOK(statfs),
 };
 enum { kGuardCount = sizeof kGuards / sizeof *kGuards };
 
@@ -609,4 +815,16 @@ void ShackSteamDriveGuard(void *(*next)(const char *)) {
         r[i].replaced = NULL;
     }
     rebind_symbols(r, kGuardCount);     // every image, and those loaded later (Steam's own)
+
+    NSMutableArray *writable = [NSMutableArray array];
+    for (ShackSteamDriveLibrary *one in gReady) if (one->writes) [writable addObject:one];
+    static dispatch_source_t timer;
+    if (!writable.count || timer) return;
+    Method values = class_getInstanceMethod(NSURL.class, @selector(resourceValuesForKeys:error:)), single = class_getInstanceMethod(NSURL.class, @selector(getResourceValue:forKey:error:));
+    n_values = (void *)method_setImplementation(values, (IMP)g_values);
+    n_value = (void *)method_setImplementation(single, (IMP)g_value);
+    timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_queue_create("macshack.steam-drive.back", DISPATCH_QUEUE_SERIAL_WITH_AUTORELEASE_POOL));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), 3 * NSEC_PER_SEC, NSEC_PER_SEC);
+    dispatch_source_set_event_handler(timer, ^{ for (ShackSteamDriveLibrary *one in writable) giveBack(one, YES); });
+    dispatch_resume(timer);
 }

@@ -147,6 +147,7 @@ extension AppModel {
         driveScans.remove(library)
         steamFound[library] = nil
         steamPlaces = steamPlaces.filter { !$0.hasPrefix(library + "/") }
+        steamWrites = steamWrites.filter { !$0.hasPrefix(library + "/") }
         for game in its { drop(game) }
         unpin(Set(its.map(\.path)))
         driveStatus = "“\(folder.name)” was removed. The folder and its games are still on the drive."
@@ -165,37 +166,44 @@ extension AppModel {
         let place = library + "/" + name, called = name.isEmpty ? "This library" : "“\(name)”"
         guard on, let group = WindowsSetup.group else {
             steamPlaces.remove(place)
+            steamWrites.remove(place)
             driveStatus = "\(called) leaves Steam at its next start. Nothing on the drive changes."
             return
         }
         guard !busy else { return }
-        let noWindows = Self.noWindows
+        let noWindows = Self.noWindows, writes = steamWrites.contains(place)
         preparing = true
         preparationStatus = "Looking at Steam's games on the drive…"
         Task {
             let games: [(name: String, left: String?)]? = await offMain {
                 guard let folder = Self.openDrive(library) else { return nil }
-                return ShackSteamDriveLook(name.isEmpty ? folder : folder.appendingPathComponent(name, isDirectory: true), ShackSteamDriveInstalled(Self.steamRoot, group), noWindows).map { ($0.name, $0.left) }
+                return ShackSteamDriveLook(name.isEmpty ? folder : folder.appendingPathComponent(name, isDirectory: true), ShackSteamDriveInstalled(Self.steamRoot, group), noWindows, writes ? [] : nil).map { ($0.name, $0.left) }
             }
             idle()
             guard let games else { driveStatus = "The external drive doesn't answer. Plug it in, then try again."; return }
             steamPlaces.insert(place)
             let ready = games.filter { $0.left == nil }.map { "“\($0.name)”" }, left = games.filter { $0.left != nil }
             driveStatus = ([ready.isEmpty ? "No game in \(called) can be played from here yet." : "Steam has \(ready.formatted(.list(type: .and))) from its next start."]
-                + (left.isEmpty ? [] : ["Left out, and never downloaded from here:"]) + left.map { "“\($0.name)”: \($0.left!)" }).joined(separator: "\n")
+                + (left.isEmpty ? [] : ["Left out:"]) + left.map { "“\($0.name)”: \($0.left!)" }).joined(separator: "\n")
         }
+    }
+
+    func letSteamWrite(_ library: String, _ name: String, _ on: Bool) {
+        let place = library + "/" + name
+        if on { steamWrites.insert(place) } else { steamWrites.remove(place) }
+        useWithSteam(library, name, true)     // what that changes for its games
     }
 
     // Before Steam starts, while "Starting Steam…" shows: a moment for that screen, then the libraries, 30 s at most.
     func connectSteamDrives(then start: @escaping () -> Void) {
-        let places = steamPlaces.sorted(), noWindows = Self.noWindows
+        let places = steamPlaces.sorted(), writes = steamWrites, noWindows = Self.noWindows
         Task {
             try? await Task.sleep(for: .milliseconds(100))
             guard !places.isEmpty, let group = WindowsSetup.group else { return start() }
             let backup = URL.libraryDirectory.appending(path: "Steam Drive Backup", directoryHint: .isDirectory), logs = Self.documents.appending(path: "Logs", directoryHint: .isDirectory)
             let left = await offMain {
                 try? FileManager.default.createDirectory(at: logs, withIntermediateDirectories: true)
-                return ShackSteamDrivePrepare(places, group, Self.steamRoot, backup, logs.appending(path: "steam-drive.txt"), noWindows, 30)
+                return ShackSteamDrivePrepare(places, writes, group, Self.steamRoot, backup, logs.appending(path: "steam-drive.txt"), noWindows, 30)
             }
             start()
             if !left.isEmpty {
@@ -332,7 +340,7 @@ struct ExternalDriveSection: View {
             if app.preparing { ProgressView { Text(app.preparationStatus) } }
             else if !app.driveStatus.isEmpty { Text(app.driveStatus).font(.footnote).textSelection(.enabled) }
         } header: { Text("External Drive") } footer: {
-            Text("Games in these folders run from the drive and are not copied to this device. Pin them from Files on the desktop, or add them with + in Local Games. With a folder's scan on, Local Games lists all of its games, also from subfolders. MacShack never moves, changes or deletes them; a game may save beside itself, as on a computer. Keep the drive plugged in while one runs.")
+            Text("Games in these folders run from the drive and are not copied to this device. Pin them from Files on the desktop, or add them with + in Local Games. With a folder's scan on, Local Games lists all of its games, also from subfolders. MacShack never moves, changes or deletes them, unless you let Steam update its own; a game may save beside itself, as on a computer. Keep the drive plugged in while one runs.")
         }
         .task { await app.readDrives() }
         .alert("Remove “\(removing?.name ?? "")”?", isPresented: Binding { removing != nil } set: { if !$0 { removing = nil } }, presenting: removing) { folder in
@@ -369,11 +377,19 @@ struct ExternalDriveSection: View {
         if folder.state == .ready {
             Toggle("Scan “\(folder.name)” for games", isOn: Binding { scans } set: { app.scanDrive(folder.library, $0) }).disabled(app.busy)
             ForEach(steam(in: folder), id: \.self) { name in
+                let place = folder.library + "/" + name, writes = app.steamWrites.contains(place)
                 Toggle(isOn: Binding { app.steamPlaces.contains(folder.library + "/" + name) } set: { app.useWithSteam(folder.library, name, $0) }) {
                     Text("Use “\(name.isEmpty ? folder.name : name)” with Steam")
-                    Text("Steam in MacShack plays its games from the drive. Update or remove them with Steam on your computer: here it can't change them.")
+                    Text("Steam in MacShack plays its games from the drive." + (writes ? "" : " It can't change them."))
                 }
                 .disabled(app.busy)
+                if app.steamPlaces.contains(place) {
+                    Toggle(isOn: Binding { writes } set: { app.letSteamWrite(folder.library, name, $0) }) {
+                        Text("Updates and new games")
+                        Text("Steam in MacShack may update these games, install new ones to “External drive” and uninstall them. Your computer's Steam sees the changes. Keep the drive plugged in meanwhile.")
+                    }
+                    .disabled(app.busy)
+                }
             }
         }
     }

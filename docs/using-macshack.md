@@ -75,8 +75,11 @@ Turn it on, and Steam in MacShack has its games from its next start and plays th
 - When you turn it on, MacShack says which games Steam gets and which not, with the reason: files that aren't on the drive, an update or
   download that your computer's Steam has to finish first, a game that is on this device already, or
   [Windows games](windows-games.md) that aren't set up. Nothing is downloaded for them.
-- Steam here only plays these games. It can't update, repair or remove them: do that with Steam on your computer. A game
-  that needs an update doesn't start here until then.
+- At first Steam here only plays these games. To let it change them, turn on **Updates and new games** under that switch and start Steam
+  again: it then shows Update for the games that need one, and offers “External drive” when you install a new game. Downloads go
+  straight to the drive. Uninstalling there takes the game off the drive. Your computer's Steam finds everything as Steam here left it.
+- Keep the drive plugged in and MacShack open during an update. If it is cut off, Steam goes on with it once the drive is back and
+  Steam was started again.
 - A Windows game's C: drive with its saves is new on this device. The one your computer made on the drive is not used or changed.
 - Plug the drive in before you start Steam. Without it, Steam starts without these games, and they are back at its next start with it.
   If it drops out while Steam runs, plug it back in and start the game again. iPadOS can do that by itself when a big game

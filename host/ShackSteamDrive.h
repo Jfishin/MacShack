@@ -8,6 +8,8 @@ NS_ASSUME_NONNULL_BEGIN
 // that is complete on the drive, made from the drive's, and a link to the game's folder there. So the games' C: drives and
 // everything else Steam keeps are on this device, and the drive's manifests are only read. A guard on Steam's file calls keeps
 // Steam from changing the games through the links, and from downloading into that library.
+// If the player lets it (writable), Steam updates those games and installs new ones: their folders and the downloads are on the
+// drive, and what became of each game goes into the drive's manifests, for the computer's Steam. Games left out stay guarded.
 
 // The Steam libraries in an open folder: @"" (the folder is one) and the names of folders in it. Reads the drive.
 NSArray<NSString *> *ShackSteamDriveFind(NSURL *folder);
@@ -20,14 +22,15 @@ NSArray<NSString *> *ShackSteamDriveFind(NSURL *folder);
 @end
 
 // All its games. installed: those Steam has on this device. noWindows: why Windows games can't run; nil: they can. Looks through
-// each game's folder, and writes nothing.
-NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSString *> *installed, NSString *_Nullable noWindows);
+// each game's folder, and writes nothing. here: where Steam may write, the games it has in that library already; nil: it may not.
+NSArray<ShackSteamDriveGame *> *ShackSteamDriveLook(NSURL *library, NSSet<NSString *> *installed, NSString *_Nullable noWindows, NSSet<NSString *> *_Nullable here);
 NSSet<NSString *> *ShackSteamDriveInstalled(NSString *steamRoot, NSURL *group);
 
 // Before Steam starts, off the main thread. places: "<library id>/<folder>", as ShackSteamDriveFind names it. Each that is ready
 // within `seconds` is laid out for ShackSteamDriveSetup; the names of the others come back, with why. The first time, the drive's
 // manifests are copied to backup/<place>/first; the others go to its `latest`, to compare them. log: what was decided for each game.
-NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSURL *group, NSString *steamRoot, NSURL *backup,
+// writable: those of the places where Steam may update games and install new ones.
+NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSSet<NSString *> *_Nullable writable, NSURL *group, NSString *steamRoot, NSURL *backup,
                                             NSURL *_Nullable log, NSString *_Nullable noWindows, double seconds);
 // Right before steam_osx runs: what is ready joins Steam's libraries, with the tool that fits each game's files (config.vdf); any
 // other such library leaves the list. Nothing ready: only that. windows: Steam Play is in place; NO: the drive's Windows games stay out.
