@@ -233,7 +233,7 @@ final class TrackpadSurface: UIView {
         let across = (PlayDisplayView()?.bounds.width ?? 1920) / max(bounds.width, 1)
         if most >= 2, !dragging { if far > 6 { input.scroll(dx * across, dy * across) }; return }
         // Slow is exact, fast goes further, as on a Mac.
-        let gain = across * ScreenPointer.look.speed * min(0.7 + step / 12, 2.2)
+        let gain = across * min(0.7 + step / 12, 2.2)
         input.move(dx * gain, dy * gain)
     }
     func end(_ t: AnyHashable, _ time: Double) {

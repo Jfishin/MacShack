@@ -6,7 +6,6 @@ import UIKit
 // there. Its look is the player's, kept in the App Group for both apps.
 struct PointerLook: Codable, Equatable {
     var style = Style.arrow, size = 1.0, red = 1.0, green = 1.0, blue = 1.0
-    var speed = 1.0        // of the on-screen trackpad (ScreenControls.swift)
     var stays = false      // or it goes 3 s after it last moved
 
     enum Style: String, Codable, CaseIterable {
@@ -196,7 +195,6 @@ struct PointerSettings: View {
                 look.red = min(max(r, 0), 1); look.green = min(max(g, 0), 1); look.blue = min(max(b, 0), 1)
             }, supportsOpacity: false)
             LabeledContent("Size") { Slider(value: $look.size, in: 0.5...3) }
-            LabeledContent("Trackpad speed") { Slider(value: $look.speed, in: 0.3...3) }
             Toggle("Always visible", isOn: $look.stays)
         } header: { Text("Pointer on a TV or monitor") } footer: {
             Text(failed ? "That picture couldn't be used." : "A picture points with its top left corner. A game that draws its own cursor keeps it.")

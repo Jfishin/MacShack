@@ -89,7 +89,7 @@ first, then start the game. The island menu stays on the device, and the device 
 - **Mouse & Keyboard**: a trackpad above a whole keyboard. Slide to move the pointer, tap to click, tap and hold to drag, two fingers
   to scroll, a two-finger tap for a right click; the two buttons can be held. So can keys, several at once; Shift, Ctrl, Alt and ⌘
   stay for the next key.
-- **Pointer**: its shape, size, color, the trackpad's speed, or a picture of your own; also in MacShack's Settings.
+- **Pointer**: its shape, size, color, or a picture of your own; also in MacShack's Settings.
 
 A hardware keyboard works in both.
 
