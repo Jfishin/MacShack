@@ -42,7 +42,7 @@ final class PlayOverlayModel {
             try? await Task.sleep(for: .seconds(wait))
             splashApp = nil
             try? await Task.sleep(for: .seconds(0.6))   // faded
-            PlayOverlay.screenChanged()
+            PlayOverlay.screenChanged(PlayDisplayView())
         }
     }
     func toggleController() {
@@ -71,7 +71,8 @@ private final class PlayPassthroughWindow: UIWindow {
     }
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !model.controllerShown; controls?.isHidden = model.showPanel }
+        // showPanel by itself: controllerShown stops at the first thing that hides the pad, and only what was read is watched.
+        withObservationTracking { let panel = model.showPanel; pad.isHidden = !model.controllerShown; controls?.isHidden = panel }
             onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
     }
 }
@@ -197,10 +198,10 @@ private struct PlayScreenSplash: View {
         }
     }
     @MainActor @objc static func drawPointer() { AppKitInput.drawPointer() }
-    // A TV or monitor came or went.
-    @MainActor @objc static func screenChanged() {
+    // A TV or monitor came or went (nil: PlayDisplayView is still there then).
+    @MainActor @objc static func screenChanged(_ screen: UIView?) {
         guard let w = window as? PlayPassthroughWindow, let model else { return }
-        let on = PlayDisplayView() != nil
+        let on = screen != nil
         if on, w.controls == nil {
             let c = ScreenControls(input: AppKitInput(), touch: true)
             c.frame = w.bounds
@@ -212,7 +213,7 @@ private struct PlayScreenSplash: View {
             w.controls = nil
         }
         model.onScreen = on
-        guard let screen = PlayDisplayView(), model.splashApp != nil else {
+        guard let screen, model.splashApp != nil else {
             splash?.view.removeFromSuperview()
             splash = nil
             return

@@ -54,6 +54,7 @@ static GCControllerButtonInput *Input(ShackPadButton b) {
         case ShackPadButtonView: return g.buttonOptions;
         case ShackPadButtonL3: return g.leftThumbstickButton;
         case ShackPadButtonR3: return g.rightThumbstickButton;
+        case ShackPadButtonGuide: return g.buttonHome;
     }
     return nil;
 }
@@ -79,7 +80,7 @@ static _Atomic BOOL gTouching;
 void ShackTouchPadSetTouching(BOOL touching) { gTouching = touching; }
 BOOL ShackTouchPadTouching(void) { return gTouching; }
 void ShackTouchPadReleaseAll(void) {
-    for (ShackPadButton b = ShackPadButtonA; b <= ShackPadButtonR3; b++) ShackTouchPadButton(b, NO);
+    for (ShackPadButton b = ShackPadButtonA; b <= ShackPadButtonGuide; b++) ShackTouchPadButton(b, NO);
     ShackTouchPadStick(0, 0, 0); ShackTouchPadStick(1, 0, 0); ShackTouchPadDpad(0, 0);
 }
 

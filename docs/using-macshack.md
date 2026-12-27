@@ -85,7 +85,7 @@ Turn it on, and Steam in MacShack has its games from its next start and plays th
 With iOS or iPadOS 27 or later, a game fills a TV or monitor connected by cable or AirPlay, in that screen's own shape. Connect it
 first, then start the game. The island menu stays on the device, and the device becomes what you play with. Its bar at the top picks:
 
-- **Controller**: the on-screen pad.
+- **Controller**: the on-screen pad. Its **STEAM** button is Steam's own.
 - **Trackpad**: slide to move the pointer, tap to click, tap and hold to drag, two fingers to scroll, a two-finger tap for a right
   click. The two buttons below can be held.
 - **Keyboard**: the trackpad above a whole keyboard. Keys can be held, several at once; Shift, Ctrl, Alt and ⌘ stay for the next key.

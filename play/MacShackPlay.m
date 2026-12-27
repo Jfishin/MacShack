@@ -968,7 +968,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
-        PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); [PlayOverlay screenChanged]; });
+        PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); [PlayOverlay screenChanged:view]; });
     });
     keepRunning();
     waitForGameMode();
@@ -1093,7 +1093,9 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
             PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) {
                 noteDisplay(view); placePicture(view ?: g_view);
                 [WindowsScreenControls show:view != nil over:g_view];
-                [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];   // showTouchControls looks again
+                dispatch_async(dispatch_get_main_queue(), ^{   // showTouchControls looks again, once PlayDisplayView is gone too
+                    [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];
+                });
             });
         });
         dispatch_async(g_queue, ^{ runGame(query); });
