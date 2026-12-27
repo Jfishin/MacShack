@@ -131,7 +131,8 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
                 g_link.queryItems = [g_link.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"again" value:@"1"]];
                 NSURL *link = g_link.URL;
                 g_link = nil;
-                g_met = g_opened = NO;
+                g_met = g_opened = g_returned = NO;      // the second run has a report of its own
+                if (atomic_load(&g_state) != UIApplicationStateBackground) g_awayAt = 0;
                 openPlay(link, 100, g_starts);
                 break;
             }

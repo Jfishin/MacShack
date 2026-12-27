@@ -84,7 +84,7 @@ static NSString *manifestText(NSString *folder, NSString *name) {
 NSArray<NSString *> *ShackSteamDriveFind(NSURL *folder) {
     BOOL (^is)(NSString *) = ^BOOL(NSString *at) {
         BOOL dir = NO;
-        return [files() fileExistsAtPath:[at stringByAppendingPathComponent:@"steamapps/common"] isDirectory:&dir] && dir && manifests([at stringByAppendingPathComponent:@"steamapps"]).count;
+        return [files() fileExistsAtPath:[at stringByAppendingPathComponent:@"steamapps/common"] isDirectory:&dir] && dir;     // also one whose last game was uninstalled
     };
     if (is(folder.path)) return @[@""];
     NSMutableArray *all = [NSMutableArray array];
@@ -227,6 +227,35 @@ static void link_(ShackSteamDriveLibrary *one) {
     gOurs = before;
 }
 
+// Whole or not at all, also when the drive is pulled out right after: on the drive itself before it takes the old one's place.
+static BOOL putOnDrive(NSString *text, NSString *to) {
+    NSString *half = [to stringByAppendingString:@".macshack"];
+    BOOL before = gOurs;
+    gOurs = YES;
+    BOOL ok = [text writeToFile:half atomically:NO encoding:NSUTF8StringEncoding error:NULL];
+    int fd = ok ? open(half.fileSystemRepresentation, O_RDONLY) : -1;
+    ok = fd >= 0 && (!fcntl(fd, F_FULLFSYNC) || !fsync(fd));       // not every file system has the first
+    if (fd >= 0) close(fd);
+    ok = ok && [[NSString stringWithContentsOfFile:half encoding:NSUTF8StringEncoding error:NULL] isEqual:text] && !rename(half.fileSystemRepresentation, to.fileSystemRepresentation);
+    if (!ok) unlink(half.fileSystemRepresentation);
+    gOurs = before;
+    return ok;
+}
+static BOOL isWhole(NSString *manifest) { return value(manifest ?: @"", @"appid").length && value(manifest, @"installdir").length; }
+// What an uninstalled game leaves behind (its logs, its saves) is not the game: less than a fiftieth of it.
+static BOOL isGone(NSString *folder, long long size) {
+    if (![files() fileExistsAtPath:folder]) return YES;
+    long long there = 0;
+    __block BOOL unread = NO;
+    for (NSURL *one in [files() enumeratorAtURL:[NSURL fileURLWithPath:folder isDirectory:YES] includingPropertiesForKeys:@[NSURLFileSizeKey] options:0
+                                   errorHandler:^BOOL(NSURL *url, NSError *error) { unread = YES; return NO; }]) {
+        NSNumber *bytes = nil;
+        [one getResourceValue:&bytes forKey:NSURLFileSizeKey error:NULL];
+        if ((there += bytes.longLongValue) >= MAX(size / 50, 1)) return NO;
+    }
+    return !unread;
+}
+
 // What Steam did to the games on the drive, in the drive's own manifests, as the computer's Steam must know it: a game's build and
 // files, an update that has begun (Steam there goes on with it), a new game. Never over one that changed on the drive meanwhile:
 // `latest` has the drive's as they were last. uninstalled: also a game Steam took off the drive.
@@ -235,17 +264,15 @@ static void giveBack(ShackSteamDriveLibrary *one, BOOL uninstalled) {
     gOurs = YES;
     @synchronized (one) {
         NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"], *theirs = [one->root stringByAppendingPathComponent:@"steamapps"];
-        if (manifests(theirs).count) {
+        if ([files() fileExistsAtPath:[theirs stringByAppendingPathComponent:@"common"]]) {      // the drive is there
             for (NSString *name in manifests(mine)) {
                 NSString *ours = manifestText(mine, name), *known = manifestText(one->latest, name), *now = manifestText(theirs, name), *folder = value(ours ?: @"", @"installdir");
                 if ([name containsString:kSharedApp] || !folder.length || [folder containsString:@"/"] || ![name isEqual:[NSString stringWithFormat:@"appmanifest_%@.acf", value(ours, @"appid")]]) continue;
                 if (!(known == now || [known isEqual:now]) || (known && [progress(ours) isEqual:progress(known)])) continue;
                 // An update the computer began: Steam here was told only that one is wanted, and hasn't begun
                 if (known && flagsOf(ours) < kBegun && (flagsOf(ours) & 2) && [depots(ours) isEqual:depots(known)] && [value(ours, @"buildid") isEqual:value(known, @"buildid")]) continue;
-                NSString *text = setting(ours, @"AutoUpdateBehavior", (known ? value(known, @"AutoUpdateBehavior") : nil) ?: @"0"), *to = [theirs stringByAppendingPathComponent:name],
-                         *half = [to stringByAppendingString:@".macshack"];
-                if (![text writeToFile:half atomically:NO encoding:NSUTF8StringEncoding error:NULL] || ![manifestText(theirs, half.lastPathComponent) isEqual:text] || rename(half.fileSystemRepresentation, to.fileSystemRepresentation)) {
-                    unlink(half.fileSystemRepresentation);
+                NSString *text = setting(ours, @"AutoUpdateBehavior", (known ? value(known, @"AutoUpdateBehavior") : nil) ?: @"0"), *to = [theirs stringByAppendingPathComponent:name];
+                if (!putOnDrive(text, to)) {
                     say([name stringByAppendingString:@": could not be written to the drive"]);
                     continue;
                 }
@@ -254,9 +281,12 @@ static void giveBack(ShackSteamDriveLibrary *one, BOOL uninstalled) {
                 say([NSString stringWithFormat:@"to the drive's %@: %@", name, stateLine(text)]);
             }
             for (NSString *name in uninstalled ? one->made.allKeys : @[]) {
-                NSString *folder = [theirs stringByAppendingFormat:@"/common/%@", value(one->made[name], @"installdir")], *to = [theirs stringByAppendingPathComponent:name];
-                if ([files() fileExistsAtPath:[mine stringByAppendingPathComponent:name]] || [files() contentsOfDirectoryAtPath:folder error:NULL].count) continue;
-                if ([manifestText(one->latest, name) isEqual:manifestText(theirs, name)] && !unlink(to.fileSystemRepresentation)) say([name stringByAppendingString:@": uninstalled, gone from the drive too"]);
+                NSString *was = one->made[name], *folder = [theirs stringByAppendingFormat:@"/common/%@", value(was, @"installdir")], *to = [theirs stringByAppendingPathComponent:name];
+                if ([files() fileExistsAtPath:[mine stringByAppendingPathComponent:name]] || !isGone(folder, value(was, @"SizeOnDisk").longLongValue)) continue;
+                if ([manifestText(one->latest, name) isEqual:manifestText(theirs, name)] && !unlink(to.fileSystemRepresentation)) {
+                    [files() removeItemAtPath:[one->latest stringByAppendingPathComponent:name] error:NULL];     // installed again, it is a new game
+                    say([name stringByAppendingString:@": uninstalled, gone from the drive too"]);
+                }
                 one->made[name] = nil;
             }
         }
@@ -283,7 +313,7 @@ static ShackSteamDriveLibrary *layOut(NSString *place, BOOL writes, NSURL *group
     if (!open) { *why = @"its external drive isn't plugged in"; return nil; }
     one->root = one->folder.length ? [open.path stringByAppendingPathComponent:one->folder] : open.path;
     NSString *steamapps = [one->root stringByAppendingPathComponent:@"steamapps"];
-    if (!manifests(steamapps).count) { *why = @"it isn't on the drive any more"; return nil; }
+    if (![files() fileExistsAtPath:[steamapps stringByAppendingPathComponent:@"common"]]) { *why = @"it isn't on the drive any more"; return nil; }
     NSString *key = [NSString stringWithFormat:@"%@-%@", one->library, one->folder.length ? one->folder : @"library"];
 
     // The drive's manifests, before Steam sees anything of it
@@ -299,6 +329,14 @@ static ShackSteamDriveLibrary *layOut(NSString *place, BOOL writes, NSURL *group
     one->writes = writes;
     NSString *mine = [one->path stringByAppendingPathComponent:@"steamapps"];
     NSMutableSet *here = writes ? [NSMutableSet set] : nil;      // what Steam has here, and the drive knows it
+    // One that broke on the drive (pulled out while it was written): as it was last
+    NSMutableDictionary<NSString *, NSString *> *whole = [NSMutableDictionary dictionary];
+    for (NSString *name in manifests(one->latest)) {
+        NSString *last = manifestText(one->latest, name);
+        if (!isWhole(last) || isWhole(manifestText(steamapps, name)) || ![files() fileExistsAtPath:[steamapps stringByAppendingPathComponent:name]]) continue;
+        if (writes && putOnDrive(last, [steamapps stringByAppendingPathComponent:name])) say([name stringByAppendingString:@": broken on the drive, put back as it was last"]);
+        else whole[name] = last;
+    }
     if (writes) {
         if ([files() fileExistsAtPath:one->latest]) giveBack(one, NO);      // of a run that ended too soon for it
         for (NSString *name in manifests(mine))
@@ -307,6 +345,7 @@ static ShackSteamDriveLibrary *layOut(NSString *place, BOOL writes, NSURL *group
     }
     [files() removeItemAtPath:one->latest error:NULL];
     keepManifests(steamapps, one->latest);
+    for (NSString *name in whole) [whole[name] writeToFile:[one->latest stringByAppendingPathComponent:name] atomically:YES encoding:NSUTF8StringEncoding error:NULL];
 
     NSMutableArray *games = [NSMutableArray array];
     NSMutableSet *blocked = [NSMutableSet set];
@@ -460,7 +499,13 @@ static NSString *reopen(ShackSteamDriveLibrary *one) {
     if (!open) return nil;
     NSString *root = one->folder.length ? [open.path stringByAppendingPathComponent:one->folder] : open.path;
     @synchronized (one) {
-        if (![root isEqual:one->root]) { one->root = root; link_(one); guardRoots(); }
+        if (![root isEqual:one->root]) {
+            static NSMutableArray *old;      // stays: another thread may be reading it without the lock
+            @synchronized (ShackSteamDriveGame.class) { old = old ?: [NSMutableArray array]; [old addObject:one->root]; }
+            one->root = root;
+            link_(one);
+            guardRoots();
+        }
     }
     return root;
 }
@@ -811,6 +856,8 @@ static struct rebinding kGuards[] = {
     HOOK(stat), HOOK(lstat), HOOK(statfs),
 };
 enum { kGuardCount = sizeof kGuards / sizeof *kGuards };
+
+void ShackSteamDriveEnd(void) { for (ShackSteamDriveLibrary *one in gReady) if (one->writes) giveBack(one, YES); }
 
 NSArray<NSString *> *ShackSteamDriveGuarded(void) {
     NSMutableArray *all = [NSMutableArray array];

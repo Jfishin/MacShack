@@ -47,19 +47,22 @@ enum PadLayouts {
             games = games?.filter { $0.value != name }
         }
     }
-    static var group: URL? { didSet { reload() } }
+    static var group: URL? { didSet { reload(); _ = back } }
+    // MacShack stays open behind a game in MacShack Play, where a layout can be made too.
+    private static let back = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { _ in MainActor.assumeIsolated { reload() } }
     static var game: String? { didSet { changed() } }   // MacShack Play's
     private(set) static var all = All() { didSet { if all != oldValue { changed() } } }
     // Keys need something to type into: over Steam and Heroic it is always a controller.
     static var current: PadLayout { let l = all.layout(for: game); return l.keys != nil && TouchControlsView.input == nil ? .pad : l }
     static var choices: [String] { all.every.filter { $0.keys == nil || TouchControlsView.input != nil }.map(\.name) }
-    static func pick(_ name: String) { var new = all; new.pick(name, for: game); keep(new) }
+    static func pick(_ name: String) { reload(); var new = all; new.pick(name, for: game); keep(new) }
     static let didChange = Notification.Name("PadLayoutsDidChange")
     static func changed() { TouchControlsView.again(); NotificationCenter.default.post(name: didChange, object: nil) }
     private static var file: URL? { group?.appendingPathComponent("Controls/layouts.json") }
     static func reload() {   // the other app may have changed them
         guard let file else { return }
-        all = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(All.self, from: $0) } ?? All()
+        if let kept = (try? Data(contentsOf: file)).flatMap({ try? JSONDecoder().decode(All.self, from: $0) }) { all = kept }
+        else if !FileManager.default.fileExists(atPath: file.path) { all = All() }      // one that can't be read just now is not "none"
     }
     static func keep(_ new: All) {
         all = new
@@ -252,7 +255,8 @@ final class TouchControlsView: UIView {
     private static func showSteam() { again() }
     static func again() { for v in live.allObjects { v.setNeedsLayout() } }
     // The editor is over the game (LayoutEditor): its own controls are seen there.
-    static var isEditing = false { didSet { for v in live.allObjects where v.draft == nil { v.alpha = isEditing ? 0 : 1; if isEditing { v.letGo() } } } }
+    static var isEditing = false { didSet { for v in live.allObjects where v.draft == nil { v.alpha = isEditing ? 0 : 1; if isEditing { v.letGo() } }; NotificationCenter.default.post(name: editing, object: isEditing) } }
+    static let editing = Notification.Name("LayoutEditorShown")     // PlayInput.m: the keyboard is the editor's meanwhile
 
     private var holds: [AnyHashable: (hold: Hold, at: CGPoint)] = [:]
     private var keys: [Int: [Glyph]] = [:], down = Set<Int>()    // the layout's keys as drawn, a cross's four; and those the game was told of
@@ -414,7 +418,7 @@ final class TouchControlsView: UIView {
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { move(ObjectIdentifier(t), to: t.location(in: self)) } }
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t), t.timestamp) } }
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) { for t in touches { end(ObjectIdentifier(t)) } }
-    override var isHidden: Bool { didSet { if isHidden { letGo() } } }   // hidden (panel open): nothing stays pressed
+    override var isHidden: Bool { didSet { if isHidden, !oldValue { letGo() } } }   // hidden (panel open): nothing stays pressed
     override func willMove(toWindow window: UIWindow?) { if window == nil { letGo() } }
     private func letGo() { holds = [:]; travel = [:]; sync() }
 

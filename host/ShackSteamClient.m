@@ -292,6 +292,10 @@ static NSDictionary<NSString *, NSString *> *environmentOf(char *const envp[]) {
     }
     return env;
 }
+// Play could not open the drive the game is on (ShackPlay.h). Steam itself says nothing.
+static void driveAway(int status) {
+    if (status == ENODEV) ShackGameNotStarted(@"MacShack Play can't open the external drive. Check that it is plugged in, then start the game again.");
+}
 static void gameEnded(int status, NSString *exe) {   // the bridge's queue: Play reported the end, or its process went
     if (gGame.state != 1) return;
     gGame.status = status; gGame.state = 2;
@@ -364,7 +368,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSMutableDictionary *query = [@{@"name": name} mutableCopy];
     if ([environment[@"MTL_HUD_ENABLED"] isEqualToString:@"1"]) query[@"hud"] = @"1";
     query[@"drive"] = library;
-    ShackPlayStart(@"mac", query, ^(int status) { gameEnded(status, exe); });
+    ShackPlayStart(@"mac", query, ^(int status) { gameEnded(status, exe); if (library) driveAway(status); });
     return 0;
 }
 
@@ -427,6 +431,7 @@ static int startWindowsProgram(const char *tool, pid_t *pid, char *const argv[],
         gWindows.state = 2;
         ShackSteamSilentGame(NO);
         say([NSString stringWithFormat:@"Steam Play: the Windows program ended (%d)", status]);
+        if (library) driveAway(status);
     });
     if (pid) *pid = kWindowsPid;
     return 0;

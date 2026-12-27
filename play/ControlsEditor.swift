@@ -34,9 +34,14 @@ struct ControlsEditor: View {
                         .padding(16)
                         .background(.ultraThinMaterial, in: .rect(cornerRadius: 22))
                         .offset(moved)
-                        .gesture(DragGesture(coordinateSpace: .global).onChanged { moved = CGSize(width: from.width + $0.translation.width, height: from.height + $0.translation.height) }.onEnded { _ in from = moved })
+                        .gesture(DragGesture(coordinateSpace: .global).onChanged { moved = CGSize(width: from.width + $0.translation.width, height: from.height + $0.translation.height) }.onEnded { _ in
+                            moved.width = min(max(moved.width, -area.size.width / 2), area.size.width / 2)     // part of it stays in reach
+                            moved.height = min(max(moved.height, -area.size.height / 2 + 40), area.size.height / 2 - 40)
+                            from = moved
+                        })
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onChange(of: area.size) { moved = .zero; from = .zero }    // turned, or the monitor is gone: Done must be on the screen
             } else {
                 VStack(spacing: 6) {
                     bar(tall: tall, held: held)
@@ -185,7 +190,7 @@ struct ControllerLayoutSection: View {
     @State private var all = PadLayouts.all
     var body: some View {
         Section {
-            Picker("Layout", selection: Binding { all.layout(for: PadLayouts.game).name } set: { all.pick($0, for: PadLayouts.game); PadLayouts.keep(all) }) {
+            Picker("Layout", selection: Binding { all.layout(for: PadLayouts.game).name } set: { PadLayouts.pick($0); all = PadLayouts.all }) {
                 ForEach(all.every, id: \.name) { Text($0.name).tag($0.name) }
             }
             Button("Edit Layouts…") { if PadLayouts.game == nil { editing = true } else { LayoutEditor.open { all = PadLayouts.all } } }
@@ -195,6 +200,7 @@ struct ControllerLayoutSection: View {
                  ?? "A controller or keys of your own: move, resize and keep several. This one is for every game that has none of its own; hold \(MenuSpot.text) in a game to give it one. Steam and Heroic always have a controller.")
         }
         .onAppear { PadLayouts.reload(); all = PadLayouts.all }
+        .onReceive(NotificationCenter.default.publisher(for: PadLayouts.didChange)) { _ in all = PadLayouts.all }
     }
 }
 

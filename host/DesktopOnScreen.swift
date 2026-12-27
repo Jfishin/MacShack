@@ -87,7 +87,7 @@ final class DeskStage: NSObject, ScreenInput {
     var press: (PadNav.Press) -> Void = { _ in }
     weak var device: UIView? { didSet { host.device = device } }
     var at = CGPoint.zero        // the pointer, in the screen's points
-    private(set) var leftDown = false, wheel: CGPoint?, wheelEnd: Timer?
+    private(set) var leftDown = false, wheel: CGPoint?, wheelEnd: Timer?, resting: CGPoint?
 
     // Read from further away: laid out as on a screen 900 points high, as sharp as this one is.
     private final class Area: UIView {
@@ -118,20 +118,7 @@ final class DeskStage: NSObject, ScreenInput {
         area.addSubview(host.view)
         host.didMove(toParent: root)
         put(CGPoint(x: screen.bounds.midX, y: screen.bounds.midY))
-        // --desk-click x,y (0 to 1 of that screen): a click there after a moment, to see from the Mac that they arrive.
-        let args = ProcessInfo.processInfo.arguments
-        if let i = args.firstIndex(of: "--desk-click"), i + 1 < args.count, !Self.clicked {
-            Self.clicked = true
-            let p = args[i + 1].split(separator: ",").compactMap { Double($0) }
-            guard p.count == 2 else { return }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [self] in
-                put(CGPoint(x: area.bounds.width * p[0], y: area.bounds.height * p[1]))
-                button(0, true)
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { self.button(0, false) }
-            }
-        }
     }
-    private static var clicked = false
     func leave() {
         letGo()
         area.endEditing(true)
@@ -147,6 +134,8 @@ final class DeskStage: NSObject, ScreenInput {
     }
     private func letGo() {
         if leftDown { leftDown = false; touch(0, 2, at) }
+        if let resting { touch(1, 2, resting) }
+        resting = nil
         endWheel()
     }
     private func endWheel() {
@@ -169,8 +158,9 @@ final class DeskStage: NSObject, ScreenInput {
             touch(0, down ? 0 : 2, at)
         } else if down {   // a menu: a finger that rests
             let p = at
+            resting = p
             touch(1, 0, p)
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.touch(1, 2, p) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.75) { [weak self] in self?.touch(1, 2, p); self?.resting = nil }
         }
     }
     func scroll(_ dx: CGFloat, _ dy: CGFloat) {   // a finger that drags the page from where the pointer is

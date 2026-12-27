@@ -105,6 +105,7 @@ final class AppModel {
             root.setNeedsUpdateOfSupportedInterfaceOrientations()
         }
         ended = true
+        Task.detached { ShackSteamDriveEnd() }
         scan()
     }
 

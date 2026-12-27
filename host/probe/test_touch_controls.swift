@@ -156,6 +156,13 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         v.move(50, to: CGPoint(x: lever.x + 200, y: lever.y - 200)); heard(["1aw+"], "up and right, past the ring"); v.end(50); check(Set(said) == ["7d-", "1aw-"], "let go: \(said)"); said = []
         v.begin(51, at: CGPoint(x: lever.x, y: lever.y + 50)); heard(["16s+"], "S"); TouchControlsView.isEditing = true; heard(["16s-"], "the editor opens"); check(v.alpha == 0, "and shows its own")
         TouchControlsView.isEditing = false; check(v.alpha == 1, "and they are back"); v.end(51)
+        // What the other app wrote meanwhile stays when one is picked here; a file that can't be read is not an empty one
+        var others = PadLayouts.all; others.saved.append(PadLayout(name: "Made in a game")); others.pick("Made in a game", for: "Celeste")
+        let place = folder.appendingPathComponent("Controls/layouts.json")
+        try! JSONEncoder().encode(others).write(to: place)
+        PadLayouts.pick("Keyboard Default")
+        check(PadLayouts.all.saved.contains { $0.name == "Made in a game" } && PadLayouts.all.layout(for: "Celeste").name == "Made in a game" && PadLayouts.all.layout(for: "Hades") == .keyboard, "the other app's layouts stay")
+        try! Data("{".utf8).write(to: place); PadLayouts.reload(); check(PadLayouts.all.saved.count == others.saved.count, "an unreadable file")
         print("touch controls ok")
 
     }

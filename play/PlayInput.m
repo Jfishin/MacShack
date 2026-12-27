@@ -9,7 +9,7 @@ enum { kMove = 0x0001, kAbsolute = 0x8000, kWheel = 0x0800, kHWheel = 0x1000 };
 static const unsigned kDown[] = {0x0002, 0x0008, 0x0020}, kUp[] = {0x0004, 0x0010, 0x0040};   // left, right, middle
 
 static __weak UIView *gView;
-static BOOL gActive, gLocked;
+static BOOL gActive, gLocked, gEditing;    // gEditing: the layout editor is over the program
 static NSMutableIndexSet *gKeys;      // virtual keys the program was told are down
 static unsigned gButtons;             // bit 0 left, 1 right, 2 middle: as the program was told
 static double gCarryX, gCarryY, gWheelX, gWheelY;
@@ -197,7 +197,7 @@ static void attachMouse(GCMouse *mouse) {
 }
 // Whether the program shows a cursor decides who has the pointer; asked a few times a second.
 - (void)tick:(NSTimer *)timer {
-    if (!gActive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
+    if (!gActive && !gEditing && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
     BOOL shown = MadeiraEngineCursorShown();
     if (gCursorShown && !shown) [ScreenPointer hide];
     gCursorShown = shown;
@@ -241,7 +241,12 @@ static void attachMouse(GCMouse *mouse) {
     ShackPlayInputNote([NSString stringWithFormat:@"iOS says the pointer is %@ (asked: %@)", state.locked ? @"locked" : @"not locked", gLocked ? @"lock" : @"no lock"]);
 }
 - (void)active:(NSNotification *)n {
-    gActive = [n.name isEqualToString:UIApplicationDidBecomeActiveNotification];
+    gActive = [n.name isEqualToString:UIApplicationDidBecomeActiveNotification] && !gEditing;
+    if (!gActive) releaseAll();
+}
+- (void)editing:(NSNotification *)n {
+    gEditing = [n.object boolValue];
+    gActive = !gEditing && UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
     if (!gActive) releaseAll();
 }
 @end
@@ -264,6 +269,7 @@ void ShackPlayInputStart(UIView *view) {
     NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
     [center addObserver:pointer selector:@selector(active:) name:UIApplicationDidBecomeActiveNotification object:nil];
     [center addObserver:pointer selector:@selector(active:) name:UIApplicationWillResignActiveNotification object:nil];
+    [center addObserver:pointer selector:@selector(editing:) name:@"LayoutEditorShown" object:nil];
     [center addObserver:pointer selector:@selector(lockChanged:) name:UIPointerLockStateDidChangeNotification object:nil];
     ShackPlayInputNote([NSString stringWithFormat:@"input started: keyboard %@, %lu mouse or trackpad", GCKeyboard.coalescedKeyboard ? @"yes" : @"no", (unsigned long)GCMouse.mice.count]);
     [center addObserverForName:GCKeyboardDidConnectNotification object:nil queue:NSOperationQueue.mainQueue

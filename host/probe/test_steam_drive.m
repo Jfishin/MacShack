@@ -164,6 +164,25 @@ static void writing(void) {
     // Uninstalled in Steam
     CHECK(!unlink(at(@"common/New/a.exe")) && !rmdir(at(@"common/New/b.app/Contents/MacOS")) && !rmdir(at(@"common/New/b.app/Contents")) && !rmdir(at(@"common/New/b.app")) && !rmdir(at(@"common/New")) && !unlink(ours(200).fileSystemRepresentation));
     CHECK(soon(^{ return (BOOL)![fm fileExistsAtPath:theirs(200)]; }) && ![fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/New"]]);
+
+    // And installed again in the same Steam; it leaves a save behind the second time
+    CHECK(!mkdir(at(@"common/New"), 0755));
+    file(at(@"common/New/a.exe"));
+    says(200, 4, 4, 6);
+    CHECK(soon(^{ return [read_(theirs(200)) containsString:@"\"SizeOnDisk\""]; }), @"%@", read_(log.path));
+    CHECK([[read_(ours(200)) stringByReplacingOccurrencesOfString:@"\"1000\"" withString:@"\"3000\""] writeToFile:ours(200) atomically:YES encoding:NSUTF8StringEncoding error:NULL]);
+    file(at(@"common/New/save"));
+    CHECK(!unlink(at(@"common/New/a.exe")) && rmdir(at(@"common/New")) && !unlink(ours(200).fileSystemRepresentation));
+    CHECK(soon(^{ return (BOOL)![fm fileExistsAtPath:theirs(200)]; }) && [fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/New/save"]], @"%@", read_(log.path));
+    start(on);
+    CHECK(!mkdir(at(@"downloading/200"), 0755) && !rmdir(at(@"downloading/200")), @"it can be downloaded again");
+
+    // Pulled out while a manifest was written: as it was last. One that can't be read here either stays as it is.
+    NSString *whole = read_(theirs(120));
+    CHECK(whole.length && [@"" writeToFile:theirs(120) atomically:NO encoding:NSUTF8StringEncoding error:NULL]);
+    start(on);
+    CHECK([read_(theirs(120)) isEqual:whole] && [fm fileExistsAtPath:ours(120)], @"%@", read_(log.path));
+
     CHECK([fm fileExistsAtPath:[lib stringByAppendingPathComponent:@"common/Half/a.exe"]] && [read_(theirs(170)) containsString:@"\"1026\""] && [read_(theirs(175)) containsString:@"\"1030\""] && [fm fileExistsAtPath:theirs(130)]);
 }
 

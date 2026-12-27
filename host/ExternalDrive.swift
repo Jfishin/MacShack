@@ -1,7 +1,6 @@
 import SwiftUI
 
-// The folders on external drives that games run from. The
-// player picks each in Settings, then MacShack Play opens and asks for the same folder, as iOS gives each app its own access
+// The folders on external drives that games run from. The player picks each in Settings, then MacShack Play opens and asks for the same folder, as iOS gives each app its own access
 // (ShackDrive.h). Files shows them and pins their games; Local Games lists those and the ones added with +, or all of a folder
 // whose switch is on.
 struct DriveFolder: Identifiable, Equatable {

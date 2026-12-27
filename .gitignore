@@ -1,4 +1,5 @@
 build/
+build*.log
 *.xcodeproj
 # written by xcodegen from project.yml, as the project is
 MacShack.entitlements

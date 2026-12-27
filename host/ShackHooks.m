@@ -492,7 +492,7 @@ static int ci_rename(const char *a, const char *b) {
 // realpath, also where it can't look at the folders above (the external drive's may be closed to an app): the open file tells.
 static char *realPath(const char *path, char out[PATH_MAX]) {
     if (realpath(path, out)) return out;
-    int e = errno, fd = o_open(path, O_RDONLY);
+    int e = errno, fd = (o_open ?: open)(path, O_RDONLY);     // also before the hooks are in
     BOOL ok = fd >= 0 && fcntl(fd, F_GETPATH, out) == 0;
     if (fd >= 0) close(fd);
     errno = e;

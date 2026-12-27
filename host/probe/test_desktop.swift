@@ -3,7 +3,7 @@
 // (DesktopSettingsLayout.swift) with the Desktop & Dock pane in every pane.
 // Booted simulator, landscape:
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/Desktop.app; mkdir -p $A
-// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S host/Launcher.swift host/PadNav.swift \
+// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header shims/ShackScenes.h host/Launcher.swift host/PadNav.swift \
 //   host/DesktopModel.swift host/DesktopScreen.swift host/DesktopDock.swift host/DesktopWindow.swift \
 //   host/DesktopSettingsLayout.swift host/DesktopPicture.swift host/FilesModel.swift host/FilesWindow.swift \
 //   host/DesktopPins.swift host/DesktopIcons.swift host/VDFParser.swift \

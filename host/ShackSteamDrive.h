@@ -2,8 +2,7 @@
 
 NS_ASSUME_NONNULL_BEGIN
 
-// A Steam library in a folder on an external drive (ShackDrive.h), for MacShack's Steam
-//. Steam is not given that library, as it would update, repair
+// A Steam library in a folder on an external drive (ShackDrive.h), for MacShack's Steam. Steam is not given that library, as it would update, repair
 // and tidy it at its own start. It gets one of MacShack's own, <App Group>/SteamDrive/<library>-<folder>: a manifest for each game
 // that is complete on the drive, made from the drive's, and a link to the game's folder there. So the games' C: drives and
 // everything else Steam keeps are on this device, and the drive's manifests are only read. A guard on Steam's file calls keeps
@@ -37,6 +36,8 @@ NSArray<NSString *> *ShackSteamDrivePrepare(NSArray<NSString *> *places, NSSet<N
 void ShackSteamDriveSetup(NSString *steamRoot, NSURL *_Nullable group, BOOL windows);
 // Then the guard. next: the function to go on to for a symbol (the case-correcting ones); NULL: the system's.
 void ShackSteamDriveGuard(void *_Nullable (*_Nullable next)(const char *symbol));
+// Steam ended: what it did last goes to the drive at once. Not on the main thread, a drive may hang.
+void ShackSteamDriveEnd(void);
 NSArray<NSString *> *ShackSteamDriveGuarded(void);     // the symbols it covers
 
 // A path in one of those libraries that Steam starts: where it is on the drive, now. library: whose folder Play opens first (nil: the

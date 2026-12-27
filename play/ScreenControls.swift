@@ -54,7 +54,7 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
     // Not over a menu on the device, which the pointer is for.
     @MainActor private static func look() {
         let w = controls?.window
-        let want = w != nil && controls?.isHidden == false && w?.rootViewController?.presentedViewController == nil && !GCMouse.mice().isEmpty
+        let want = w != nil && controls?.isHidden == false && w?.rootViewController?.presentedViewController == nil && !TouchControlsView.isEditing && !GCMouse.mice().isEmpty
             && UIApplication.shared.applicationState == .active
         if want != wanted {
             wanted = want
@@ -174,6 +174,17 @@ enum HardwareKey {
             ?? (typed.count == 1 && typed >= " " ? typed : "")
     }
 }
+// On a phone the popover is a sheet over the whole screen, which only a button closes.
+private struct PointerForm: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            Form { ControllerLayoutSection(); PointerSettings() }
+                .navigationTitle("Controls and pointer").navigationBarTitleDisplayMode(.inline)
+                .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
+        }
+    }
+}
 private final class PointerSheet: UIHostingController<AnyView> {
     var gone: () -> Void = {}
     override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); gone() }
@@ -277,7 +288,7 @@ final class ScreenControls: UIView {
     private func showLook(_ from: UIView?) {
         guard var on = window?.rootViewController else { return }
         while let next = on.presentedViewController { on = next }
-        let sheet = PointerSheet(rootView: AnyView(Form { ControllerLayoutSection(); PointerSettings() }))
+        let sheet = PointerSheet(rootView: AnyView(PointerForm()))
         sheet.gone = { [input] in input.takeKeys() }
         sheet.modalPresentationStyle = .popover
         sheet.preferredContentSize = CGSize(width: 400, height: 520)
