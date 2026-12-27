@@ -1,6 +1,7 @@
 #import "ShackLoader.h"
 #import "ShackSteamPlay.h"
 #import "ShackSteamDrive.h"
+#import "ShackSteamMenu.h"
 #import "ShackSteamWeb.h"
 #import "ShackPlay.h"
 #import "ShackSteamClient.h"
@@ -114,7 +115,8 @@ static void *fileCall(const char *name) { return !strcmp(name, "open") ? ShackHo
     NSString *steamRoot = [home stringByAppendingPathComponent:@"Library/Application Support/Steam"];
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
     BOOL steamPlay = ShackWindowsGamesOn();
-    if (steamPlay) { ShackSteamPlaySetup(steamRoot, group); ShackSteamWebInstall(); }   // and Properties > Compatibility (D3DMetal too, when set up)
+    ShackSteamWebInstall(steamPlay);   // Resume in the game menu; with Steam Play also Properties > Compatibility
+    if (steamPlay) ShackSteamPlaySetup(steamRoot, group);   // D3DMetal too, when set up
     else ShackSteamPlayRemove(steamRoot, group);
     ShackSteamPrepareHelperFiles(steamPlay);   // private images a newer MacShack added (steamclient_h, steamclient_g), steamclient as Steam Play wants it
     // The Steam library on the external drive, as ShackSteamDrivePrepare left it (AppModel, before this)
@@ -130,6 +132,7 @@ static void *fileCall(const char *name) { return !strcmp(name, "open") ? ShackHo
         }
         ShackAppKitSetNoWindows(YES);
     }
+    if (!silent) ShackSteamMenuInstall();
     ShackSteamDriveGuard(fileCall);
     ShackSteamClientInstall(bundle, code);   // Steam Helper (Chromium) in-process when steam_osx starts it
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // prime the shim's screen metrics on the main thread

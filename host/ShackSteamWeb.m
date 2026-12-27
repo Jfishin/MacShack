@@ -40,6 +40,25 @@ static const WebGate kGates[] = {
 };
 enum { kGateCount = sizeof kGates / sizeof *kGates };
 
+// Resume in Steam's menu for a running game (ShackSteamMenu.h). On a Mac Steam brings the game to the front only when the
+// game has an overlay window; it has none here, so Resume did nothing.
+static const char kResume[] = "0!=n.length&&(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))";
+static NSString *const kResumeMarker = @"SteamClient.Apps.TerminateApp(";   // the script that acts on games
+NSData *ShackSteamWebPatchResume(NSData *script, NSString **why) {
+    if (why) *why = nil;
+    NSData *find = [NSData dataWithBytesNoCopy:(void *)kResume length:strlen(kResume) freeWhenDone:NO];
+    NSData *(^after)(NSRange) = ^(NSRange r) { return [script subdataWithRange:NSMakeRange(NSMaxRange(r), script.length - NSMaxRange(r))]; };
+    NSRange at = [script rangeOfData:find options:0 range:NSMakeRange(0, script.length)];
+    if (at.location == NSNotFound || [after(at) rangeOfData:find options:0 range:NSMakeRange(0, script.length - NSMaxRange(at))].location != NSNotFound) {
+        NSData *marker = [kResumeMarker dataUsingEncoding:NSUTF8StringEncoding];
+        if (why && [script rangeOfData:marker options:0 range:NSMakeRange(0, script.length)].location != NSNotFound) *why = @"Resume: not there exactly once (Steam's script changed)";
+        return nil;
+    }
+    NSMutableData *out = [script mutableCopy];
+    [out replaceBytesInRange:NSMakeRange(at.location, strlen("0!=n.length&&")) withBytes:NULL length:0];
+    return out;
+}
+
 NSData *ShackSteamWebPatch(NSData *script, NSString *panel, NSString *facts, NSString **why) {
     if (why) *why = nil;
     const char *s = script.bytes, *end = s + script.length;
@@ -90,23 +109,26 @@ NSString *ShackSteamWebFacts(CGSize points, CGFloat scale, NSInteger hz) {
     return [[NSString alloc] initWithData:json encoding:NSUTF8StringEncoding];
 }
 
-static NSString *gPanel, *gFacts;
+static BOOL gOn;
+static NSString *gPanel, *gFacts;   // Steam Play's
 
 int ShackSteamWebOpen(const char *path) {
     static _Thread_local int inside;   // reading the script below opens it again, through the same hooks
     size_t n = path ? strlen(path) : 0;
-    if (inside || !gPanel || n < 4 || strcmp(path + n - 3, ".js")) return -1;
+    if (inside || !gOn || n < 4 || strcmp(path + n - 3, ".js")) return -1;
     const char *rest = strstr(path, "/steamui/");
     if (!rest || !strncmp(rest + 9, "localization/", 13) || !strncmp(rest + 9, "libraries/", 10)) return -1;   // NotProton's rule
     inside = 1;
     NSData *script = [NSData dataWithContentsOfFile:@(path)];
     inside = 0;
+    if (!script) return -1;
+    // Each change stands alone: one that Valve's next script breaks does not take the other with it.
     NSString *why = nil;
-    NSData *patched = script ? ShackSteamWebPatch(script, gPanel, gFacts, &why) : nil;
-    if (!patched) {
-        if (why) NSLog(@"[MacShack] Steam Play: %s left as Valve wrote it, no Compatibility page: %@", rest + 9, why);
-        return -1;
-    }
+    NSData *page = gPanel ? ShackSteamWebPatch(script, gPanel, gFacts, &why) : nil;
+    if (why) NSLog(@"[MacShack] Steam Play: %s has no Compatibility page: %@", rest + 9, why);
+    NSData *resume = ShackSteamWebPatchResume(page ?: script, &why), *patched = resume ?: page;
+    if (why) NSLog(@"[MacShack] Steam's menu: %s left as it is: %@", rest + 9, why);
+    if (!patched) return -1;
     // As NotProton: a temporary file with no name left, so nothing of it stays behind.
     char name[PATH_MAX];
     strlcpy(name, [NSTemporaryDirectory() stringByAppendingPathComponent:@"steamui-XXXXXX"].fileSystemRepresentation, sizeof name);
@@ -120,18 +142,20 @@ int ShackSteamWebOpen(const char *path) {
         done += (size_t)wrote;
     }
     lseek(fd, 0, SEEK_SET);
-    NSLog(@"[MacShack] Steam Play: %s served with the Compatibility page and MacShack Play's settings", rest + 9);
+    NSLog(@"[MacShack] %s served with:%s%s", rest + 9, page ? " the Compatibility page and MacShack Play's settings;" : "", resume ? " Resume in the game menu" : "");
     return fd;
 }
 
 #if TARGET_OS_IOS
-void ShackSteamWebInstall(void) {
+void ShackSteamWebInstall(BOOL steamPlay) {
+    gOn = YES;
+    ShackHooksSetOpenAnswer(ShackSteamWebOpen);
+    if (!steamPlay) return;
     NSString *path = [NSBundle.mainBundle pathForResource:@"steam-compat-panel" ofType:@"js"];
     NSString *panel = path ? [NSString stringWithContentsOfFile:path encoding:NSUTF8StringEncoding error:nil] : nil;
     if (!panel) { NSLog(@"[MacShack] Steam Play: steam-compat-panel.js is not in the app, no Compatibility page"); return; }
     UIScreen *screen = UIScreen.mainScreen;
     gFacts = ShackSteamWebFacts(screen.bounds.size, screen.scale, screen.maximumFramesPerSecond);
     gPanel = panel;
-    ShackHooksSetOpenAnswer(ShackSteamWebOpen);
 }
 #endif

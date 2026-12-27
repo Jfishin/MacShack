@@ -126,6 +126,10 @@ struct PlayOverlayView: View {
                                     }
                                 }
                             }
+                            if PlaySteamMenuReady() {
+                                Button { model.showPanel = false; PlaySteamMenuOpen() } label: { Label("Steam menu", systemImage: "list.bullet") }
+                                    .buttonStyle(.glass)
+                            }
                             Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                         }
                     }

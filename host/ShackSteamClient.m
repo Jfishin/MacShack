@@ -38,6 +38,7 @@ static struct { volatile int state; int status, kq; NSString *app; } gGame = { .
 // A Windows program Steam started through the Steam Play tool (ShackSteamPlay.m): it runs in MacShack Play (ShackPlay.m),
 // this is its stand-in process. The tool's other verbs (install scripts, getcompatpath) end at once as kToolPid.
 static struct { volatile int state; int status; } gWindows;   // 0 none yet, 1 running, 2 ended
+BOOL ShackSteamClientGameRunning(void) { return gGame.state == 1 || gWindows.state == 1; }
 static BOOL standIn(pid_t pid, int *state, int *status) {
     if (pid == kGamePid) { *state = gGame.state; *status = gGame.status; return YES; }
     if (pid == kWindowsPid) { *state = gWindows.state; *status = gWindows.status; return YES; }
@@ -606,10 +607,31 @@ void ShackSteamClientInstall(NSString *bundle, NSString *code) {
             return YES;
         }), "B@:");
         class_addMethod(gGameAppClass, sel_registerName("forceTerminate"), class_getMethodImplementation(gGameAppClass, sel_registerName("terminate")), "B@:");
+        // Steam brings the game to the front: Resume in its menu. It does so at the end of a launch too, when Play is on its
+        // way or there already: only from MacShack's own screen.
+        class_addMethod(gGameAppClass, sel_registerName("activateWithOptions:"), imp_implementationWithBlock(^BOOL(id s, NSUInteger options) {
+            dispatch_async(dispatch_get_main_queue(), ^{
+                BOOL here = UIApplication.sharedApplication.applicationState == UIApplicationStateActive;
+                say(here ? @"Steam brings the game to the front" : @"Steam brings the game to the front: MacShack is not, nothing to do");
+                if (here) ShackPlayShow();
+            });
+            return YES;
+        }), "B@:Q");
         objc_registerClassPair(gGameAppClass);
+        // A Windows program's: Steam knows it by its pid only.
+        Class windows = objc_allocateClassPair(gGameAppClass, "ShackSteamWindowsApp", 0);
+        class_addMethod(windows, sel_registerName("processIdentifier"), imp_implementationWithBlock(^pid_t(id s) { return kWindowsPid; }), "i@:");
+        class_addMethod(windows, sel_registerName("isTerminated"), imp_implementationWithBlock(^BOOL(id s) { return gWindows.state != 1; }), "B@:");
+        class_addMethod(windows, sel_registerName("bundleURL"), imp_implementationWithBlock(^NSURL *(id s) { return nil; }), "@@:");
+        class_addMethod(windows, sel_registerName("bundleIdentifier"), imp_implementationWithBlock(^NSString *(id s) { return nil; }), "@@:");
+        IMP quit = imp_implementationWithBlock(^BOOL(id s) { return steamKill(kWindowsPid, SIGTERM) == 0; });
+        class_addMethod(windows, sel_registerName("terminate"), quit, "B@:");
+        class_addMethod(windows, sel_registerName("forceTerminate"), quit, "B@:");
+        objc_registerClassPair(windows);
         // Steam's Stop finds the game again by its pid, then terminates it (the shim has no such lookup: nil, no Stop).
         class_addMethod(object_getClass(running), sel_registerName("runningApplicationWithProcessIdentifier:"), imp_implementationWithBlock(^id(id cls, pid_t pid) {
             if (pid == kGamePid) return gGame.state == 1 ? [gGameAppClass new] : nil;
+            if (pid == kWindowsPid) return gWindows.state == 1 ? [windows new] : nil;
             return pid == getpid() ? [cls valueForKey:@"currentApplication"] : nil;
         }), "@@:i");
         class_replaceMethod(workspace, sel_registerName("launchApplicationAtURL:options:configuration:error:"), (IMP)steamLaunchApplication, "@@:@Q@^@");

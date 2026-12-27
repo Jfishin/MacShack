@@ -14,6 +14,10 @@ NS_ASSUME_NONNULL_BEGIN
 // which): a script Valve changed is served as Valve wrote it, whole.
 NSData *_Nullable ShackSteamWebPatch(NSData *script, NSString *panel, NSString *facts, NSString *_Nullable *_Nullable why);
 
+// `script` with Resume in Steam's menu for a running game bringing the game to the front, whether or not it has one of
+// Steam's overlay windows (none has here). nil as above.
+NSData *_Nullable ShackSteamWebPatchResume(NSData *script, NSString *_Nullable *_Nullable why);
+
 // What only MacShack knows, for the panel: {"sizes": [{"data": "WxH", "label": ...}], "hz": the panel's maximum rate}.
 // The sizes are this screen's shape (ShackPlayScreenAt): lighter, sharper, native.
 NSString *ShackSteamWebFacts(CGSize screenPoints, CGFloat scale, NSInteger hz);
@@ -22,8 +26,8 @@ NSString *ShackSteamWebFacts(CGSize screenPoints, CGFloat scale, NSInteger hz);
 // file), or -1 for every path that is not a steamui script to patch. Answers -1 until ShackSteamWebInstall.
 int ShackSteamWebOpen(const char *path);
 
-// Main thread, when Steam Play is set up for this Steam start: reads the screen, loads the panel from MacShack's bundle
-// and turns the open hooks' answer on.
-void ShackSteamWebInstall(void);
+// Main thread, at each Steam start: turns the open hooks' answer on. With Steam Play set up for this start, the
+// Compatibility page too: reads the screen and loads the panel from MacShack's bundle.
+void ShackSteamWebInstall(BOOL steamPlay);
 
 NS_ASSUME_NONNULL_END

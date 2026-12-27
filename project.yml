@@ -176,6 +176,7 @@ targets:
       - path: play
       - path: host/ShackPlayMach.m
       - path: host/ShackSilence.m   # keeps an app running behind another one
+      - path: host/ShackGuide.m   # the Guide button, for Steam's menu
       - path: host/vendor/fishhook.c
       - path: host/ShackTouchPad.m   # MacShack's on-screen pad (a GCController), polled like any pad
       - path: host/TouchControls.swift

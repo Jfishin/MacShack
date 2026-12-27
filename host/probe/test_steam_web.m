@@ -1,4 +1,5 @@
-// Mac check: Steam's Compatibility page is shown and gets MacShack Play's panel (host/ShackSteamWeb.m), on the script
+// Mac check: Steam's Compatibility page is shown and gets MacShack Play's panel, and Resume in Steam's menu for a running
+// game always brings the game to the front (host/ShackSteamWeb.m), on the script
 // of the Steam client MacShack pins: steamui/chunk~2dcc5aaf7.js from the package steamui_websrc_all in
 // host/steam_client_osx.manifest (test_steam_setup.swift downloads and unpacks the client).
 //   clang -fobjc-arc -Ihost host/ShackSteamWeb.m host/probe/test_steam_web.m -framework Foundation -framework CoreGraphics -o /tmp/t
@@ -35,7 +36,20 @@ int main(int argc, char **argv) {
     CHECK(count(patched, @"MACSHACK_SCREEN") >= 1 && count(patched, facts) == 1);
     CHECK(count(patched, @"get is_invalid_os_type(){return false}") == 1 && count(patched, @"%PANEL%") == 0 && count(patched, @"%FACTS%") == 0);
     CHECK(patched.length > script.length);
-    [patched writeToFile:@"/tmp/steam-web-patched.js" atomically:YES];
+
+    // Resume, on top of the Compatibility page and without it (Steam Play not set up).
+    NSString *guarded = @"0!=n.length&&(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))",
+             *always = @"let n=j.oy.WindowStore.GetOverlayInstances(e.appid);(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))}";
+    NSData *stock = ShackSteamWebPatchResume(script, &why);
+    CHECK(stock && !why && count(script, guarded) == 1 && count(stock, guarded) == 0 && count(stock, always) == 1);
+    NSData *both = ShackSteamWebPatchResume(patched, &why);
+    CHECK(both && !why && count(both, always) == 1 && count(both, @"(0,i.jsx)(MacShackPlayOptions,{...e})") == 1);
+    CHECK(!ShackSteamWebPatchResume(both, &why) && why);   // not there (any more): said
+    CHECK(!ShackSteamWebPatchResume([@"console.log(1)" dataUsingEncoding:NSUTF8StringEncoding], &why) && !why);
+    // The page the menu is (ShackSteamMenu.m's link) and its two buttons are still in Steam's script.
+    CHECK(count(script, @"[\"open/apprunningcontrols\",") == 1);
+    CHECK(count(script, @"{strKey:\"resume\",strLabel:") == 1 && count(script, @"{strKey:\"exit\",strLabel:") == 1);
+    [both writeToFile:@"/tmp/steam-web-patched.js" atomically:YES];
 
     // A script Valve changed: one search string gone, the whole script is left alone, and the reason names it.
     NSMutableData *changed = [script mutableCopy];

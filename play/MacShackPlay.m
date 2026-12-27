@@ -6,6 +6,7 @@
 #import "PlayOptions.h"
 #import "PlaySetup.h"
 #import "PlaySteam.h"
+#import "PlaySteamMenu.h"
 #import "ShackDrive.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
@@ -314,6 +315,13 @@ static void noteDisplay(UIView *view) {
     CGSize p = PlayDisplayPixels();
     if (view) note(@"external screen: %@ at %ld Hz", sizeText(p), (long)PlayGameHz());
     else note(@"external screen gone");
+}
+
+// Steam's menu on Guide, for a game Steam started. Any queue.
+static void startSteamMenu(void) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        PlaySteamMenuStart(ShackPlayMacShackScheme(g_macshack), ^(NSString *line) { note(@"%@", line); });
+    });
 }
 
 // The program's end for Steam (MacShack's stand-in process), once: before going back.
@@ -671,7 +679,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         if (atomic_load(&g_background)) ShackExitProcess(0);   // MacShack is in front already (its Stop): just end
         backToMacShack();
     }); }
-    if (query[@"steam"].length) note(@"%@", steamForWine());
+    if (query[@"steam"].length) { note(@"%@", steamForWine()); startSteamMenu(); }
     if (query[@"winedebug"].length) setenv("WINEDEBUG", query[@"winedebug"].UTF8String, 1);   // Wine's debug channels, for a diagnosis
     note(@"%@", ShackVAReport());
     NSString *install = query[@"install"], *compat = query[@"compat"];
@@ -976,6 +984,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     if ([launch[@"steam"] boolValue]) {   // a game Steam started: its own Steam API
         ShackPlayMessage reply;
         kern_return_t kr = met ? ShackPlayCall(g_session, ShackPlaySteamIPC, 0, 5000, &reply) : MACH_SEND_INVALID_DEST;
+        startSteamMenu();
         g_steamForGame = YES;   // PlaySteamForGame below, once the game's hooks are in
         g_steamIPC = kr == KERN_SUCCESS ? reply.port.name : MACH_PORT_NULL;
         note(@"Steam's launch environment: %lu variables; ipcserver port %@", (unsigned long)env.count, MACH_PORT_VALID(g_steamIPC) ? @"from MacShack" : @"NONE");
