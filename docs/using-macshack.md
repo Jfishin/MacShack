@@ -79,7 +79,9 @@ Turn it on, and Steam in MacShack has its games from its next start and plays th
   that needs an update doesn't start here until then.
 - A Windows game's C: drive with its saves is new on this device. The one your computer made on the drive is not used or changed.
 - Plug the drive in before you start Steam. Without it, Steam starts without these games, and they are back at its next start with it.
-  If it drops out while Steam runs, plug it back in and start the game again.
+  If it drops out while Steam runs, plug it back in and start the game again. iPadOS can do that by itself when a big game
+  leaves little memory free, so Windows games on a drive are told to use 2 GB for graphics at most (Properties >
+  Compatibility > Graphics memory changes it for a game). If a game still drops the drive, lower its texture quality.
 
 ## A TV or monitor
 

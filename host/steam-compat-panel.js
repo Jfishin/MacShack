@@ -79,6 +79,9 @@ function (e, jsx, c, facts) {
            [choice("", "Automatic"), choice("1", "On"), choice("0", "Off")]),
       flip("MACSHACK_BIGRESERVE", "Large memory reservations",
            "Lets the game set aside very large blocks of memory. For games that fail at start asking for more than is free."),
+      pick("MACSHACK_VRAM", "Graphics memory",
+           "How much the game is told it may use for its picture. Less leaves more memory free but can blur textures. Automatic is 2 GB for a game on an external drive.",
+           [choice("", "Automatic"), choice("1024", "1 GB"), choice("2048", "2 GB"), choice("3072", "3 GB"), choice("4096", "4 GB")]),
     ]}, "compatibility"),
     jsx.jsxs(c.XY, {label: "MacShack Play: controls", children: [
       flip("MADEIRA_DINPUT_PAD", "Controller as DirectInput",

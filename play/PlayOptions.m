@@ -54,6 +54,8 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off
         } else if ([name isEqualToString:@"MACSHACK_BIGRESERVE"]) {
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
+        } else if ([name isEqualToString:@"MACSHACK_VRAM"]) {
+            if (value.intValue >= 512 && value.intValue <= 8192) [config addObject:[NSString stringWithFormat:@"vram-mb = %d", value.intValue]];
         } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {
             // Madeira's three lines for such a game: the block first, then its x86 emulator's own area, 4 GB of it and not 16,
             // which else takes a quarter of the only place with room. That leaves 3 GB for everything else, Metal's memory, too,
@@ -150,6 +152,10 @@ NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder
     }
     say([@"48 GB block: " stringByAppendingString:why]);
     return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
+}
+
+NSString *ShackPlayDriveOptions(NSString *options) {
+    return [options containsString:@"MACSHACK_VRAM="] ? options : [@"MACSHACK_VRAM=2048 " stringByAppendingString:options ?: @""];
 }
 
 void *ShackPlayEngineMap(void *at, size_t size, int protection, int flags, int file, off_t offset) {

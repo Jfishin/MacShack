@@ -92,6 +92,16 @@ int main(void) {
     CHECK(ShackPlayPoolMB(512, 1024) == 512 && ShackPlayPoolMB(512, 544) == 512 && ShackPlayPoolMB(896, 0) == 896);
     CHECK(ShackPlayPoolIsShort(0) && ShackPlayPoolIsShort(640) && ShackPlayPoolIsShort(832) && !ShackPlayPoolIsShort(928) && !ShackPlayPoolIsShort(1024));
 
+    // A game on an external drive is told of less video memory, unless its options name a size.
+    CHECK([ShackPlayDriveOptions(nil) isEqual:@"MACSHACK_VRAM=2048 "] && [ShackPlayDriveOptions(@"A=1") isEqual:@"MACSHACK_VRAM=2048 A=1"]);
+    CHECK([ShackPlayDriveOptions(@"A=1 MACSHACK_VRAM=4096") isEqual:@"A=1 MACSHACK_VRAM=4096"]);
+    NSString *vram = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-vram.cfg"];
+    for (NSArray<NSString *> *c in @[@[@"2048", @"vram-mb = 2048\n"], @[@"99", @""], @[@"99999", @""], @[@"lots", @""]]) {
+        apply([@"MACSHACK_VRAM=" stringByAppendingString:c[0]], vram);
+        CHECK([[NSString stringWithContentsOfFile:vram encoding:NSUTF8StringEncoding error:NULL] ?: @"" isEqual:c[1]]);
+    }
+    [NSFileManager.defaultManager removeItemAtPath:vram error:NULL];
+
     #define DISPLAY(display, chosen, pixels, width, height) \
         CHECK(CGSizeEqualToSize(ShackPlayDisplayScreen(display, CGSizeMake(1376, 1032), chosen, pixels), CGSizeMake(width, height)))
     CGSize tv = CGSizeMake(3840, 2160), monitor = CGSizeMake(2560, 1440), wide = CGSizeMake(3440, 1440);

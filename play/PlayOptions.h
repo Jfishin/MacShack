@@ -31,6 +31,7 @@ void ShackPlayRememberScreen(NSString *screen, NSString *folder);
 // madsync|wine, MACSHACK_BIGRESERVE=1 and MACSHACK_NVIDIA=1 become what Madeira's app sets for the same switches: lines
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
 // MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
+// MACSHACK_VRAM=512...8192: the MB of video memory the game is told it may use (Madeira's vram-mb; 3251 on a 16 GB iPad).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
                            void (*set)(const char *name, const char *value));
@@ -40,6 +41,11 @@ void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *requ
 // through once), and for any game that the engine has refused such a block, by its log `log` (nil: only by the program). `folder`
 // is the game's data folder (pfx in it), which remembers that. `say` gets a line for Play's report when there is something to say.
 NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options, NSString *folder, NSString *_Nullable log, void (^say)(NSString *line));
+
+// `options` of a game on an external drive: 2048 MB of video memory, unless they name another size. iPadOS reads the drive
+// through a small process of its own (UVFSService), ends that when memory runs low, and the drive is gone until it is plugged in
+// again (iPad, 12-26 and 12-27, with Elta at 7 GB, 3.2 of them graphics). A game on the device has no such process to lose.
+NSString *ShackPlayDriveOptions(NSString *_Nullable options);
 
 // mmap for Madeira's engine under a game that needs every address (MACSHACK_BIGBLOCK). At its start the engine keeps 8 GB
 // without access for a web browser's JavaScript engine: those it is refused. Every other request goes to iOS as it is.

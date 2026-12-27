@@ -819,6 +819,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *options = query[@"options"];
     if (request[@"game"])
         options = ShackPlayOptionsFor(exe, options, compat, room ? [docs stringByAppendingPathComponent:@"madeira-log.txt"] : nil, ^(NSString *line) { note(@"%@", line); });
+    if (request[@"game"] && query[@"drive"].length) options = ShackPlayDriveOptions(options);
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
     if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
