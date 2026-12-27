@@ -5,9 +5,7 @@
 CGSize ShackPlayDefaultScreen(CGSize p, BOOL windows) { return ShackPlayScreenAt(p, windows ? 1500 * 1000 : 1280 * 720); }
 
 static double shape(CGSize s) { return MAX(s.width, s.height) / MAX(MIN(s.width, s.height), 1); }
-double ShackPlayDisplayPixels(CGSize display, BOOL local) {
-    return local ? display.width * display.height * MIN(1, pow(1440 / display.height, 2)) : 1280 * 720;
-}
+double ShackPlayDisplayPixels(CGSize display) { return display.width * display.height * MIN(1, pow(1440 / display.height, 2)); }
 CGSize ShackPlayDisplayScreen(CGSize display, CGSize device, CGSize chosen, double pixels) {
     if (chosen.width > 0 && chosen.height > 0) {
         if (fabs(shape(chosen) / shape(device) - 1) > 0.02) return chosen;

@@ -834,7 +834,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
         CGSize display = PlayDisplayPixels();
         if (request[@"game"] && display.width) {   // on a TV or monitor: its shape
-            request[@"screen"] = sizeText(ShackPlayDisplayScreen(display, UIScreen.mainScreen.bounds.size, sizeOf(request[@"screen"]), ShackPlayDisplayPixels(display, isLocal)));
+            request[@"screen"] = sizeText(ShackPlayDisplayScreen(display, UIScreen.mainScreen.bounds.size, sizeOf(request[@"screen"]), ShackPlayDisplayPixels(display)));
         } else if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
             CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal);
             request[@"screen"] = sizeText(size);
@@ -991,7 +991,7 @@ static void showMacGameOn(UIView *view) {   // main queue
 static NSDictionary *launchForDisplay(NSDictionary *launch) {   // main queue
     CGSize display = PlayDisplayPixels(), device = UIScreen.mainScreen.bounds.size;
     if (!launch || !display.width) return launch;
-    double scale = [launch[@"renderScale"] doubleValue], most = display.width * display.height * MIN(1, pow(1440 / display.height, 2));
+    double scale = [launch[@"renderScale"] doubleValue], most = ShackPlayDisplayPixels(display);
     if (scale > 0) most = MIN(most, device.width * device.height * scale * scale);
     NSMutableDictionary *with = [launch mutableCopy];
     with[@"displaySize"] = sizeText(ShackPlayDisplayScreen(display, device, sizeOf(launch[@"displaySize"]), most));

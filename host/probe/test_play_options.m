@@ -96,11 +96,10 @@ int main(void) {
         CHECK(CGSizeEqualToSize(ShackPlayDisplayScreen(display, CGSizeMake(1376, 1032), chosen, pixels), CGSizeMake(width, height)))
     CGSize tv = CGSizeMake(3840, 2160), monitor = CGSizeMake(2560, 1440), wide = CGSizeMake(3440, 1440);
     DISPLAY(tv, CGSizeZero, 1280 * 720, 1280, 720);
-    DISPLAY(monitor, CGSizeZero, ShackPlayDisplayPixels(monitor, YES), 2560, 1440);   // Local Games: all of it
-    DISPLAY(tv, CGSizeZero, ShackPlayDisplayPixels(tv, YES), 2560, 1440);
-    DISPLAY(wide, CGSizeZero, ShackPlayDisplayPixels(wide, YES), 3440, 1440);
-    DISPLAY(CGSizeMake(1920, 1080), CGSizeZero, ShackPlayDisplayPixels(CGSizeMake(1920, 1080), YES), 1920, 1080);
-    DISPLAY(monitor, CGSizeZero, ShackPlayDisplayPixels(monitor, NO), 1280, 720);
+    DISPLAY(monitor, CGSizeZero, ShackPlayDisplayPixels(monitor), 2560, 1440);   // all of it
+    DISPLAY(tv, CGSizeZero, ShackPlayDisplayPixels(tv), 2560, 1440);
+    DISPLAY(wide, CGSizeZero, ShackPlayDisplayPixels(wide), 3440, 1440);
+    DISPLAY(CGSizeMake(1920, 1080), CGSizeZero, ShackPlayDisplayPixels(CGSizeMake(1920, 1080)), 1920, 1080);
     DISPLAY(monitor, CGSizeZero, 1920 * 1080, 1920, 1080);
     DISPLAY(tv, CGSizeZero, 2560 * 1440, 2560, 1440);
     DISPLAY(wide, CGSizeZero, 2560 * 1440, 2960, 1240);

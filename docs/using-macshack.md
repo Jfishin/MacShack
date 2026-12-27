@@ -106,8 +106,8 @@ More on that screen:
 - A game's start screen shows there too; the device has the controls from the start.
 - Connected in the middle of a game, the screen shows it in the shape it started with. Start the game again to fill it.
 - Disconnected, the game goes on, on the device.
-- A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games and
-  Windows games in Local Games draw at most 1440 lines, Windows games from Steam or Heroic about 720. Too slow? Choose a smaller one.
+- A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, games draw
+  at most 1440 lines. Too slow? Choose a smaller one.
 - Big Picture and Heroic fill it too, and hand it to the game they start.
 - MacShack's desktop fills it as well, with the same controls on the device. A two-finger tap is a long press, for menus. Questions,
   Files and Photos open on the device. **Use Desktop Here** in the bar brings it back for now; **Show the desktop there** in
