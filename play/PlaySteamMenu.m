@@ -1,4 +1,5 @@
 #import "PlaySteamMenu.h"
+#import "MacShackPlay-Swift.h"
 #import "ShackGuide.h"
 #import "ShackSilence.h"
 #import <UIKit/UIKit.h>
@@ -19,6 +20,7 @@ void PlaySteamMenuStart(NSString *macshack, void (^note)(NSString *)) {
     if (g_menu) return;
     g_note = [note copy];
     g_menu = [NSURL URLWithString:[macshack stringByAppendingString:@"://steam-menu"]];
+    TouchControlsView.steamAction = ^{ g_note(@"STEAM pressed on the on-screen controller"); PlaySteamMenuOpen(); };
     ShackGuideWatch(^{ g_note(@"Guide pressed"); PlaySteamMenuOpen(); });
     // A game with no sound of its own would be suspended behind Steam's menu, and Exit Game would never reach it. Started
     // before Play leaves the front: iOS may refuse an app that starts to play behind another one.

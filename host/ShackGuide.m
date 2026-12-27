@@ -4,7 +4,7 @@
 static dispatch_block_t g_pressed;
 
 static void take(GCController *pad) {
-    // MacShack's on-screen pad has no Guide button.
+    // Not MacShack's on-screen pad: its STEAM button acts by itself (TouchControls.swift), and one press must not do two things.
     if ([NSStringFromClass(pad.class) isEqualToString:@"ShackTouchPadController"]) return;
     GCControllerButtonInput *home = pad.extendedGamepad.buttonHome;
     if (!home) return;
