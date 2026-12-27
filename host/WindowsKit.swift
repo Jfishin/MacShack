@@ -22,7 +22,7 @@ enum WindowsKit {
     static let kitVersion = 4
     static let kit = Download(name: "MacShack Windows kit \(kitVersion)",
                               url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/windows-kit-4/macshack-windows-kit-4.zip")!,
-                              sha256: "ecc1c3551aa84ba428ba4ae1593b990c8033145da1527c89822498ed9beb77b6")
+                              sha256: "40726abc95830a2117bef3a0f74849b513d4dc8cd9005e414985e9793b871f99")
     // Valve's Steam client packages NotProton v1.0.3 takes Steam's Windows files from (its valve-packages.manifest), from
     // the CDN Steam setup uses (SteamSetup.cdn). Downloaded on this device, never redistributed.
     static let valveCDN = URL(string: "https://client-update.fastly.steamstatic.com/")!
