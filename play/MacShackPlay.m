@@ -105,6 +105,7 @@ static void waitForGameMode(void) {   // g_queue
 // The hello: MacShack's session port (a right that crossed between the apps); MacShack is in the background by now.
 static BOOL meetMacShack(void) {   // g_queue
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
+    dispatch_async(dispatch_get_main_queue(), ^{ ScreenPointer.group = g_group; });
     NSString *service = ShackPlayService(g_macshack);
     kern_return_t kr = ShackPlayConnect(service.UTF8String, &g_session);
     note(@"Mach service %@: %s (0x%x)%@", service, ShackPlayError(kr), kr,
@@ -273,8 +274,9 @@ static void showTouchControls(UIView *over) {
         // On keyboard and mouse the controls only hide: their pad stays connected, at rest. Unplugging it under a running
         // game left Megabonk's menu moving down on its own (iPad, 11-13), with nothing else being sent. So do they over a
         // launcher, whose buttons they would cover: a finger is its mouse.
-        controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture();
-        ShackTouchPadSetConnected(!physical && touched);   // posts its own connect: update runs again and changes nothing
+        // While a TV or monitor has the picture, the device has its own controls (ScreenControls.swift).
+        controls.hidden = physical || ShackPlayHardwareInputInUse() || MadeiraEngineHasNoPicture() || PlayDisplayView();
+        ShackTouchPadSetConnected((!physical && touched) || WindowsScreenControls.padPlugged);   // posts its own connect: update runs again and changes nothing
     };
     for (NSNotificationName name in @[GCControllerDidConnectNotification, GCControllerDidDisconnectNotification, ShackPlayHardwareInputChanged, MadeiraEngineScreenChanged])
         [NSNotificationCenter.defaultCenter addObserverForName:name object:nil queue:nil usingBlock:update];
@@ -308,7 +310,6 @@ static CGSize sizeOf(NSString *text) {   // "WxH"; zero for nil
     NSArray<NSString *> *wh = [text componentsSeparatedByString:@"x"];
     return wh.count == 2 ? CGSizeMake(wh[0].doubleValue, wh[1].doubleValue) : CGSizeZero;
 }
-static NSString *const kOnScreen = @"The game is on the connected screen.";
 // A TV or monitor came, changed or went (view nil).
 static void noteDisplay(UIView *view) {
     CGSize p = PlayDisplayPixels();
@@ -621,6 +622,7 @@ static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queu
     if (!library) return YES;
     NSError *error = nil;
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
+    dispatch_async(dispatch_get_main_queue(), ^{ ScreenPointer.group = g_group; });
     NSURL *drive = group ? [ShackDrive openLibrary:library inGroup:group play:YES error:&error] : nil;
     char real[PATH_MAX];
     note(@"external drive: %@%@", drive.path ?: error.localizedDescription, !drive || realpath(drive.fileSystemRepresentation, real) ? @"" : @" (realpath can't follow it)");
@@ -932,6 +934,7 @@ static void loadShims(void) {
 static void showMacGameOn(UIView *view) {   // main queue
     void (*show)(UIView *) = (void (*)(UIView *))dlsym(RTLD_DEFAULT, "ShackAppKitSetDisplayView");   // libShackAppKit; not loaded yet: loadShims' caller
     if (show) show(view);
+    [PlayOverlay drawPointer];
 }
 // On a TV or monitor a Mac game gets a virtual display (SHACK_DISPLAY_SIZE) of its shape, 1440 lines high at most, and no more
 // pixels than its render scale gives it on the device.
@@ -952,11 +955,12 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     note(@"MacShack Play: Mac game %@ (pid %d), MacShack is %@", query[@"name"], getpid(), g_macshack);
     if (!openDrive(query)) return;   // before the splash, which shows the game's icon
     g_group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];   // before the hello: the splash needs the note
+    dispatch_async(dispatch_get_main_queue(), ^{ ScreenPointer.group = g_group; });
     NSDictionary *launch = g_group ? [NSDictionary dictionaryWithContentsOfURL:[g_group URLByAppendingPathComponent:@"Launch/current.plist"]] : nil;
     copyIn(@"copy-in-home", [g_group.path stringByAppendingPathComponent:@"Home"]);
     if (launch[@"app"]) dispatch_sync(dispatch_get_main_queue(), ^{   // the splash at once; the island menu and touch
         [PlayOverlay showWithName:query[@"name"] ?: @"" app:launch[@"app"]];   // controls with it, before the game looks for pads
-        PlayDisplayStart(PlayOverlay.controller, kOnScreen, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); });
+        PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); [PlayOverlay screenChanged]; });
     });
     keepRunning();
     waitForGameMode();
@@ -1077,7 +1081,11 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
         g_status.hidden = YES;   // the program has the screen
         showTouchControls(g_view);
         dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
-            PlayDisplayStart(g_view.window.rootViewController, kOnScreen, ^(UIView *view) { noteDisplay(view); placePicture(view ?: g_view); });
+            PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) {
+                noteDisplay(view); placePicture(view ?: g_view);
+                [WindowsScreenControls show:view != nil over:g_view];
+                [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];   // showTouchControls looks again
+            });
         });
         dispatch_async(g_queue, ^{ runGame(query); });
     } else if ([mode isEqualToString:@"back"]) {

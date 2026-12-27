@@ -45,11 +45,17 @@ void ShackAppKitSetDirectTouch(BOOL (*fn)(id, int, CGPoint)) { gDirectTouch = fn
 static BOOL (*gDirectScroll)(id view, CGPoint p, CGPoint delta);
 void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScroll = fn; }
 
+// Where the pointer is on the TV or monitor, in its view's points: the host draws it (play/ScreenPointer.swift), iOS only on the device.
+static void (*gPointed)(CGPoint p);
+__attribute__((visibility("default"))) void ShackAppKitSetPointed(void (*fn)(CGPoint)) { gPointed = fn; }
+BOOL ShackCursorHidden(void);   // NSCursor.m
+
 @interface ShackHostView () <UIPointerInteractionDelegate> @end
 @implementation ShackHostView {
     UIView *_guestCanvas;
     __weak UIView *_display;   // the canvas is there, not here
-    UIImageView *_arrow;   // the pointer there: iOS draws the device's own only on the device
+    CGPoint _remote;   // the pointer's place in the canvas, for the device's on-screen trackpad
+    unsigned _remoteButtons;
     CGSize _virtualSize;
     BOOL _virtualTouchActive, _right;   // _right: the pointer's secondary button holds the current click
     NSView *_directView;   // the view whose taker has the current finger
@@ -94,7 +100,7 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
         for (UIView *v in guests) if (![v isKindOfClass:ShackKeyboardField.class]) [_guestCanvas addSubview:v];
     }
     _display = display;
-    if (!display) [_arrow removeFromSuperview];
+    if (display) _remote = CGPointMake(_virtualSize.width / 2, _virtualSize.height / 2);
     if (!_guestCanvas) return;
     [display ?: self addSubview:_guestCanvas];
     [self placeCanvas];
@@ -119,24 +125,11 @@ void ShackAppKitSetDirectScroll(BOOL (*fn)(id, CGPoint, CGPoint)) { gDirectScrol
     _guestCanvas.center = CGPointMake(CGRectGetMidX(fitted), CGRectGetMidY(fitted));
 }
 
-// The arrow on the TV or monitor, for three seconds after the pointer or a finger last moved; none for a game that draws its own.
 - (void)pointAt:(CGPoint)p {
-    const char *hide = getenv("SHACK_HIDE_POINTER");
-    if (hide && !strcmp(hide, "1")) return;
-    if (!_arrow) {
-        UIImageSymbolConfiguration *size = [UIImageSymbolConfiguration configurationWithPointSize:_virtualSize.height / 45 weight:UIImageSymbolWeightBold];
-        _arrow = [[UIImageView alloc] initWithImage:[UIImage systemImageNamed:@"cursorarrow" withConfiguration:size]];
-        _arrow.tintColor = UIColor.whiteColor;
-        _arrow.layer.shadowOpacity = 1; _arrow.layer.shadowRadius = 2; _arrow.layer.shadowOffset = CGSizeZero;
-    }
-    if (_guestCanvas.subviews.lastObject != _arrow) [_guestCanvas addSubview:_arrow];
-    CGSize s = _arrow.bounds.size;
-    _arrow.center = CGPointMake(p.x + s.width * 0.3, p.y + s.height * 0.4);   // its tip at p
-    _arrow.hidden = NO;
-    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(hideArrow) object:nil];
-    [self performSelector:@selector(hideArrow) withObject:nil afterDelay:3];
+    _remote = p;
+    const char *hide = getenv("SHACK_HIDE_POINTER");   // the game draws its own
+    if (gPointed && !(hide && !strcmp(hide, "1")) && !ShackCursorHidden()) gPointed([_guestCanvas convertPoint:p toView:_display]);
 }
-- (void)hideArrow { _arrow.hidden = YES; }
 - (NSPoint)windowPointAt:(CGPoint)p {
     if (_guestCanvas) p = ShackDisplayCanvasPoint(p, _virtualSize, self.bounds);
     if (_display) [self pointAt:p];
@@ -254,16 +247,47 @@ static NSEventModifierFlags ModifierFlagForKeyCode(unsigned short k) {
     }
 }
 - (void)press:(UIPress *)p down:(BOOL)down {
-    unsigned short k = ShackMacKeyCode(p.key.keyCode);
+    [self key:ShackMacKeyCode(p.key.keyCode) down:down characters:p.key.characters plain:p.key.charactersIgnoringModifiers time:p.timestamp];
+}
+- (void)key:(unsigned short)k down:(BOOL)down characters:(NSString *)characters plain:(NSString *)plain time:(NSTimeInterval)time {
     NSEventModifierFlags flag = ModifierFlagForKeyCode(k), m = NSEvent.modifierFlags;
     if (flag) {   // ponytail: left/right of the same modifier share a bit; releasing one clears it
         if (flag == NSEventModifierFlagCapsLock) { if (down) m ^= flag; } else m = down ? (m | flag) : (m & ~flag);
         [NSEvent shack_setModifierFlags:m];
     }
     NSEvent *e = [NSEvent new]; e.type = flag ? NSEventTypeFlagsChanged : down ? NSEventTypeKeyDown : NSEventTypeKeyUp;
-    e.window = self.nsWindow; e.windowNumber = self.nsWindow.windowNumber; e.timestamp = p.timestamp; e.keyCode = k; e.modifierFlags = m;
-    if (!flag) { e.characters = p.key.characters; e.charactersIgnoringModifiers = p.key.charactersIgnoringModifiers; e.isARepeat = NO; }
+    e.window = self.nsWindow; e.windowNumber = self.nsWindow.windowNumber; e.timestamp = time; e.keyCode = k; e.modifierFlags = m;
+    if (!flag) { e.characters = characters; e.charactersIgnoringModifiers = plain ?: characters.lowercaseString; e.isARepeat = NO; }
     e.locationInWindow = NSEvent.mouseLocation;
+    [NSApp shack_deliver:e];
+}
+// The device's on-screen trackpad and keyboard (play/ScreenControls.swift): a mouse that moves by, with the movement for a game that
+// looks around with it. what: 0 move by x, y points of the screen; 1 button x (0 left, 1 right), down if y; 2 scroll by x, y;
+// 3 the key with HID usage x, down if y, typing c.
+- (void)remote:(int)what x:(double)x y:(double)y character:(unichar)c {
+    if (!_guestCanvas || !_display) return;
+    if (what == 3) { [self key:ShackMacKeyCode((UIKeyboardHIDUsage)x) down:y != 0 characters:c ? [NSString stringWithCharacters:&c length:1] : @"" plain:nil time:NSProcessInfo.processInfo.systemUptime]; return; }
+    CGFloat scale = _guestCanvas.transform.a ?: 1;
+    double dx = x / scale, dy = y / scale;
+    if (what == 0) _remote = CGPointMake(fmin(fmax(_remote.x + dx, 0), _virtualSize.width - 1), fmin(fmax(_remote.y + dy, 0), _virtualSize.height - 1));
+    NSPoint w = NSMakePoint(_remote.x, _virtualSize.height - _remote.y);
+    [self pointAt:_remote];
+    if (what == 2) {
+        NSView *hit = gDirectScroll ? [self.nsWindow.contentView hitTest:w] : nil;
+        if (hit && gDirectScroll(hit, w, CGPointMake(dx, dy))) return;
+    }
+    unsigned was = _remoteButtons, bit = 1u << (x == 1);
+    if (what == 1) _remoteButtons = y ? was | bit : was & ~bit;
+    BOOL right = what == 1 ? x == 1 : _remoteButtons == 2;
+    NSEvent *e = [NSEvent new];
+    e.type = what == 2 ? NSEventTypeScrollWheel : what == 1 ? (right ? (y ? NSEventTypeRightMouseDown : NSEventTypeRightMouseUp) : (y ? NSEventTypeLeftMouseDown : NSEventTypeLeftMouseUp))
+        : _remoteButtons ? (right ? NSEventTypeRightMouseDragged : NSEventTypeLeftMouseDragged) : NSEventTypeMouseMoved;
+    e.window = self.nsWindow; e.windowNumber = self.nsWindow.windowNumber; e.timestamp = NSProcessInfo.processInfo.systemUptime;
+    e.modifierFlags = NSEvent.modifierFlags; e.buttonNumber = right; e.clickCount = what == 1; e.locationInWindow = w;
+    if (what == 0) { e.deltaX = dx; e.deltaY = dy; }
+    if (what == 2) { e.deltaX = e.scrollingDeltaX = dx / 10; e.deltaY = e.scrollingDeltaY = dy / 10; }
+    [NSEvent shack_setMouseLocation:w];
+    [NSEvent shack_setPressedMouseButtons:_remoteButtons];
     [NSApp shack_deliver:e];
 }
 - (void)typeCharacters:(NSString *)s {

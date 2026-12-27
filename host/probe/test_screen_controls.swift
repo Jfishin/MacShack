@@ -1,0 +1,97 @@
+// The device's controls while a TV or monitor has the picture (play/ScreenControls.swift, ScreenPointer.swift): what the trackpad and the
+// keyboard send, and pictures of both, in the iOS simulator (any booted one).
+//
+// S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/ScreenControls.app; mkdir -p $A
+// for f in play/PlayDisplay host/ShackTouchPad; do clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c $f.m -o /tmp/$(basename $f).o; done
+// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header host/probe/test_screen_controls.h \
+//   play/ScreenControls.swift play/ScreenPointer.swift host/TouchControls.swift host/probe/test_screen_controls.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/ScreenControls
+// cp host/probe/test_screen_controls.plist $A/Info.plist; codesign -fs - $A; xcrun simctl install booted $A
+// xcrun simctl launch --console-pty booted com.example.screen-controls    (expect `screen controls ok`; pictures in its Documents)
+import SwiftUI
+import UIKit
+
+@MainActor private var said: [String] = []
+private struct Listener: ScreenInput {
+    func move(_ dx: CGFloat, _ dy: CGFloat) { said.append(dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up") }
+    func button(_ n: Int, _ down: Bool) { said.append("\(n)\(down ? "+" : "-")") }
+    func scroll(_ dx: CGFloat, _ dy: CGFloat) { said.append("scroll") }
+    func key(_ hid: Int, _ character: String, _ down: Bool) { said.append("\(String(hid, radix: 16))\(down ? "+" : "-")\(character)") }
+}
+
+@main final class Test: UIResponder, UIApplicationDelegate {
+    var window: UIWindow?
+    private var failed = false
+    private func expect(_ want: [String], _ line: Int = #line) {
+        if said != want { failed = true; print("FAILED line \(line): \(said), not \(want)") }
+        said = []
+    }
+    private func shot(_ v: UIView, _ name: String) {
+        let png = UIGraphicsImageRenderer(bounds: v.bounds).pngData { UIColor.black.setFill(); $0.fill(v.bounds); v.drawHierarchy(in: v.bounds, afterScreenUpdates: true) }
+        try? png.write(to: URL.documentsDirectory.appending(path: "\(name).png"))
+    }
+    private func wait(_ s: Double) { RunLoop.main.run(until: Date(timeIntervalSinceNow: s)) }
+
+    func application(_ app: UIApplication, didFinishLaunchingWithOptions o: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
+        // not from the main queue: its nested waits would hold what the controls put there
+        RunLoop.main.perform { MainActor.assumeIsolated { self.check(); exit(self.failed ? 1 : 0) } }
+        return true
+    }
+    private func check() {
+        let w = UIWindow(frame: CGRect(x: 0, y: 0, width: 1376, height: 1032))
+        w.rootViewController = UIViewController()
+        w.isHidden = false
+        window = w
+
+        let t = TrackpadSurface(Listener())
+        t.frame = CGRect(x: 0, y: 0, width: 800, height: 600)
+        w.addSubview(t); t.layoutIfNeeded()
+        let p = CGPoint(x: 300, y: 200), q = CGPoint(x: 340, y: 200), left = CGPoint(x: 100, y: 570)
+        t.begin(1, at: p, 10); t.slide([1: q]); t.end(1, 10.1); wait(0.1); expect(["right"])                     // a slide is no click
+        t.begin(1, at: p, 20); t.end(1, 20.1); wait(0.1); expect(["0+", "0-"])                                 // a tap
+        t.begin(1, at: p, 20.2); t.slide([1: q]); t.end(1, 21); wait(0.1); expect(["0+", "right", "0-"])         // and at once another: a drag
+        t.begin(1, at: p, 30); t.end(1, 30.8); wait(0.1); expect([])                                           // a rest is no click
+        t.begin(1, at: p, 40); t.begin(2, at: q, 40); t.end(1, 40.1); t.end(2, 40.1); wait(0.1); expect(["1+", "1-"])   // two fingers' tap
+        t.begin(1, at: p, 50); t.begin(2, at: q, 50); t.slide([1: CGPoint(x: 300, y: 230), 2: CGPoint(x: 340, y: 230)]); t.end(1, 50.1); t.end(2, 50.1)
+        wait(0.1); expect(["scroll"])
+        t.begin(1, at: left, 60); t.begin(2, at: p, 60); t.slide([2: q]); t.end(2, 61); t.end(1, 61); wait(0.1); expect(["0+", "right", "0-"])   // a held button
+        t.begin(1, at: left, 70); t.isHidden = true; expect(["0+", "0-"])                                      // hidden: nothing stays down
+
+        let k = KeyboardSurface(Listener())
+        k.frame = CGRect(x: 0, y: 0, width: 1300, height: 400)
+        w.addSubview(k); k.layoutIfNeeded()
+        func down(_ n: Int, _ hid: Int) { k.begin(n, at: k.centre(of: hid)!) }
+        down(1, 0x1A); down(2, 0x04); k.end(1); k.end(2); expect(["1a+w", "4+a", "1a-w", "4-a"])                // W and A held together
+        down(1, 0xE1); down(2, 0x04); k.end(2); k.end(1); expect(["e1+", "4+A", "4-A", "e1-"])                 // Shift held
+        down(1, 0xE1); k.end(1); down(1, 0x1E); k.end(1); down(1, 0x1E); k.end(1)
+        expect(["e1+", "1e+!", "1e-!", "e1-", "1e+1", "1e-1"])                                                 // Shift tapped: for one key
+        down(1, 0xE0); k.end(1); down(1, 0xE0); k.end(1); down(1, 0x06); k.end(1); expect(["e0+", "e0-", "6+c", "6-c"])   // tapped twice: off
+        down(1, 0x2A); wait(0.6); k.end(1); let many = said.count; wait(0.2)
+        if many < 6 || said.count != many { failed = true; print("FAILED: Backspace repeats while held: \(many), then \(said.count)") }
+        said = []
+        down(1, 0x1A); k.isHidden = true; expect(["1a+w", "1a-w"])
+
+        for v in [t, k] as [UIView] { v.removeFromSuperview() }
+        for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402)] {
+            let c = ScreenControls(input: Listener(), touch: true)
+            c.frame = CGRect(origin: .zero, size: size)
+            w.addSubview(c)
+            for m in ScreenControls.Mode.allCases { c.show(m); c.layoutIfNeeded(); wait(0.05); shot(c, "\(m.rawValue)-\(Int(size.width))") }
+            c.removeFromSuperview()
+        }
+        // Every pointer at its hot spot (the red dot), light and dark.
+        let sheet = UIView(frame: CGRect(x: 0, y: 0, width: 960, height: 240))
+        for (i, s) in PointerLook.Style.allCases.enumerated() {
+            for (j, white) in [1.0, 0.1].enumerated() {
+                let made = PointerLook(style: s, red: white, green: white, blue: white).image(height: 64, picture: nil)
+                let at = CGPoint(x: 30 + CGFloat(i) * 104, y: 30 + CGFloat(j) * 110), v = UIImageView(image: made.image), dot = UIView(frame: CGRect(x: at.x - 2, y: at.y - 2, width: 4, height: 4))
+                v.frame.origin = CGPoint(x: at.x - made.tip.x * v.bounds.width, y: at.y - made.tip.y * v.bounds.height)
+                dot.backgroundColor = .red
+                sheet.addSubview(v); sheet.addSubview(dot)
+            }
+        }
+        sheet.backgroundColor = .gray
+        w.addSubview(sheet)
+        shot(sheet, "pointers")
+        if !failed { print("screen controls ok") }
+    }
+}

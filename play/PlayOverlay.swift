@@ -25,7 +25,8 @@ final class PlayOverlayModel {
         let width = max(60, islandInset + 6), height: CGFloat = 125 + 50
         return CGRect(x: islandLeft ? 0 : size.width - width, y: (size.height - height) / 2, width: width, height: height)
     }
-    var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil }
+    var onScreen = false    // a TV or monitor has the picture: the device's ScreenControls instead
+    var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil && !onScreen }
 
     func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
@@ -49,22 +50,25 @@ final class PlayOverlayModel {
     }
     func updatePads() {
         physicalPad = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
-        ShackTouchPadSetConnected(controllerWanted && !physicalPad)
+        ShackTouchPadSetConnected((controllerWanted && !physicalPad) || ScreenControls.padPlugged)
     }
 }
 
 private final class PlayPassthroughWindow: UIWindow {
     var model: PlayOverlayModel?
     let pad = TouchControlsView()
+    var controls: ScreenControls?
     override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         guard let model else { return nil }
+        if rootViewController?.presentedViewController != nil { return super.hitTest(point, with: event) }
+        if let controls, !controls.isHidden, !model.islandRect.contains(point), let hit = controls.hitTest(convert(point, to: controls), with: event) { return hit }
         if !pad.isHidden, !model.islandRect.contains(point), pad.point(inside: convert(point, to: pad), with: event) { return pad }
         guard let hit = super.hitTest(point, with: event) else { return nil }
         return model.showPanel || model.splashApp != nil || model.islandRect.contains(point) ? hit : nil
     }
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !model.controllerShown }
+        withObservationTracking { pad.isHidden = !model.controllerShown; controls?.isHidden = model.showPanel || model.splashApp != nil }
             onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
     }
 }
@@ -170,6 +174,23 @@ struct PlayOverlayView: View {
             MainActor.assumeIsolated { model.firstFrame() }
         }
     }
+    @MainActor @objc static func drawPointer() { AppKitInput.drawPointer() }
+    // A TV or monitor came or went.
+    @MainActor @objc static func screenChanged() {
+        guard let w = window as? PlayPassthroughWindow, let model else { return }
+        let on = PlayDisplayView() != nil
+        if on, w.controls == nil {
+            let c = ScreenControls(input: AppKitInput(), touch: true)
+            c.frame = w.bounds
+            c.isHidden = model.showPanel || model.splashApp != nil
+            w.insertSubview(c, belowSubview: w.pad)
+            w.controls = c
+        } else if !on {
+            w.controls?.removeFromSuperview()
+            w.controls = nil
+        }
+        model.onScreen = on
+    }
     // Its controller stays in its window for the run, while the game's takes the main window's (PlayDisplayStart).
     @MainActor @objc static var controller: UIViewController? { window?.rootViewController }
     // The splash's status line (JIT), or why the game did not start; nil: "Starting <name>…".
@@ -177,5 +198,25 @@ struct PlayOverlayView: View {
     // The game's main was called: if it never draws through Metal, the splash still goes 45 s later.
     @MainActor @objc static func gameStarted() {
         Task { try? await Task.sleep(for: .seconds(45)); model?.firstFrame() }
+    }
+}
+
+// A Windows game's, over its view on the device.
+private struct WindowsInput: ScreenInput {
+    func move(_ dx: CGFloat, _ dy: CGFloat) { ShackPlayRemoteMove(dx, dy) }
+    func button(_ n: Int, _ down: Bool) { ShackPlayRemoteButton(n, down) }
+    func scroll(_ dx: CGFloat, _ dy: CGFloat) { ShackPlayRemoteScroll(dx, dy) }
+    func key(_ hid: Int, _ character: String, _ down: Bool) { ShackPlayRemoteKey(hid, down) }
+}
+@objc final class WindowsScreenControls: NSObject {
+    @MainActor private static var controls: ScreenControls?
+    @MainActor @objc static var padPlugged: Bool { ScreenControls.padPlugged }
+    @MainActor @objc(show:over:) static func show(_ on: Bool, over view: UIView) {
+        guard on != (controls != nil) else { return }
+        controls?.removeFromSuperview()
+        controls = on ? ScreenControls(input: WindowsInput(), touch: true) : nil
+        guard let controls else { return }
+        controls.frame = view.bounds
+        view.addSubview(controls)
     }
 }

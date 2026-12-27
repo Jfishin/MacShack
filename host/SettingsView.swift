@@ -15,6 +15,7 @@ struct SettingsView: View {
                 SteamClientSection(setUpSteam: setUpSteam)
                 WindowsGamesLinkSection(open: windowsGames)
                 GameDefaultsSection()
+                PointerSettings()
                 ExternalDriveSection()
                 Section {
                     NavigationLink { CustomizeView() } label: { Label("Customization", systemImage: "paintpalette") }

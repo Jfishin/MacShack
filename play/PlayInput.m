@@ -1,5 +1,7 @@
 #import "PlayInput.h"
 #import "MadeiraEngine.h"
+#import "PlayDisplay.h"
+#import "MacShackPlay-Swift.h"   // ScreenPointer
 #import <GameController/GameController.h>
 
 // Windows' MOUSEEVENTF_* (the engine's winios_pointer takes them raw).
@@ -72,6 +74,26 @@ static void releaseAll(void) {
     setButtons(0);
 }
 
+// Where the pointer is in the program's picture, 0...1, and to the program. On a TV or monitor MacShack draws it, unless the program hides its own.
+static CGPoint gSpot = {0.5, 0.5};
+static BOOL gCursorShown = YES;   // as of the last tick
+static void pointTo(CGPoint spot, CGSize screen) {
+    gSpot = CGPointMake(fmin(fmax(spot.x, 0), 1), fmin(fmax(spot.y, 0), 1));
+    CGPoint at = MadeiraEnginePoint(gSpot.x, gSpot.y, screen);
+    MadeiraEnginePointer((int)at.x, (int)at.y, kMove | kAbsolute, 0);
+    gAbsolute++; countNote();
+}
+static CGRect pictureOnDisplay(void) {   // empty without one
+    CGSize b = PlayDisplayView().bounds.size, f = [[gView valueForKey:@"pictureRect"] CGRectValue].size;
+    if (!b.width || !f.width || !f.height) return CGRectZero;
+    CGFloat k = MIN(b.width / f.width, b.height / f.height);
+    return CGRectMake((b.width - f.width * k) / 2, (b.height - f.height * k) / 2, f.width * k, f.height * k);
+}
+static void drawPointer(void) {
+    CGRect r = pictureOnDisplay();
+    if (!CGRectIsEmpty(r) && gCursorShown) [ScreenPointer moveTo:CGPointMake(r.origin.x + gSpot.x * r.size.width, r.origin.y + gSpot.y * r.size.height)];
+}
+
 // The pointer's place in the view as the program's screen position: its cursor goes exactly under the iPad's pointer.
 static CGPoint gPointer;      // where the iPad's pointer was last seen over the view
 static BOOL gPointerKnown;
@@ -80,11 +102,10 @@ static void moveTo(CGPoint p) {
     CGRect r = [[gView valueForKey:@"pictureRect"] CGRectValue];
     CGSize screen = MadeiraEngineScreen();
     if (CGRectIsEmpty(r) || !screen.width) return;
-    CGPoint at = MadeiraEnginePoint((p.x - r.origin.x) / r.size.width, (p.y - r.origin.y) / r.size.height, screen);
-    MadeiraEnginePointer((int)at.x, (int)at.y, kMove | kAbsolute, 0);
+    pointTo(CGPointMake((p.x - r.origin.x) / r.size.width, (p.y - r.origin.y) / r.size.height), screen);
+    drawPointer();
     static CGSize noted;
     if (!CGSizeEqualToSize(noted, screen)) { noted = screen; ShackPlayInputNote([NSString stringWithFormat:@"the program's screen is %dx%d, its picture %@", (int)screen.width, (int)screen.height, NSStringFromCGRect(r)]); }
-    gAbsolute++; countNote();
 }
 
 // Scrolling in whole Windows wheel notches of 120; +y is away from the user, +x right.
@@ -95,6 +116,31 @@ static void scroll(double dx, double dy) {
     countNote();
     if (fabs(gWheelX) >= 1) gWheelX = 0;   // a burst past 32 notches is dropped, not played back later
     if (fabs(gWheelY) >= 1) gWheelY = 0;
+}
+
+static void moveRaw(double dx, double dy) {   // +y is down
+    gCarryX += dx; gCarryY += dy;
+    int x = (int)gCarryX, y = (int)gCarryY;
+    gCarryX -= x; gCarryY -= y;
+    if (x || y) { MadeiraEnginePointer(x, y, kMove, 0); gRelative++; countNote(); }
+}
+void ShackPlayRemoteMove(double dx, double dy) {
+    CGRect r = pictureOnDisplay();
+    CGSize screen = MadeiraEngineScreen();
+    if (!gActive || CGRectIsEmpty(r) || !screen.width) return;
+    if (!gCursorShown) { moveRaw(dx, dy); return; }   // camera look
+    pointTo(CGPointMake(gSpot.x + dx / r.size.width, gSpot.y + dy / r.size.height), screen);
+    drawPointer();
+}
+void ShackPlayRemoteButton(NSInteger button, BOOL down) {
+    if (gActive || !down) setButtons(down ? gButtons | 1u << button : gButtons & ~(1u << button));
+}
+void ShackPlayRemoteScroll(double dx, double dy) { if (gActive) scroll(-dx / 60, dy / 60); }
+void ShackPlayRemoteKey(NSInteger hidUsage, BOOL down) {
+    int vk = ShackPlayVirtualKey(hidUsage);
+    if (!vk || (down ? !gActive : ![gKeys containsIndex:vk])) return;
+    down ? [gKeys addIndex:vk] : [gKeys removeIndex:vk];
+    MadeiraEngineKey(vk, down);
 }
 
 static void attachKeyboard(GCKeyboard *keyboard) {
@@ -118,10 +164,7 @@ static void attachMouse(GCMouse *mouse) {
     m.mouseMovedHandler = ^(GCMouseInput *input, float dx, float dy) {
         if (gActive) ShackPlayHardwareInputUsed(YES);
         if (!gActive || !gLocked) return;
-        gCarryX += dx; gCarryY -= dy;
-        int x = (int)gCarryX, y = (int)gCarryY;
-        gCarryX -= x; gCarryY -= y;
-        if (x || y) { MadeiraEnginePointer(x, y, kMove, 0); gRelative++; countNote(); }
+        moveRaw(dx, -dy);
     };
     // Locked, UIKit sends no pointer touches: the buttons and the wheel come from here. Unlocked they come from the
     // game view's own events (ShackPlayInputPointerTouch, the scroll recogniser), which carry where the pointer is.
@@ -154,7 +197,10 @@ static void attachMouse(GCMouse *mouse) {
 // Whether the program shows a cursor decides who has the pointer; asked a few times a second.
 - (void)tick:(NSTimer *)timer {
     if (!gActive && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) gActive = YES;   // became active before the observers were added
-    BOOL lock = gActive && GCMouse.mice.count && !MadeiraEngineCursorShown();
+    BOOL shown = MadeiraEngineCursorShown();
+    if (gCursorShown && !shown) [ScreenPointer hide];
+    gCursorShown = shown;
+    BOOL lock = gActive && GCMouse.mice.count && !shown;
     if (lock == gLocked) {
         // Asked for, not given 1 s later: with the iPad on Windowed Apps, iOS locks the pointer only after the app
         // switcher and back, and camera look stops at the screen's edge (Cavern of Dreams, Furi, Toree 3D, Queen's

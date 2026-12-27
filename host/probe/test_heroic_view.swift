@@ -4,13 +4,14 @@
 // and then checks from the page: window.api, MacShack Play's facts (window.macshackPlayFacts, from a stand-in
 // ShackSteamWebFacts), an invoke's round trip, an ipc-event, the electron-store requests (a value written and read back,
 // and its file), and a <webview> (a page loaded in a native view, Epic's localhost sign-in redirect, itch.io's itch://
-// callback), session.clear (a cookie in persist:epic is gone after it), page.zoom (the page laid out again at the factor), and the host-call dialogs (one waiting for the one before it to leave, both answered when Heroic quits).
+// callback), session.clear (a cookie in persist:epic is gone after it), page.zoom (the page laid out again at the factor), what a TV or monitor's controls click and type (HeroicTrackpad's scripts), and the host-call dialogs (one waiting for the one before it to leave, both answered when Heroic quits).
 // The results go to Documents/heroic-view.txt in the app's container, ending "heroic view ok" when everything held.
 // Booted simulator, after heroic-kit/build.sh (which leaves the kit in build/heroic-kit/kit):
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/HeroicPreview.app; rm -rf $A; mkdir -p $A
-// clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c play/PlayDisplay.m -o /tmp/PlayDisplay.o
-// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header play/PlayDisplay.h \
-//   host/HeroicView.swift host/HeroicScreen.swift host/probe/test_heroic_view.swift /tmp/PlayDisplay.o -o $A/HeroicPreview && cp host/probe/test_heroic_view.plist $A/Info.plist
+// for f in play/PlayDisplay host/ShackTouchPad; do clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c $f.m -o /tmp/$(basename $f).o; done
+// swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header host/probe/test_screen_controls.h \
+//   host/HeroicView.swift host/HeroicScreen.swift play/ScreenControls.swift play/ScreenPointer.swift host/TouchControls.swift \
+//   host/probe/test_heroic_view.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/HeroicPreview && cp host/probe/test_heroic_view.plist $A/Info.plist
 // cp -R build/heroic-kit/kit $A/HeroicKit && codesign -fs - $A
 // xcrun simctl install booted $A && xcrun simctl launch booted com.example.heroic-preview
 // sleep 30; cat "$(xcrun simctl get_app_container booted com.example.heroic-preview data)/Documents/heroic-view.txt"
@@ -34,6 +35,8 @@ struct HeroicPreview: App {
         }
     }
 }
+
+enum WindowsSetup { static let group: URL? = nil }
 
 // ShackHeroic's interface as HeroicView uses it, without Node.
 final class ShackHeroic: NSObject {
@@ -280,6 +283,17 @@ final class Check {
         note("no dialog left over the app: \(top().map { String(describing: type(of: $0)) } ?? "none")", ok: !(top() is UIAlertController))
         let id = HeroicController.storeID("persist:gog")
         note("persist:gog's data store id is its name's: \(id)", ok: id == HeroicController.storeID("persist:gog") && id != HeroicController.storeID("persist:epic"))
+        // A TV or monitor's controls: a click gives a field the focus, the keyboard types there and Return sends its form.
+        _ = await js(web, """
+            document.body.insertAdjacentHTML('beforeend', '<form id="tv" style="position:fixed;left:0;top:0;z-index:99999"><input id="tv1" style="width:200px;height:40px"><input id="tv2"></form>')
+            window.tvSent = ''; document.getElementById('tv').addEventListener('submit', (e) => { e.preventDefault(); window.tvSent = document.getElementById('tv1').value })
+            """)
+        func put(_ script: String, _ key: String = "") async { _ = try? await web.callAsyncJavaScript(script, arguments: ["x": 50, "y": 20, "dx": 0, "dy": 0, "c": key], contentWorld: .page) }
+        await put(HeroicTrackpad.clickScript)
+        for key in ["A", "b", " ", "'", "x", "\u{7F}", "\r", "\t"] { await put(HeroicTrackpad.keyScript, key) }
+        let typed = await js(web, "return [window.tvSent, document.activeElement.id].join('|')") as? String
+        note("the controls' click and keys reach a field, Return its form, Tab the next: \(typed ?? "nothing")", ok: typed == "Ab '|tv2")
+        _ = await js(web, "document.getElementById('tv').remove()")
         note(failed ? "heroic view FAILED" : "heroic view ok", ok: !failed)
     }
 }

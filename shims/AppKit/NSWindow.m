@@ -89,6 +89,9 @@ __attribute__((visibility("default"))) void ShackAppKitSetDisplayView(UIView *vi
     gDisplay = view;
     if (gOwner) [gOwner->_host shack_showOn:view];
 }
+__attribute__((visibility("default"))) void ShackAppKitRemote(int what, double x, double y, unichar c) {   // main thread
+    if (gOwner) [gOwner->_host remote:what x:x y:y character:c];
+}
 static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its view controller
     if (w.rootViewController != to->_vc) w.rootViewController = to->_vc;
     NSWindow *from = gOwner;
