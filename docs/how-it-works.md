@@ -4,7 +4,7 @@
 
 <p align="center">
   <img src="images/how-it-works.svg" width="900"
-       alt="Two apps work together. MacShack is the app you open: its own screens, Steam Big Picture, Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games from Steam, Heroic or your own files on Madeira (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share game files, saves and settings.">
+       alt="Two apps work together. MacShack is the app you open: its desktop, Steam Big Picture, Heroic Games Launcher (its Mac version) for GOG, Epic and Amazon, preparing and signing games, and the JIT helper. MacShack Play is where every game runs: Apple silicon Mac games on MacShack's macOS shims, Intel Mac games through AArchX on the same shims, and Windows games from Steam, Heroic or your own files on Madeira (Wine, FEX, and DXMT or D3DMetal). Both sit on iOS and share saves, settings and the games, on the device or an external drive.">
 </p>
 
 - **Prepare and sign.** iOS runs only code signed for the app. MacShack rewrites a game's executables for iOS and signs
