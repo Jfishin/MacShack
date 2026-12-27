@@ -26,16 +26,18 @@ static double gCarryX, gCarryY, gWheelX, gWheelY;
 // buttons and stick directions as they change. Never which keys: what a player types (a password) stays out of files.
 void ShackPlayInputNote(NSString *line) {
     static NSFileHandle *file;
-    if (!file) {
-        NSString *path = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"]
-                          stringByAppendingPathComponent:@"play-input.txt"];
-        // Runs add to the file (a run's lines are found by its "input started"); it starts over past 256 KB.
-        NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSize];
-        if (!size || size.unsignedLongLongValue > 256 << 10) [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
-        file = [NSFileHandle fileHandleForWritingAtPath:path];
-        [file seekToEndOfFile];
+    @synchronized (NSFileHandle.class) {   // PlaySwitches.m writes from its own queue
+        if (!file) {
+            NSString *path = [[NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0] stringByAppendingPathComponent:@"Logs"]
+                              stringByAppendingPathComponent:@"play-input.txt"];
+            // Runs add to the file (a run's lines are found by its "input started"); it starts over past 256 KB.
+            NSNumber *size = [NSFileManager.defaultManager attributesOfItemAtPath:path error:nil][NSFileSize];
+            if (!size || size.unsignedLongLongValue > 256 << 10) [NSFileManager.defaultManager createFileAtPath:path contents:nil attributes:nil];
+            file = [NSFileHandle fileHandleForWritingAtPath:path];
+            [file seekToEndOfFile];
+        }
+        [file writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding]];
     }
-    [file writeData:[[NSString stringWithFormat:@"%@ %@\n", NSDate.date, line] dataUsingEncoding:NSUTF8StringEncoding]];
 }
 
 // A key or the mouse was used (YES), or a finger touched the picture (NO): MacShackPlay.m's on-screen controller

@@ -7,6 +7,7 @@
 #import "PlaySetup.h"
 #import "PlaySteam.h"
 #import "PlaySteamMenu.h"
+#import "PlaySwitches.h"
 #import "ShackDrive.h"
 #import "ShackGameLaunch.h"
 #import "ShackHome.h"
@@ -1132,6 +1133,8 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     started = YES;
     g_home.hidden = YES;
     ScreenMouse.log = ^(NSString *line) { ShackPlayInputNote(line); };
+    ShackPlayInputNote([@"switch: Play starts: " stringByAppendingString:mode]);
+    PlaySwitchesStart(^(NSString *line) { ShackPlayInputNote(line); });   // that file outlives the run, as the report does not
     NSMutableDictionary<NSString *, NSString *> *query = [NSMutableDictionary dictionary];
     for (NSURLQueryItem *item in [NSURLComponents componentsWithURL:url resolvingAgainstBaseURL:NO].queryItems)
         if (item.value) query[item.name] = item.value;
