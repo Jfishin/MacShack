@@ -40,22 +40,32 @@ static const WebGate kGates[] = {
 };
 enum { kGateCount = sizeof kGates / sizeof *kGates };
 
-// Resume in Steam's menu for a running game (ShackSteamMenu.h). On a Mac Steam brings the game to the front only when the
-// game has an overlay window; it has none here, so Resume did nothing.
-static const char kResume[] = "0!=n.length&&(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))";
-static NSString *const kResumeMarker = @"SteamClient.Apps.TerminateApp(";   // the script that acts on games
-NSData *ShackSteamWebPatchResume(NSData *script, NSString **why) {
+// Steam's page for a running game (ShackSteamMenu.h). All or nothing, like the page above.
+static const WebGate kMenuGates[] = {
+    // On a Mac Steam brings the game to the front only when the game has an overlay window; it has none here, so Resume
+    // did nothing.
+    {"Resume", "0!=n.length&&(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))",
+     "(n.forEach(e=>e.NavigateToRunningApp()),SteamClient.Apps.RaiseWindowForGame(e.gameid))", 1},
+    // Steam leaves the page by one step back when the game ends. Its link opened the page again on each return from the
+    // game, so that step led to the same page, for a game that was gone (MOTORSLICE and Mina, 12-26): opened once now.
+    {"the page's link", "function({navigate:e,url:t,rgURLParts:r}){const i=Number(r[0]||d.oy.MainRunningAppID);return e.AppOverlay.Root(i)}",
+     "function({instance:e,rgURLParts:r}){const i=Number(r[0]||d.oy.MainRunningAppID);return e.MenuStore.CloseSideMenus(),e.NavigateToStandaloneAppRunningControls(i)}", 1},
+};
+static NSString *const kMenuMarker = @"open/apprunningcontrols";
+NSData *ShackSteamWebPatchGameMenu(NSData *script, NSString **why) {
     if (why) *why = nil;
-    NSData *find = [NSData dataWithBytesNoCopy:(void *)kResume length:strlen(kResume) freeWhenDone:NO];
-    NSData *(^after)(NSRange) = ^(NSRange r) { return [script subdataWithRange:NSMakeRange(NSMaxRange(r), script.length - NSMaxRange(r))]; };
-    NSRange at = [script rangeOfData:find options:0 range:NSMakeRange(0, script.length)];
-    if (at.location == NSNotFound || [after(at) rangeOfData:find options:0 range:NSMakeRange(0, script.length - NSMaxRange(at))].location != NSNotFound) {
-        NSData *marker = [kResumeMarker dataUsingEncoding:NSUTF8StringEncoding];
-        if (why && [script rangeOfData:marker options:0 range:NSMakeRange(0, script.length)].location != NSNotFound) *why = @"Resume: not there exactly once (Steam's script changed)";
-        return nil;
-    }
+    if (!memmem(script.bytes, script.length, kMenuMarker.UTF8String, kMenuMarker.length)) return nil;
     NSMutableData *out = [script mutableCopy];
-    [out replaceBytesInRange:NSMakeRange(at.location, strlen("0!=n.length&&")) withBytes:NULL length:0];
+    for (size_t g = 0; g < sizeof kMenuGates / sizeof *kMenuGates; g++) {
+        const WebGate *gate = &kMenuGates[g];
+        size_t n = strlen(gate->find);
+        const char *s = out.bytes, *end = s + out.length, *at = memmem(s, out.length, gate->find, n);
+        if (!at || memmem(at + n, end - at - n, gate->find, n)) {
+            if (why) *why = [NSString stringWithFormat:@"%s: not there exactly once (Steam's script changed)", gate->what];
+            return nil;
+        }
+        [out replaceBytesInRange:NSMakeRange(at - s, n) withBytes:gate->replace length:strlen(gate->replace)];
+    }
     return out;
 }
 
@@ -126,7 +136,7 @@ int ShackSteamWebOpen(const char *path) {
     NSString *why = nil;
     NSData *page = gPanel ? ShackSteamWebPatch(script, gPanel, gFacts, &why) : nil;
     if (why) NSLog(@"[MacShack] Steam Play: %s has no Compatibility page: %@", rest + 9, why);
-    NSData *resume = ShackSteamWebPatchResume(page ?: script, &why), *patched = resume ?: page;
+    NSData *menu = ShackSteamWebPatchGameMenu(page ?: script, &why), *patched = menu ?: page;
     if (why) NSLog(@"[MacShack] Steam's menu: %s left as it is: %@", rest + 9, why);
     if (!patched) return -1;
     // As NotProton: a temporary file with no name left, so nothing of it stays behind.
@@ -142,7 +152,7 @@ int ShackSteamWebOpen(const char *path) {
         done += (size_t)wrote;
     }
     lseek(fd, 0, SEEK_SET);
-    NSLog(@"[MacShack] %s served with:%s%s", rest + 9, page ? " the Compatibility page and MacShack Play's settings;" : "", resume ? " Resume in the game menu" : "");
+    NSLog(@"[MacShack] %s served with:%s%s", rest + 9, page ? " the Compatibility page and MacShack Play's settings;" : "", menu ? " the game menu" : "");
     return fd;
 }
 

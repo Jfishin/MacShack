@@ -14,9 +14,9 @@ NS_ASSUME_NONNULL_BEGIN
 // which): a script Valve changed is served as Valve wrote it, whole.
 NSData *_Nullable ShackSteamWebPatch(NSData *script, NSString *panel, NSString *facts, NSString *_Nullable *_Nullable why);
 
-// `script` with Resume in Steam's menu for a running game bringing the game to the front, whether or not it has one of
-// Steam's overlay windows (none has here). nil as above.
-NSData *_Nullable ShackSteamWebPatchResume(NSData *script, NSString *_Nullable *_Nullable why);
+// `script` with Steam's page for a running game made to work here (ShackSteamMenu.h): Resume brings the game to the front
+// though it has none of Steam's overlay windows, and the page's link does not open it twice. nil as above.
+NSData *_Nullable ShackSteamWebPatchGameMenu(NSData *script, NSString *_Nullable *_Nullable why);
 
 // What only MacShack knows, for the panel: {"sizes": [{"data": "WxH", "label": ...}], "hz": the panel's maximum rate}.
 // The sizes are this screen's shape (ShackPlayScreenAt): lighter, sharper, native.
