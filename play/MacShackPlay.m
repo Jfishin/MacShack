@@ -85,7 +85,8 @@ static void note(NSString *format, ...) {   // from any queue
 static void say(NSString *_Nullable words) {
     dispatch_async(dispatch_get_main_queue(), ^{
         [PlayOverlay setMessage:words];   // a Mac game's splash, which covers the rest
-        g_status.text = words;            // a Windows game has none: in the middle, between its touch controls
+        [WindowsSplash setMessage:words];   // a Windows game's
+        g_status.text = words;            // after it, or while it is on a TV: in the middle, between the touch controls
         g_status.textAlignment = NSTextAlignmentCenter;
         CGRect all = g_status.superview.bounds;
         g_status.frame = CGRectInset(all, all.size.width / 4, 0);
@@ -641,12 +642,42 @@ static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queu
     return NO;
 }
 
+// A Windows game's start screen, with its picture: what LocalGames took from the program, or the art Steam keeps for it.
+static void showSplash(NSDictionary<NSString *, NSString *> *query) {   // g_queue
+    NSString *compat = query[@"compat"], *install = query[@"install"];
+    if (!compat.length || !install.length) return;   // a test program
+    NSFileManager *fm = NSFileManager.defaultManager;
+    BOOL local = [compat.stringByDeletingLastPathComponent.lastPathComponent isEqualToString:@"LocalGames"];
+    NSString *picture = local ? [compat stringByAppendingPathComponent:@"icon.png"] : nil;
+    if (!local && query[@"steam"].length && query[@"appid"].integerValue > 0) {
+        NSURL *group = [fm containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(g_macshack)];
+        NSURL *art = [group URLByAppendingPathComponent:[@"Home/Library/Application Support/Steam/appcache/librarycache/" stringByAppendingString:@(query[@"appid"].integerValue).stringValue]];
+        NSArray<NSURL *> *files = art ? [fm enumeratorAtURL:art includingPropertiesForKeys:nil options:0 errorHandler:nil].allObjects : @[];
+        for (NSString *name in @[@"library_600x900.jpg", @"library_capsule.jpg", @"header.jpg"])
+            for (NSURL *file in files) if (!picture && [file.lastPathComponent isEqualToString:name]) picture = file.path;
+    }
+    if (![fm fileExistsAtPath:picture ?: @""]) picture = nil;
+    NSString *name = (local ? compat : install).lastPathComponent;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [WindowsSplash showWithName:name picture:picture on:PlayDisplayView() ?: g_view];
+        NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+        [center addObserverForName:MadeiraEngineFirstPicture object:nil queue:nil usingBlock:^(NSNotification *n) { [WindowsSplash firstFrame]; }];
+        // A launcher or a message needs the player. Many games show an empty window for a moment before they draw: not for that.
+        [center addObserverForName:MadeiraEngineScreenChanged object:nil queue:nil usingBlock:^(NSNotification *n) {
+            if (MadeiraEngineHasNoPicture()) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                if (MadeiraEngineHasNoPicture()) [WindowsSplash endAfter:0];
+            });
+        }];
+    });
+}
+
 static void keepRunning(void);
 static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     // Before anything asks MadeiraEngineDirectory: which engine this run loads.
     if ([query[@"engine"] isEqualToString:@"d3dm"]) setenv("MACSHACK_ENGINE", "d3dm", 1); else unsetenv("MACSHACK_ENGINE");
     note(@"MacShack Play: %@ (pid %d), MacShack is %@, engine %@", query[@"exe"], getpid(), g_macshack, MadeiraEngineDirectory().lastPathComponent);
     if (!openDrive(query)) return;
+    showSplash(query);
     if (!query[@"drive"]) copyIn(@"copy-in", [query[@"install"] stringByDeletingLastPathComponent]);
     // The test program (not an absolute path) and the result file are names in a folder of Play's own.
     NSString *exe = query[@"exe"] ?: @"cube-x64.exe", *resultName = query[@"result"];
@@ -794,7 +825,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         ShackPlayInputStart(g_view);   // a hardware keyboard, mouse, trackpad
         CGSize display = PlayDisplayPixels();
         if (request[@"game"] && display.width) {   // on a TV or monitor: its shape
-            request[@"screen"] = sizeText(ShackPlayDisplayScreen(display, UIScreen.mainScreen.bounds.size, sizeOf(request[@"screen"]), isLocal ? 1920 * 1080 : 1280 * 720));
+            request[@"screen"] = sizeText(ShackPlayDisplayScreen(display, UIScreen.mainScreen.bounds.size, sizeOf(request[@"screen"]), ShackPlayDisplayPixels(display, isLocal)));
         } else if (request[@"game"] && !request[@"screen"]) {   // nothing chose a size: this screen's shape, so the picture fills it
             CGSize size = ShackPlayDefaultScreen(UIScreen.mainScreen.bounds.size, isLocal);
             request[@"screen"] = sizeText(size);
@@ -839,6 +870,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         atomic_store(&g_jitReady, true);
         if (atomic_load(&g_finished) || atomic_load(&g_noStart)) return NO;   // stopped, or JIT failed, while waiting
         say(nil);
+        dispatch_async(dispatch_get_main_queue(), ^{ [WindowsSplash endAfter:60]; });   // whatever the program does by then
         return YES;
     };
     NSString *report = MadeiraEngineRun(request, layer);
@@ -1094,6 +1126,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
         dispatch_async(dispatch_get_main_queue(), ^{   // once its window shows
             PlayDisplayStart(g_view.window.rootViewController, ^(UIView *view) {
                 noteDisplay(view); placePicture(view ?: g_view);
+                [WindowsSplash moveTo:view ?: g_view];
                 [WindowsScreenControls show:view != nil over:g_view];
                 dispatch_async(dispatch_get_main_queue(), ^{   // showTouchControls looks again, once PlayDisplayView is gone too
                     [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineScreenChanged object:nil];

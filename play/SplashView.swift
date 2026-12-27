@@ -1,12 +1,14 @@
 import SwiftUI
 import UIKit
 
-// Shown over a Mac game from MacShack Play's start until the game's first frame (PlayOverlay.swift). Teaches the one thing
+// Shown over a Mac game (and with `windows` a Windows game: WindowsSplash) from MacShack Play's start until the game's first frame (PlayOverlay.swift). Teaches the one thing
 // a player needs: the MacShack menu lives on the Dynamic Island, or the middle of the side edge on iPad. Tips rotate
 // underneath, Big Picture style.
 struct SplashView: View {
-    let game: URL
+    let game: URL?      // a Mac game's app: its icon
     let name: String
+    var windows = false
+    var picture: URL?   // a Windows game's: a picture file
     var status = ""   // under the spinner; empty: "Starting <name>…"
     @State private var art: UIImage?
     @State private var tip = 0
@@ -19,9 +21,18 @@ struct SplashView: View {
         "Hold a game in Local Games to set its own frame cap or prepare it again.",
     ]
 
+    static let windowsTips = [   // no MacShack menu over these
+        "Quit from the game's own menu, so it can save.",
+        "A first start takes longer than the next ones.",
+        "Too slow? Choose a smaller Resolution for this game.",
+        "Keep the device unlocked while a Windows game starts.",
+        "On a TV or monitor, this device is the controller, or a trackpad and keyboard.",
+    ]
+    private var shownTips: [String] { windows ? Self.windowsTips : Self.tips }
+
     private var header: some View {
         HStack(spacing: 14) {
-            if let art {
+            if let art, !windows {
                 Image(uiImage: art).resizable().scaledToFill().frame(width: 64, height: 64)
                     .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
             }
@@ -41,7 +52,7 @@ struct SplashView: View {
         }
     }
     private var tipView: some View {
-        Label(Self.tips[tip], systemImage: "lightbulb.fill")
+        Label(shownTips[tip], systemImage: "lightbulb.fill")
             .font(.footnote).padding(.horizontal, 16).padding(.vertical, 12)
             .glassEffect(.regular, in: .capsule)
             .contentTransition(.opacity)
@@ -58,8 +69,13 @@ struct SplashView: View {
             // Landscape only, like the overlay above the game: diagram left, game and status right, so nothing is
             // pushed off the top of a 440 pt tall screen.
             HStack(spacing: 36) {
-                DeviceDiagram().frame(width: 180, height: 180)
-                VStack(alignment: .leading, spacing: 14) { header; hints; statusRow; tipView }
+                if !windows {
+                    DeviceDiagram().frame(width: 180, height: 180)
+                } else if let art {
+                    Image(uiImage: art).resizable().scaledToFit().clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                        .shadow(radius: 16).frame(maxWidth: 200, maxHeight: 260)
+                }
+                VStack(alignment: .leading, spacing: 14) { header; if !windows { hints }; statusRow; tipView }
                     .frame(maxWidth: 420, alignment: .leading)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -67,12 +83,13 @@ struct SplashView: View {
             .foregroundStyle(.white)
         }
         .task {
-            art = await Artwork.icon(forApp: game)
+            if let game { art = await Artwork.icon(forApp: game) }
+            else if let picture { art = await Task.detached { UIImage(contentsOfFile: picture.path)?.preparingForDisplay() }.value }
         }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
-                withAnimation(.easeInOut(duration: 0.4)) { tip = (tip + 1) % Self.tips.count }
+                withAnimation(.easeInOut(duration: 0.4)) { tip = (tip + 1) % shownTips.count }
             }
         }
     }

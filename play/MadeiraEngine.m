@@ -244,6 +244,7 @@ BOOL MadeiraEngineShowsPlainWindows(void) { return g_plainWindows && !g_gameClie
 @end
 
 NSNotificationName const MadeiraEngineScreenChanged = @"MadeiraEngineScreenChanged";
+NSNotificationName const MadeiraEngineFirstPicture = @"MadeiraEngineFirstPicture";
 static _Atomic BOOL g_noPicture, g_black;
 BOOL MadeiraEngineHasNoPicture(void) { return g_noPicture; }
 BOOL MadeiraEngineStaysBlack(void) { return g_black; }
@@ -663,10 +664,14 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     double seconds = [request[@"seconds"] doubleValue] ?: (game ? 86400 : 20);
     NSString *setupStarted = request[@"setupStarted"];
     CFAbsoluteTime start = CFAbsoluteTimeGetCurrent(), clock = start, first = d3dm ? start : 0;
-    BOOL exited = NO;
+    BOOL exited = NO, drawn = NO;
     uint64_t counted = 0;
     while (first || !PlayFirstFrameOverdue(CFAbsoluteTimeGetCurrent(), &clock, setupStarted)) {
         uint64_t all = presents();
+        if (!drawn && (all || (d3dm && CFAbsoluteTimeGetCurrent() - start > 15))) {
+            drawn = YES;
+            dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:MadeiraEngineFirstPicture object:nil]; });
+        }
         if (!first && (all || (plainWindows && plainFrames()))) first = CFAbsoluteTimeGetCurrent();   // a launcher waits for the player
         if (plainWindows) {
             BOOL drew = all != counted;

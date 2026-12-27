@@ -55,6 +55,8 @@ CGPoint MadeiraEnginePoint(double x, double y, CGSize screen);
 BOOL MadeiraEngineShowsPlainWindows(void);
 // What a program that may show plain windows has on the screen, told when it changes. Main thread.
 extern NSNotificationName const MadeiraEngineScreenChanged;
+// Once, on the main thread: the game draws 3D. D3DMetal's pictures can't be counted: 15 s after its start there.
+extern NSNotificationName const MadeiraEngineFirstPicture;
 // No 3D picture yet, or none any more: a launcher, whose buttons an on-screen controller would cover, or a game without 3D.
 BOOL MadeiraEngineHasNoPicture(void);
 // For 20 s now a window without 3D has filled the whole Windows screen, which the engine can't show.

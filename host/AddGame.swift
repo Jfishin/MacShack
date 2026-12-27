@@ -516,7 +516,7 @@ struct WindowsSetting {
         return [
             .init(title: "Engine", key: "winEngine", choices: [("", "MacShack Play")] + (d3dMetal ? [("d3dm", "MacShack Play (D3DMetal)")] : [])),
             .init(title: "Resolution", key: "winScreen", choices: [("", "Automatic (this screen's shape)")] + (screen?.sizes ?? []).map { ($0.data, $0.label) }
-                + sizes("16:9", ["960x540", "1280x720", "1600x900", "1920x1080"]) + sizes("4:3", ["640x480", "800x600", "1024x768", "1280x960"])),
+                + sizes("16:9", ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"]) + sizes("4:3", ["640x480", "800x600", "1024x768", "1280x960"])),
             .init(title: "Frame Cap", key: "winFPS", choices: [("30", "30")] + (hz >= 120 ? [("40", "40")] : []) + [("", "60")]
                 + (hz > 60 ? [("max", "\(hz)")] : []) + [("uncapped", "Uncapped")]),
         ]

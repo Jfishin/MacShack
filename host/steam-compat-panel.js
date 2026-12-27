@@ -29,7 +29,7 @@ function (e, jsx, c, facts) {
   }, key);
 
   const sizes = [choice("", "Automatic (this screen's shape)")].concat(facts.sizes || [],
-    ["960x540", "1280x720", "1600x900", "1920x1080"].map(s => choice(s, s.replace("x", " x ") + " (16:9)")),
+    ["960x540", "1280x720", "1600x900", "1920x1080", "2560x1440"].map(s => choice(s, s.replace("x", " x ") + " (16:9)")),
     ["640x480", "800x600", "1024x768", "1280x960"].map(s => choice(s, s.replace("x", " x ") + " (4:3)")));
   const size = get("MACSHACK_SCREEN");
   if (size && !sizes.some(s => s.data === size)) sizes.push(choice(size, size.replace("x", " x ") + " (typed)"));

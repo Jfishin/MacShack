@@ -13,6 +13,8 @@ CGSize ShackPlayDefaultScreen(CGSize screenPoints, BOOL windows);
 // it has. `chosen`: the size the player chose, zero for none. One of the device's own shape (`device`, in points) means "the
 // whole screen" and becomes the display's shape with as many pixels; any other stays.
 CGSize ShackPlayDisplayScreen(CGSize display, CGSize device, CGSize chosen, double pixels);
+// `pixels` for a Windows game with no size chosen: in Local Games the screen's own, 1440 lines at most; from Steam or Heroic 720 lines' worth.
+double ShackPlayDisplayPixels(CGSize display, BOOL local);
 
 // A Unity game keeps the resolution of its last run, and on a screen of another shape draws that one with black bars. So when
 // `screen` ("WxH") isn't the one of its last run, which `folder` (the game's data folder) remembers, its arguments ask for this

@@ -98,6 +98,7 @@ or iOS kills dyld on a cached invalid page.
 |---|---|
 | On-screen controller touch mapping and the player's layouts (simulator) | header of `host/probe/test_touch_controls.swift` |
 | The device's trackpad and keyboard while a TV or monitor has the picture: what they send, who gets a hardware keyboard, and pictures of the controls, the layout editor and every pointer (simulator) | header of `host/probe/test_screen_controls.swift` |
+| A Windows game's start screen: it fills the device or the TV, moves between them, takes no touches and goes on time (simulator) | header of `host/probe/test_windows_splash.swift` |
 | On-screen controller pad (Mac; also `xcrun simctl spawn booted` for iOS) | `clang -fobjc-arc host/ShackTouchPad.m host/probe/test_touch_pad.m -framework GameController -framework Foundation -o /tmp/t && /tmp/t` |
 | Virtual HID gamepad, all three pad identities | `clang -fobjc-arc -DSHACK_HID_TEST shims/IOKit/ShackHID.m host/probe/test_shack_hid.m -framework Foundation -framework GameController -o /tmp/t && /tmp/t && SHACK_HID_PAD=xbox2016 /tmp/t && SHACK_HID_PAD=xbox360 /tmp/t` |
 | Text input (`interpretKeyEvents:`) | `clang -fobjc-arc shims/AppKit/ShackTextInput.m host/probe/test_textinput.m -framework Foundation -o /tmp/t && /tmp/t` (expect `text input ok`) |

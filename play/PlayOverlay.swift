@@ -222,8 +222,10 @@ private struct PlayScreenSplash: View {
         }
         let s = splash ?? UIHostingController(rootView: PlayScreenSplash(model: model))
         splash = s
-        // Read from further away: laid out as on a screen 600 points high, and drawn as sharp as this one is.
-        let k = max(1, screen.bounds.height / 600)
+        place(s, on: screen, scale: max(1, screen.bounds.height / 600))
+    }
+    // `scale`: a TV or monitor is read from further away: laid out as on a screen 600 points high, and drawn as sharp as this one is.
+    @MainActor fileprivate static func place(_ s: UIViewController, on screen: UIView, scale k: CGFloat) {
         s.traitOverrides.displayScale = screen.traitCollection.displayScale * k
         s.view.transform = CGAffineTransform(scaleX: k, y: k)
         s.view.bounds.size = CGSize(width: screen.bounds.width / k, height: screen.bounds.height / k)
@@ -239,6 +241,58 @@ private struct PlayScreenSplash: View {
     // The game's main was called: if it never draws through Metal, the splash still goes 45 s later.
     @MainActor @objc static func gameStarted() {
         Task { try? await Task.sleep(for: .seconds(45)); model?.firstFrame() }
+    }
+}
+
+// A Windows game's start screen, where its picture will be: until it draws, or a launcher needs the player.
+@Observable @MainActor
+private final class WindowsSplashModel {
+    var name = ""
+    var picture: URL?
+    var message = ""
+    var shown = true
+}
+private struct WindowsSplashView: View {
+    let model: WindowsSplashModel
+    var body: some View {
+        ZStack {
+            if model.shown { SplashView(game: nil, name: model.name, windows: true, picture: model.picture, status: model.message).transition(.opacity) }
+        }
+        .animation(.easeInOut(duration: 0.5), value: model.shown)
+        .ignoresSafeArea()
+    }
+}
+@objc final class WindowsSplash: NSObject {
+    @MainActor private static let model = WindowsSplashModel()
+    @MainActor private static var host: UIHostingController<WindowsSplashView>?
+    @MainActor private static var since = Date.now
+
+    @MainActor @objc static func show(name: String, picture: String?, on view: UIView) {
+        model.name = name
+        model.picture = picture.map { URL(fileURLWithPath: $0) }
+        model.message = "Getting JIT ready (a few seconds)…"
+        since = .now
+        let h = UIHostingController(rootView: WindowsSplashView(model: model))
+        h.view.isUserInteractionEnabled = false   // never between the player and the program
+        host = h
+        move(to: view)
+    }
+    @MainActor @objc static func move(to view: UIView) {
+        guard let host else { return }
+        PlayOverlay.place(host, on: view, scale: view === PlayDisplayView() ? max(1, view.bounds.height / 600) : 1)
+        host.view.autoresizingMask = view === PlayDisplayView() ? [] : [.flexibleWidth, .flexibleHeight]
+    }
+    @MainActor @objc static func setMessage(_ text: String?) { model.message = text ?? "" }
+    // The first pictures are often black: as a Mac game's, 2.5 s more and 6 s in all.
+    @MainActor @objc static func firstFrame() { end(after: max(2.5, 6 - Date.now.timeIntervalSince(since))) }
+    @MainActor @objc(endAfter:) static func end(after seconds: Double) {
+        Task {
+            try? await Task.sleep(for: .seconds(seconds))
+            model.shown = false
+            try? await Task.sleep(for: .seconds(0.6))   // faded
+            host?.view.removeFromSuperview()
+            host = nil
+        }
     }
 }
 
