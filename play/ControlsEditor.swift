@@ -89,6 +89,7 @@ struct ControlsEditor: View {
                 }
             }
         }
+        .fixedSize()
     }
     private func size(tall: Bool) -> some View {
         HStack(spacing: 8) {
