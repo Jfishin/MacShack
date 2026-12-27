@@ -39,7 +39,7 @@ choose, and while it runs its menu has **Stop**. Add a newer version with **Repl
 
 ## Per-game settings
 
-A Mac game has a frame-rate cap, render scale, resolution, memory swap and launch options. The cap is in
+A Mac game has a frame-rate cap, render scale, resolution, memory swap, the Metal HUD and launch options. The cap is in
 [the in-game menu](controls.md#the-in-game-menu) too. A Windows game's settings are [in Steam, Heroic or Local
 Games](windows-games.md#settings).
 

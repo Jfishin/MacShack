@@ -111,7 +111,8 @@ struct CompatibilityPanel: View {
     var body: some View {
         let sections = sections, fields = sections.flatMap(\.fields)
         ZStack {
-            Color.black.opacity(0.3).ignoresSafeArea().onTapGesture { dismiss() }
+            // Not dimmed: the cover slides up, and the edge of a dark layer would be seen coming.
+            Color.clear.contentShape(.rect).ignoresSafeArea().onTapGesture { dismiss() }
             VStack(spacing: 0) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
@@ -138,8 +139,10 @@ struct CompatibilityPanel: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 12).padding(.bottom, 20)
+                        .padding(.horizontal, 12).padding(.top, 10).padding(.bottom, 20)
                     }
+                    // Rows fade out under the title and at the bottom instead of ending at a line.
+                    .mask { VStack(spacing: 0) { fade(.bottom); Color.black; fade(.top) } }
                     .scrollBounceBehavior(.basedOnSize)
                     .onChange(of: row) { _, row in if fields.indices.contains(row) { withAnimation { scroll.scrollTo(fields[row].id, anchor: .center) } } }
                 }
@@ -165,6 +168,10 @@ struct CompatibilityPanel: View {
             }
             return true   // modal: nothing reaches Local Games underneath
         }
+    }
+
+    private func fade(_ to: UnitPoint) -> some View {
+        LinearGradient(colors: [.clear, .black], startPoint: to == .bottom ? .top : .bottom, endPoint: to).frame(height: 14)
     }
 
     private func line(_ field: PlayPanel.Field, focused: Bool) -> some View {

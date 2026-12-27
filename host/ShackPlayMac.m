@@ -81,7 +81,10 @@ void ShackPlayMacRun(NSString *name, NSString *driveApp, NSString *place, void (
     if (driveApp && !arch) for (NSString *file in [fm enumeratorAtPath:code]) size += [fm attributesOfItemAtPath:[code stringByAppendingPathComponent:file] error:NULL].fileSize;
     say([NSString stringWithFormat:@"%@: code %@%@, starting MacShack Play", name, code, !driveApp ? @"" : arch ? @" (on the drive, nothing prepared)"
         : [NSString stringWithFormat:@" (%.1f MB here, the game on the drive)", size / 1e6]]);
-    ShackPlayStart(@"mac", driveApp ? @{@"name": name, @"drive": [place componentsSeparatedByString:@"/"].firstObject ?: @""} : @{@"name": name}, ^(int status) {
+    NSMutableDictionary<NSString *, NSString *> *query = [@{@"name": name} mutableCopy];
+    if (driveApp) query[@"drive"] = [place componentsSeparatedByString:@"/"].firstObject ?: @"";
+    if ([defaults boolForKey:[@"hud." stringByAppendingString:name]]) query[@"hud"] = @"1";   // the tile's Metal HUD
+    ShackPlayStart(@"mac", query, ^(int status) {
         ShackHomeKeepGameLog(exe);   // the game's log into MacShack's Documents/Logs, where AutoConfig and devicectl read it
         say([NSString stringWithFormat:@"%@ ended (%d)", name, status]);
         if (ended) ended(status);

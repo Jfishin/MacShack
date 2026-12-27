@@ -113,6 +113,7 @@ struct GameTile: View {
     var focused = false
     @AppStorage private var cap: Int
     @AppStorage private var swapMB: Int
+    @AppStorage private var hud: Bool
     @AppStorage private var displaySize: String
     @AppStorage private var scale: Double
     @AppStorage("fpsCap") private var defaultCap = 60   // ShackGameFrameCap's default
@@ -124,6 +125,7 @@ struct GameTile: View {
         self.focused = focused
         _cap = AppStorage(wrappedValue: -1, "fpsCap.\(url.deletingPathExtension().lastPathComponent)")
         _swapMB = AppStorage(wrappedValue: 0, "swapMB.\(url.deletingPathExtension().lastPathComponent)")   // read by ShackPlayMac.m; 0 = off
+        _hud = AppStorage(wrappedValue: false, "hud.\(url.deletingPathExtension().lastPathComponent)")   // ShackPlayMac.m
         _displaySize = AppStorage(wrappedValue: "", "displaySize.\(url.deletingPathExtension().lastPathComponent)")   // ShackPlayMac.m, ShackMacLaunchNote.m
         _scale = AppStorage(wrappedValue: 0, "renderScale.\(url.deletingPathExtension().lastPathComponent)")   // ShackLoader's key
     }
@@ -158,6 +160,7 @@ struct GameTile: View {
             }
             .pickerStyle(.menu)
             Toggle("Memory swap", systemImage: "memorychip", isOn: Binding { swapMB != 0 } set: { swapMB = $0 ? 6144 : 0 })
+            Toggle("Metal HUD", systemImage: "speedometer", isOn: $hud)
             if !app.isOnDrive(url) { Button("Prepare again", systemImage: "arrow.triangle.2.circlepath") { app.prepare(url) }.disabled(app.busy) }
             Button("View log", systemImage: "doc.text") { showLog = true }
             if !app.isOnDrive(url) { Button("Archive", systemImage: "archivebox", role: .destructive) { app.archive(url) } }
@@ -168,14 +171,15 @@ struct GameTile: View {
     }
 }
 
-// Frame cap and memory swap for one game, for a controller (Y in Local Games) as well as touch: left/right changes the
-// cap, X toggles swap, B closes. Same settings as the tile's context menu.
+// Frame cap, resolution, memory swap and the Metal HUD for one game, for a controller (Y in Local Games) as well as touch:
+// left/right changes the cap, X toggles swap, A the HUD, B closes. Same settings as the tile's context menu.
 struct GameOptions: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
     let url: URL
     @AppStorage private var cap: Int
     @AppStorage private var swapMB: Int
+    @AppStorage private var hud: Bool
     @AppStorage private var scale: Double
     @AppStorage("fpsCap") private var defaultCap = 60   // ShackGameFrameCap's default
 
@@ -183,6 +187,7 @@ struct GameOptions: View {
         self.url = url
         _cap = AppStorage(wrappedValue: -1, "fpsCap.\(url.deletingPathExtension().lastPathComponent)")
         _swapMB = AppStorage(wrappedValue: 0, "swapMB.\(url.deletingPathExtension().lastPathComponent)")
+        _hud = AppStorage(wrappedValue: false, "hud.\(url.deletingPathExtension().lastPathComponent)")
         _scale = AppStorage(wrappedValue: 0, "renderScale.\(url.deletingPathExtension().lastPathComponent)")   // ShackLoader's key
     }
     private static let scales: [Double] = [0] + renderScales
@@ -213,7 +218,8 @@ struct GameOptions: View {
             }
             Toggle("Memory swap (X)", systemImage: "memorychip", isOn: Binding { swapMB != 0 } set: { swapMB = $0 ? 6144 : 0 })
                 .frame(maxWidth: 300)
-            Text("◀ ▶ frame cap · ▲ ▼ resolution · X swap · B close").font(.footnote).foregroundStyle(.secondary)
+            Toggle("Metal HUD (A)", systemImage: "speedometer", isOn: $hud).frame(maxWidth: 300)
+            Text("◀ ▶ frame cap · ▲ ▼ resolution · X swap · A HUD · B close").font(.footnote).foregroundStyle(.secondary)
         }
         .padding()
         .presentationDetents([.medium])
@@ -224,6 +230,7 @@ struct GameOptions: View {
             case .up: stepScale(-1)
             case .down: stepScale(1)
             case .x: swapMB = swapMB != 0 ? 0 : 6144
+            case .a: hud.toggle()
             case .b: dismiss()
             default: break
             }
