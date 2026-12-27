@@ -107,11 +107,13 @@ To move or resize the on-screen controller's buttons, open **Edit Controller Lay
 under the pointer button in that bar. Drag a control, or tap it and use the slider. Changes are kept at once, in a layout of your own;
 its menu saves more of them, renames and deletes them, and goes back to MacShack's. On an iPhone the upright layout is separate.
 
-A layout has either controller buttons or keyboard keys. Pick **MacShack Keys** there for W A S D, a mouse pad, both clicks and a few
-keys, and use **Keys** to add any key of the keyboard, arrow keys, or to remove the chosen one.
+A layout has either controller buttons or keyboard keys. Pick **Keyboard Default** there for W A S D, a mouse pad, both clicks and a few
+keys, and use **Keys** to add any key of the keyboard, arrow keys, or to remove the chosen one. Tap W A S D or the arrow keys
+and **Use as Joystick** turns them into a stick that presses the same keys.
 
 To switch layouts in a game, hold the Dynamic Island (or the middle of a side edge) and tap one: the game keeps it, with or without a
-TV or monitor. In a Windows game that menu has only the layouts. Every other game uses the one picked in Settings.
+TV or monitor. **Edit Controls** there opens the editor over the running game: pause it first,
+and drag the editor's bar out of the way. In a Windows game that menu has only these. Every other game uses the one picked in Settings.
 
 More on that screen:
 

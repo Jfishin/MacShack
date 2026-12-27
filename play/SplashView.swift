@@ -16,14 +16,14 @@ struct SplashView: View {
     static let tips = [
         "Hold \(MenuSpot.text) any time for the MacShack menu. Quit there so the game can save.",
         "Need to type a name? Hold \(MenuSpot.text), then Keyboard.",
-        "A game for mouse and keyboard? Hold \(MenuSpot.text) and pick MacShack Keys, or a layout of your own.",
+        "A game for mouse and keyboard? Hold \(MenuSpot.text) and pick Keyboard Default, or a layout of your own.",
         "Windows, Intel and Unity games need JIT once per launch: keep the device unlocked and LocalDevVPN on.",
         "Controllers work in most games: connect one in Settings > Bluetooth before you start.",
         "Hold a game in Local Games to set its own frame cap or prepare it again.",
     ]
 
     static let windowsTips = [   // a smaller menu over these
-        "A game for mouse and keyboard? Hold \(MenuSpot.text) and pick MacShack Keys, or a layout of your own.",
+        "A game for mouse and keyboard? Hold \(MenuSpot.text) and pick Keyboard Default, or a layout of your own.",
         "Quit from the game's own menu, so it can save.",
         "A first start takes longer than the next ones.",
         "Too slow? Choose a smaller Resolution for this game.",

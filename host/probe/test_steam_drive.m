@@ -331,7 +331,12 @@ int main(void) {
             fclose(f); close(fd);
             CHECK(mkdir(bin, 0755) && errno == EEXIST);
         }
+        __block NSString *told = nil;
+        id listens = [NSNotificationCenter.defaultCenter addObserverForName:@"ShackGameNotStarted" object:nil queue:nil usingBlock:^(NSNotification *n) { told = n.object; }];
         REFUSED(mkdir([apps stringByAppendingPathComponent:@"downloading/150"].fileSystemRepresentation, 0755));
+        CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.2, false);
+        CHECK([told containsString:@"Turn on “Updates and new games”"], @"%@", told);
+        [NSNotificationCenter.defaultCenter removeObserver:listens];
         REFUSED(mkdir([apps stringByAppendingPathComponent:@"common/Gone"].fileSystemRepresentation, 0755));
         CHECK([state(gDrive.path) isEqual:before] && [state([apps stringByAppendingPathComponent:@"common"]) isEqual:links], @"nothing changed");
         // What Steam must still do: its manifests, C: drives, shaders and everything outside

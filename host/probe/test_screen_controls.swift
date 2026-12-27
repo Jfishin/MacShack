@@ -137,7 +137,7 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
             shot(host.view, "editor-\(Int(size.width))")
             host.view.removeFromSuperview()
             // And keys: MacShack's own as it is, a dragged one makes "My Keys".
-            var keys = PadLayouts.All(); keys.pick("MacShack Keys", for: nil); PadLayouts.keep(keys)
+            var keys = PadLayouts.All(); keys.pick("Keyboard Default", for: nil); PadLayouts.keep(keys)
             let second = UIHostingController(rootView: ControlsEditor())
             if tall { second.safeAreaRegions = [] }     // the simulator's own screen may lie sideways, with the camera at a side
             second.view.frame = host.view.frame
@@ -149,6 +149,19 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
             }
             shot(second.view, "editorkeys-\(Int(size.width))")
             second.view.removeFromSuperview()
+            // Over a game, with W A S D as a joystick
+            var stick = PadLayouts.all; stick.saved[0].sticks = [Keys.wasd]; PadLayouts.keep(stick)
+            let third = UIHostingController(rootView: ControlsEditor {}), game = UIView(frame: CGRect(origin: .zero, size: size))
+            if tall { third.safeAreaRegions = [] }
+            game.backgroundColor = .systemTeal; third.view.backgroundColor = .clear
+            third.view.frame = game.bounds
+            game.addSubview(third.view); w.addSubview(game); third.view.layoutIfNeeded(); wait(0.2)
+            if let canvas = find(third.view) {
+                if canvas.pad.bounds.size != size { failed = true; print("FAILED: over a game the controls are where they are in it: \(canvas.pad.bounds)") }
+                _ = canvas.pick(canvas.pad.centre(.init(key: Keys.wasd))); wait(0.3)
+            }
+            shot(game, "editorover-\(Int(size.width))")
+            game.removeFromSuperview()
         }
         PadLayouts.keep(.init())
         // Every pointer at its hot spot (the red dot), light and dark.

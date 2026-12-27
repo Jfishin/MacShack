@@ -145,9 +145,13 @@ struct PlayOverlayView: View {
                                     }
                                 }
                             }
-                            if PlaySteamMenuReady() {
-                                Button { model.showPanel = false; PlaySteamMenuOpen() } label: { Label("Steam menu", systemImage: "list.bullet") }
+                            HStack(spacing: 12) {
+                                Button { model.showPanel = false; LayoutEditor.open { model.pickedLayout() } } label: { Label("Edit Controls", systemImage: "slider.horizontal.3") }
                                     .buttonStyle(.glass)
+                                if PlaySteamMenuReady() {
+                                    Button { model.showPanel = false; PlaySteamMenuOpen() } label: { Label("Steam menu", systemImage: "list.bullet") }
+                                        .buttonStyle(.glass)
+                                }
                             }
                             Button("Back to game") { model.showPanel = false }.buttonStyle(.glass)
                         }
@@ -356,6 +360,7 @@ private struct WindowsInput: ScreenInput {
             menu.addAction(a)
             if name == now { menu.preferredAction = a }
         }
+        menu.addAction(UIAlertAction(title: "Edit Controls…", style: .default) { _ in LayoutEditor.open {} })
         if PlaySteamMenuReady() { menu.addAction(UIAlertAction(title: "Steam menu", style: .default) { _ in PlaySteamMenuOpen() }) }
         menu.addAction(UIAlertAction(title: "Back to game", style: .cancel))
         on.present(menu, animated: true)

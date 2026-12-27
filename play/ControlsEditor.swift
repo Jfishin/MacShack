@@ -5,7 +5,10 @@ import UIKit
 // you like. Every change is kept at once, for both apps (PadLayouts); MacShack's own two stay as they are, a change to one starts a new
 // one. During a game it is about that game's.
 struct ControlsEditor: View {
+    private let over: (() -> Void)?     // over a running game, seen through it: what Done does there
     @Environment(\.dismiss) private var dismiss
+    @State private var moved = CGSize.zero
+    @State private var from = CGSize.zero
     @State private var all = PadLayouts.all
     @State private var part: TouchControlsView.Part?
     @State private var upright = false   // a phone's other layout, edited lying down
@@ -14,6 +17,7 @@ struct ControlsEditor: View {
     @State private var deleting = false
     @State private var adding = false
     private enum Naming { case new, rename }
+    init(over: (() -> Void)? = nil) { self.over = over }
 
     private var layout: PadLayout { all.layout(for: PadLayouts.game) }
     private var index: Int? { all.saved.firstIndex { $0.name == layout.name } }    // nil: one of MacShack's own
@@ -21,13 +25,26 @@ struct ControlsEditor: View {
     var body: some View {
         GeometryReader { area in
             let held = area.size.height > area.size.width, tall = held || upright
-            VStack(spacing: 6) {
-                bar(tall: tall, held: held)
-                ControlsCanvas(layout: layout, tall: tall, part: $part) { change($0, tall: tall, to: $1) }
-                    .ignoresSafeArea()
+            let canvas = ControlsCanvas(layout: layout, tall: tall, part: $part) { change($0, tall: tall, to: $1) }.ignoresSafeArea()
+            if over != nil {    // each control where the game has it, and the bar can be moved out of the way
+                ZStack {
+                    canvas
+                    VStack(spacing: 10) { rows(tall: tall); joystick }
+                        .buttonStyle(.bordered)
+                        .padding(16)
+                        .background(.ultraThinMaterial, in: .rect(cornerRadius: 22))
+                        .offset(moved)
+                        .gesture(DragGesture(coordinateSpace: .global).onChanged { moved = CGSize(width: from.width + $0.translation.width, height: from.height + $0.translation.height) }.onEnded { _ in from = moved })
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                VStack(spacing: 6) {
+                    bar(tall: tall, held: held)
+                    canvas.overlay(alignment: .top) { joystick.buttonStyle(.bordered).padding(.top, 6) }
+                }
             }
         }
-        .background(Color.black.ignoresSafeArea())
+        .background(Color.black.opacity(over == nil || PlayDisplayView() != nil ? 1 : 0.35).ignoresSafeArea())
         .environment(\.colorScheme, .dark)
         .statusBarHidden()
         .persistentSystemOverlays(.hidden)
@@ -56,11 +73,24 @@ struct ControlsEditor: View {
     private func bar(tall: Bool, held: Bool) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 14) { presets; if layout.keys != nil { keys }; size(tall: tall); reset(tall: tall); if !held { turn }; done }
-            VStack(spacing: 6) { HStack(spacing: 14) { presets; reset(tall: tall); done }; HStack(spacing: 14) { if layout.keys != nil { keys }; size(tall: tall) } }
+            VStack(spacing: 6) { rows(tall: tall) }
         }
         .buttonStyle(.bordered)
         .padding(.horizontal, 12)
         .padding(.top, 8)
+    }
+    @ViewBuilder private func rows(tall: Bool) -> some View {
+        HStack(spacing: 14) { presets; reset(tall: tall); done }
+        HStack(spacing: 14) { if layout.keys != nil { keys }; size(tall: tall) }
+    }
+    // W A S D and the arrows, once picked
+    @ViewBuilder private var joystick: some View {
+        if let id = part?.key, Keys.crosses[id] != nil {
+            let is_ = layout.sticks?.contains(id) == true
+            Button(is_ ? "Use as Keys" : "Use as Joystick", systemImage: is_ ? "dpad" : "l.joystick") {
+                edit { $0.sticks = is_ ? $0.sticks?.filter { $0 != id } : ($0.sticks ?? []) + [id] }
+            }
+        }
     }
     private var presets: some View {
         Menu {
@@ -111,7 +141,7 @@ struct ControlsEditor: View {
             Button(upright ? "Upright" : "Sideways", systemImage: upright ? "iphone" : "iphone.landscape") { upright.toggle(); part = nil }
         }
     }
-    private var done: some View { Button("Done") { dismiss() }.buttonStyle(.borderedProminent) }
+    private var done: some View { Button("Done") { if let over { over() } else { dismiss() } }.buttonStyle(.borderedProminent) }
 
     private func spots(_ tall: Bool) -> [String: PadLayout.Spot] { tall ? layout.tall : layout.wide }
     private func edit(_ how: (inout PadLayout) -> Void) {
@@ -158,13 +188,42 @@ struct ControllerLayoutSection: View {
             Picker("Layout", selection: Binding { all.layout(for: PadLayouts.game).name } set: { all.pick($0, for: PadLayouts.game); PadLayouts.keep(all) }) {
                 ForEach(all.every, id: \.name) { Text($0.name).tag($0.name) }
             }
-            Button("Edit Layouts…") { editing = true }
+            Button("Edit Layouts…") { if PadLayouts.game == nil { editing = true } else { LayoutEditor.open { all = PadLayouts.all } } }
                 .fullScreenCover(isPresented: $editing, onDismiss: { all = PadLayouts.all }) { ControlsEditor() }
         } header: { Text("On-screen controls") } footer: {
             Text(PadLayouts.game.map { "For “\($0)”, which keeps it." }
                  ?? "A controller or keys of your own: move, resize and keep several. This one is for every game that has none of its own; hold \(MenuSpot.text) in a game to give it one. Steam and Heroic always have a controller.")
         }
         .onAppear { PadLayouts.reload(); all = PadLayouts.all }
+    }
+}
+
+// The editor over a running game. In a window of its own: the controls' window is never key, and a layout's name has to be typed.
+@MainActor
+enum LayoutEditor {
+    private static var window: UIWindow?
+    private final class Controller: UIHostingController<ControlsEditor> {
+        override var supportedInterfaceOrientations: UIInterfaceOrientationMask { PlayDisplayOrientations() }
+        override var prefersHomeIndicatorAutoHidden: Bool { true }
+        override var prefersStatusBarHidden: Bool { true }
+    }
+    static func open(done: @escaping () -> Void) {
+        guard window == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0.session.role == .windowApplication }) as? UIWindowScene else { return }
+        let games = scene.keyWindow, w = UIWindow(windowScene: scene)
+        let root = Controller(rootView: ControlsEditor {
+            TouchControlsView.isEditing = false
+            window?.isHidden = true
+            window = nil
+            games?.makeKey()
+            done()
+        })
+        root.view.backgroundColor = .clear
+        TouchControlsView.isEditing = true
+        w.windowLevel = .normal + 2     // over the island menu's
+        w.backgroundColor = .clear
+        w.rootViewController = root
+        window = w
+        w.makeKeyAndVisible()
     }
 }
 

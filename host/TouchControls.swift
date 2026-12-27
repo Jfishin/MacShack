@@ -11,8 +11,9 @@ struct PadLayout: Codable, Equatable {
     struct Spot: Codable, Equatable { var x: Double?, y: Double?, size = 1.0 }   // the centre, in fractions of the view; none: only resized
     var name: String
     var keys: [Int]?     // Keys' ids: these, and no controller
+    var sticks: [Int]?   // those of its crosses that are drawn and held as a joystick
     var wide: [String: Spot] = [:], tall: [String: Spot] = [:]   // by TouchControlsView.Part; one that is missing is where MacShack has it
-    static let pad = PadLayout(name: "MacShack Controller"), keyboard = PadLayout(name: "MacShack Keys", keys: Keys.starter)
+    static let pad = PadLayout(name: "Controller Default"), keyboard = PadLayout(name: "Keyboard Default", keys: Keys.starter)
 }
 @MainActor
 enum PadLayouts {
@@ -22,7 +23,7 @@ enum PadLayouts {
         var every: [PadLayout] { [.pad, .keyboard] + saved }
         func layout(for game: String?) -> PadLayout {
             let name = game.flatMap { games?[$0] } ?? picked
-            return every.first { $0.name == name } ?? .pad
+            return every.first { $0.name == name } ?? (name == "MacShack Keys" ? .keyboard : .pad)   // its name until 2026-12-27
         }
         mutating func pick(_ name: String, for game: String?) {
             if let game { games = (games ?? [:]).merging([game: name]) { $1 } } else { picked = name }
@@ -104,7 +105,7 @@ enum Keys {
         default: CGSize(width: label(id).count > 2 ? 66 : 48, height: 46)
         }
     }
-    // MacShack Keys: where each is, sideways and upright.
+    // Keyboard Default: where each is, sideways and upright.
     static let starter = [wasd, mouse, left, right, 0x2C, 0xE1, 0xE0, 0x08, 0x15, 0x09, 0x29, 0x2B]
     static let spots: [Int: (wide: CGPoint, tall: CGPoint)] = [
         wasd: (CGPoint(x: 0.17, y: 0.60), CGPoint(x: 0.24, y: 0.70)), mouse: (CGPoint(x: 0.66, y: 0.56), CGPoint(x: 0.71, y: 0.54)),
@@ -250,9 +251,12 @@ final class TouchControlsView: UIView {
     private static let live = NSHashTable<TouchControlsView>.weakObjects()
     private static func showSteam() { again() }
     static func again() { for v in live.allObjects { v.setNeedsLayout() } }
+    // The editor is over the game (LayoutEditor): its own controls are seen there.
+    static var isEditing = false { didSet { for v in live.allObjects where v.draft == nil { v.alpha = isEditing ? 0 : 1; if isEditing { v.letGo() } } } }
 
     private var holds: [AnyHashable: (hold: Hold, at: CGPoint)] = [:]
     private var keys: [Int: [Glyph]] = [:], down = Set<Int>()    // the layout's keys as drawn, a cross's four; and those the game was told of
+    private var levers = Set<Int>()   // of keys: a cross as a joystick, its ring and knob
     private var travel: [AnyHashable: (since: Double, far: CGFloat)] = [:]   // on the mouse pad
     private var glyphs: [ShackPadButton: Glyph] = [:]
     private var rings: [Glyph] = [], knobs: [Glyph] = [], arms: [Glyph] = []   // arms: up, down, left, right
@@ -300,11 +304,16 @@ final class TouchControlsView: UIView {
 
     private func showKeys() {
         let want = layout.keys ?? []
-        if Set(want) != Set(keys.keys) {
+        let sticks = Set(layout.sticks ?? []).intersection(want)
+        if Set(want) != Set(keys.keys) || sticks != levers {
+            levers = sticks
             holds = [:]; travel = [:]
             for g in keys.values.joined() { g.removeFromSuperview() }
             keys = Dictionary(uniqueKeysWithValues: Set(want).map { id in
                 let size = Keys.size(id)
+                if sticks.contains(id) {
+                    return (id, [add(Glyph(size: size, label: "")), add(Glyph(size: CGSize(width: size.width / 2, height: size.height / 2), label: id == Keys.wasd ? "WASD" : "arrow.up.and.down.and.arrow.left.and.right"))])
+                }
                 guard let four = Keys.crosses[id] else { return (id, [add(Glyph(size: size, label: Keys.label(id), round: false))]) }
                 return (id, four.map { add(Glyph(size: CGSize(width: size.width / 3, height: size.height / 3), label: Keys.label($0), round: false)) })
             })
@@ -312,7 +321,7 @@ final class TouchControlsView: UIView {
         }
         for (id, drawn) in keys {
             let p = Part(key: id), c = centre(p), k = size(p), step = Keys.size(id).width * k / 3
-            for (g, v) in zip(drawn, drawn.count == 1 ? [.zero] : Self.armDirections) { g.scale = k; g.center = CGPoint(x: c.x + v.dx * step, y: c.y + v.dy * step) }
+            for (g, v) in zip(drawn, drawn.count < 4 ? [.zero, .zero] : Self.armDirections) { g.scale = k; g.center = CGPoint(x: c.x + v.dx * step, y: c.y + v.dy * step) }
         }
     }
 
@@ -411,7 +420,7 @@ final class TouchControlsView: UIView {
 
     // The keys that went down and up since the last time: a modifier first down and last up, so "A" is Shift and a.
     private func type(_ now: Set<Int>) {
-        for (id, drawn) in keys {
+        for (id, drawn) in keys where !levers.contains(id) {
             for (hid, g) in zip(Keys.crosses[id] ?? [id], drawn) { g.pressed = now.contains(hid) }
         }
         let new = now.subtracting(down), gone = down.subtracting(now)
@@ -435,7 +444,7 @@ final class TouchControlsView: UIView {
     private func sync() {
         ShackTouchPadSetTouching(!holds.isEmpty)
         var taken = Set<Int>()   // of feel: buttons, 100 on the d-pad's arms, 200 on the sticks, 1000 on the keys
-        var now = Set<Int>()
+        var now = Set<Int>(), knob: [Int: CGPoint] = [:]
         var pressed = Set<ShackPadButton>(), sticks = [CGVector.zero, .zero], dpad = CGVector.zero
         for (hold, p) in holds.values {
             switch hold {
@@ -446,10 +455,16 @@ final class TouchControlsView: UIView {
             case .key(let id):
                 guard let four = Keys.crosses[id] else { now.insert(id); continue }
                 let v = dpadValue(p, Part(key: id))
+                knob[id] = p
                 for (hid, on) in zip(four, [v.dy > 0, v.dy < 0, v.dx < 0, v.dx > 0]) where on { now.insert(hid) }
             }
         }
         type(now)
+        for id in levers {
+            let part = Part(key: id), c = centre(part), r = extent(part).width / 2, p = knob[id] ?? c, k = min(1, r / max(p.distance(to: c), 1))
+            keys[id]?.last?.center = CGPoint(x: c.x + (p.x - c.x) * k, y: c.y + (p.y - c.y) * k)
+            keys[id]?.last?.pressed = Keys.crosses[id]!.contains { now.contains($0) }
+        }
         for (b, g) in glyphs { ShackTouchPadButton(b, pressed.contains(b) && (b != .guide || Self.steamAction == nil)); g.pressed = pressed.contains(b) }
         for i in sticks.indices {
             ShackTouchPadStick(i, Float(sticks[i].dx), Float(sticks[i].dy))
@@ -493,7 +508,7 @@ private final class Glyph: UIView {
             icon.frame = bounds.insetBy(dx: side * 0.28, dy: side * 0.28)
             addSubview(icon)
         } else if !label.isEmpty {
-            let text = UILabel(frame: bounds)
+            let text = UILabel(frame: round ? bounds.insetBy(dx: side * 0.12, dy: 0) : bounds)
             text.text = label
             text.textAlignment = .center
             text.font = .systemFont(ofSize: min(side * 0.42, 24), weight: .bold)

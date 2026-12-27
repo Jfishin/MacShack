@@ -100,21 +100,23 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         PadLayouts.group = nil; PadLayouts.keep(.init()); PadLayouts.group = folder
         check(PadLayouts.current == mine, "kept in the file, for the other app")
         var names = PadLayouts.all
-        names.games = ["Hades": "Mine", "Celeste": "MacShack Keys"]
+        names.games = ["Hades": "Mine", "Celeste": "Keyboard Default"]
         names.rename("Mine", "Mine"); check(names.picked == "Mine", "its own name again")
         names.saved.append(PadLayout(name: "Two")); names.rename("Mine", "Two"); check(names.picked == "Two 2" && names.layout(for: nil).wide == mine.wide, "a taken name gets a number")
-        names.rename("Two", "MacShack Keys"); check(names.saved[1].name == "MacShack Keys 2", "MacShack's own names are taken")
+        names.rename("Two", "Keyboard Default"); check(names.saved[1].name == "Keyboard Default 2", "MacShack's own names are taken")
         check(names.layout(for: "Hades").name == "Two 2" && names.layout(for: "Celeste").keys != nil && names.layout(for: "Other").name == "Two 2", "a game keeps its own through a new name")
-        names.delete("Two 2"); check(names.picked == nil && names.layout(for: "Hades") == .pad && names.games == ["Celeste": "MacShack Keys"], "a deleted one is nowhere picked")
+        names.delete("Two 2"); check(names.picked == nil && names.layout(for: "Hades") == .pad && names.games == ["Celeste": "Keyboard Default"], "a deleted one is nowhere picked")
         let old = try! JSONDecoder().decode(PadLayouts.All.self, from: Data(#"{"saved":[{"name":"Old","wide":{},"tall":{}}],"picked":"Old"}"#.utf8))
+        var renamed = PadLayouts.All(); renamed.games = ["Hades": "MacShack Keys"]; renamed.picked = "MacShack Controller"
+        check(renamed.layout(for: "Hades") == .keyboard && renamed.layout(for: nil) == .pad, "the defaults' first names")
         check(old.layout(for: "Hades").name == "Old" && old.saved[0].keys == nil, "a file from before keys")
         PadLayouts.keep(.init()); v.layoutIfNeeded()
         v.begin(32, at: A); spin(); check(pad.buttonA.isPressed, "MacShack's own layout again"); v.end(32); spin()
 
         // Keys: only with something to type into; held together, slid over, and nothing of the pad
         PadLayouts.game = "Hades"
-        PadLayouts.pick("MacShack Keys")
-        check(PadLayouts.current == .pad && !TouchControlsView.isKeys && !PadLayouts.choices.contains("MacShack Keys"), "over Steam it stays a controller")
+        PadLayouts.pick("Keyboard Default")
+        check(PadLayouts.current == .pad && !TouchControlsView.isKeys && !PadLayouts.choices.contains("Keyboard Default"), "over Steam it stays a controller")
         var said: [String] = []
         TouchControlsView.input = KeyInput(key: { said.append(String($0, radix: 16) + $1 + ($2 ? "+" : "-")) }, button: { said.append("b\($0)" + ($1 ? "+" : "-")) }, move: { said.append("m\(Int($0)) \(Int($1))") })
         func heard(_ want: [String], _ what: String, line: Int = #line) { check(said == want, "\(what): \(said)", line: line); said = [] }
@@ -133,10 +135,10 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
         v.begin(44, at: mouse, 1); v.move(44, to: CGPoint(x: mouse.x + 12, y: mouse.y)); v.end(44, 1.1); heard(["m22 0"], "the mouse pad moves, and that is no click")
         v.begin(45, at: mouse, 2); v.end(45, 2.1); RunLoop.main.run(until: Date().addingTimeInterval(0.2)); heard(["b0+", "b0-"], "its tap is one")
         check(!pad.buttonA.isPressed && pad.leftThumbstick.yAxis.value == 0, "the pad is at rest")
-        v.begin(46, at: key(0x2C)); PadLayouts.pick("MacShack Controller"); v.layoutIfNeeded(); heard(["2c +", "2c -"], "another layout lets go of the old one's")
+        v.begin(46, at: key(0x2C)); PadLayouts.pick("Controller Default"); v.layoutIfNeeded(); heard(["2c +", "2c -"], "another layout lets go of the old one's")
         v.begin(47, at: A); spin(); check(pad.buttonA.isPressed, "and is a controller again"); v.end(47)
-        PadLayouts.pick("MacShack Keys")
-        for size in [CGSize(width: 956, height: 440), CGSize(width: 1376, height: 980), CGSize(width: 402, height: 766)] {   // MacShack Keys: on the screen, apart, clear of the menu
+        PadLayouts.pick("Keyboard Default")
+        for size in [CGSize(width: 956, height: 440), CGSize(width: 1376, height: 980), CGSize(width: 402, height: 766)] {   // Keyboard Default: on the screen, apart, clear of the menu
             v.frame = CGRect(origin: .zero, size: size); v.layoutIfNeeded()
             let all = Keys.starter.map { ($0, v.frame(of: .init(key: $0))) }
             for (i, a) in all.enumerated() {
@@ -145,6 +147,15 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
                 for b in all[(i + 1)...] { check(!a.1.intersects(b.1), "\(size): \(Keys.name(a.0)) \(a.1) over \(Keys.name(b.0)) \(b.1)") }
             }
         }
+        // W A S D as a joystick: the same keys, held as long as the finger is, however far it goes
+        v.frame = CGRect(x: 0, y: 0, width: 956, height: 440)
+        var stick = PadLayouts.All(); stick.saved = [PadLayout(name: "Stick", keys: Keys.starter, sticks: [Keys.wasd])]; stick.pick("Stick", for: "Hades")
+        PadLayouts.keep(stick); v.layoutIfNeeded(); said = []
+        let lever = key(Keys.wasd)
+        v.begin(50, at: lever); heard([], "at rest in the middle"); v.move(50, to: CGPoint(x: lever.x + 30, y: lever.y)); heard(["7d+"], "D")
+        v.move(50, to: CGPoint(x: lever.x + 200, y: lever.y - 200)); heard(["1aw+"], "up and right, past the ring"); v.end(50); check(Set(said) == ["7d-", "1aw-"], "let go: \(said)"); said = []
+        v.begin(51, at: CGPoint(x: lever.x, y: lever.y + 50)); heard(["16s+"], "S"); TouchControlsView.isEditing = true; heard(["16s-"], "the editor opens"); check(v.alpha == 0, "and shows its own")
+        TouchControlsView.isEditing = false; check(v.alpha == 1, "and they are back"); v.end(51)
         print("touch controls ok")
 
     }

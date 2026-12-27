@@ -674,11 +674,24 @@ static bool dropsFolder(const char *path, bool all, int *result) {
         return true;
     }
 }
+// Steam only says "disk write error" or that the download failed: what the player can do, at most once a minute (GameOverlay.swift).
+static void tellWhy(const char *path) {
+    static _Atomic uint64_t last;
+    uint64_t now = clock_gettime_nsec_np(CLOCK_MONOTONIC), was = atomic_load(&last);
+    if (!strcasestr(path, "/steamapps/downloading/") || (was && now - was < 60 * NSEC_PER_SEC)) return;
+    atomic_store(&last, now);
+    BOOL writes = NO;
+    @autoreleasepool { for (ShackSteamDriveLibrary *one in gReady) writes |= one->writes && below(@(path) ?: @"", one->path); }
+    NSString *why = writes ? @"MacShack left this game on the drive alone. Settings > External Drive says why when you turn “Updates and new games” off and on."
+                           : @"Steam may not download to the external drive yet. Turn on “Updates and new games” in MacShack's Settings > External Drive, then quit Steam and start it again.";
+    dispatch_async(dispatch_get_main_queue(), ^{ [NSNotificationCenter.defaultCenter postNotificationName:@"ShackGameNotStarted" object:why]; });
+}
 static int g_mkdir(const char *p, mode_t m) {
     struct stat info;
     int r;
     if (!refusedAt(AT_FDCWD, p) && makesFolder(p, m, &r)) return r;
-    return stat(p, &info) && refuses("mkdir", p) ? -1 : n_mkdir(p, m);     // one that is there: "exists", as ever
+    if (stat(p, &info) && refuses("mkdir", p)) { tellWhy(p); errno = EROFS; return -1; }
+    return n_mkdir(p, m);     // one that is there: "exists", as ever
 }
 static int g_mkstemp(char *p) { return refuses("mkstemp", p) ? -1 : n_mkstemp(p); }
 static int g_mkfifo(const char *p, mode_t m) { return refuses("mkfifo", p) ? -1 : n_mkfifo(p, m); }
