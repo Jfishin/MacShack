@@ -1,6 +1,6 @@
 # MacShack
 
-**Play Mac and Windows games you own on iPhone and iPad, no jailbreak.\***
+**Play Mac and Windows games you own on iPhone and iPad, no jailbreak.**
 
 <p align="center">
   <img src="docs/images/hero.jpg" width="820"
@@ -11,7 +11,7 @@ MacShack runs Mac games for Apple silicon natively, and translates Intel Mac gam
 Steam client is built in, with your library, cloud saves and controllers. MacShack contains no games and no Valve
 software: you bring your games, and your device downloads Steam from Valve.
 
-<sub>\* You install it with your own Apple developer account. A free one works, with limits.</sub>
+<sub>You install it with your own Apple developer account. A free one works, with limits.</sub>
 
 ## What it does
 
@@ -34,6 +34,12 @@ Does your game run? [See every game tried so far](docs/compat-status.md).
   <img src="docs/images/desktop.jpg" width="820"
        alt="MacShack's desktop on an iPhone: pinned games at the side, and a dock with Steam, Heroic Games Launcher, Local Games, Files and Settings">
   <br><em>The desktop, with pinned games</em>
+</p>
+
+<p align="center">
+  <img src="docs/images/over-the-hill.jpg" width="820"
+       alt="The Windows game over the hill on an iPad Pro at 60 frames per second, with Apple's Metal HUD showing MetalFX at work">
+  <br><em>over the hill, a Windows game, at 60 fps on an iPad Pro (M5). Its DLSS runs on Apple's MetalFX.</em>
 </p>
 
 <table>

@@ -62,6 +62,11 @@ The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on t
 fixed in Play (`patchDenormalFlush`, `play/MadeiraEngine.m`; test program `prep/probes/fzprobe.c`). Go Mecha Ball's menus take W and S but not the arrow keys, which reach every Windows input
 path as they do on a PC: likely the game's own key map.
 
+over the hill (12-27, iPad Pro M5, iPadOS 27.2, Unity IL2CPP, Direct3D 12): plays on the D3DMetal engine at 60 fps, and is the
+first game seen with **DLSS through MetalFX**. With the setting on, the game lists DLSS in its own graphics menu; Metal's HUD
+then shows MetalFX's temporal scaler drawing 1112x832 from 556x416, 15.3 ms of GPU time a frame and 10.3 GB of memory for the
+game, 2.6 GB short of the limit. If DLSS is missing there, update the Windows files in MacShack's Settings (Steam closed).
+
 SHINOBI: Art of Vengeance (11-28, iPad Pro M5, Unity 2021.3 IL2CPP): plays with launch options
 `FEX_TSOENABLED=0 FEX_MULTIBLOCK=1 -force-gfx-direct`. Loading is slow: about 3 minutes to the audio engine and more to
 the main menu, nearly all of it first-time translation of the game's code (the engine keeps no translations between
