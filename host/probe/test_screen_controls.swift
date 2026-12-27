@@ -139,6 +139,7 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
             // And keys: MacShack's own as it is, a dragged one makes "My Keys".
             var keys = PadLayouts.All(); keys.pick("MacShack Keys", for: nil); PadLayouts.keep(keys)
             let second = UIHostingController(rootView: ControlsEditor())
+            if tall { second.safeAreaRegions = [] }     // the simulator's own screen may lie sideways, with the camera at a side
             second.view.frame = host.view.frame
             w.addSubview(second.view); second.view.layoutIfNeeded(); wait(0.2)
             if let canvas = find(second.view) {
