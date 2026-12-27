@@ -9,7 +9,7 @@ enum HeroicKit {
     static let kitVersion = 2
     static let kit = WindowsKit.Download(name: "MacShack Heroic kit \(kitVersion)",
                                          url: URL(string: "https://github.com/Jfishin/MacShack/releases/download/heroic-kit-\(kitVersion)/heroic-kit-\(kitVersion).zip")!,
-                                         sha256: "ca9a8d6fa55368eacd8fb94d91cbb11262dc7b78057e88c520d2dc7e63a8a8af")
+                                         sha256: "36a004e8ad3d95082980f6510e938c49ef4bb8aa031b29c4467223bbdb3dedaf")
     // As prep/node/fetch_node.sh pins it (and heroic-kit/VERSIONS repeats it).
     static let nodeVersion = "22.24.0"
     static let node = WindowsKit.Download(name: "Node.js \(nodeVersion)",
