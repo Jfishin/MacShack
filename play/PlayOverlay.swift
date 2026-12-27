@@ -27,6 +27,7 @@ final class PlayOverlayModel {
     }
     var onScreen = false    // a TV or monitor has the picture: the device's ScreenControls instead
     var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil && !onScreen }
+    var splashHere: Bool { splashApp != nil && !onScreen }   // with a TV or monitor it is there (screenChanged)
 
     func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
     // As MacShack's panel; 120 Hz: 60, 40, 30, uncapped.
@@ -40,6 +41,8 @@ final class PlayOverlayModel {
         Task {
             try? await Task.sleep(for: .seconds(wait))
             splashApp = nil
+            try? await Task.sleep(for: .seconds(0.6))   // faded
+            PlayOverlay.screenChanged()
         }
     }
     func toggleController() {
@@ -64,11 +67,11 @@ private final class PlayPassthroughWindow: UIWindow {
         if let controls, !controls.isHidden, !model.islandRect.contains(point), let hit = controls.hitTest(convert(point, to: controls), with: event) { return hit }
         if !pad.isHidden, !model.islandRect.contains(point), pad.point(inside: convert(point, to: pad), with: event) { return pad }
         guard let hit = super.hitTest(point, with: event) else { return nil }
-        return model.showPanel || model.splashApp != nil || model.islandRect.contains(point) ? hit : nil
+        return model.showPanel || model.splashHere || model.islandRect.contains(point) ? hit : nil
     }
     func trackPad() {
         guard let model else { return }
-        withObservationTracking { pad.isHidden = !model.controllerShown; controls?.isHidden = model.showPanel || model.splashApp != nil }
+        withObservationTracking { pad.isHidden = !model.controllerShown; controls?.isHidden = model.showPanel }
             onChange: { Task { @MainActor [weak self] in self?.trackPad() } }
     }
 }
@@ -137,17 +140,32 @@ struct PlayOverlayView: View {
                     .glassEffect(.regular, in: .rect(cornerRadius: 28))
                 }
             }
-            if let app = model.splashApp { SplashView(game: app, name: model.name, status: model.message ?? "").transition(.opacity) }
+            PlaySplash(model: model, shown: model.splashHere)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
+    }
+}
+
+private struct PlaySplash: View {
+    let model: PlayOverlayModel, shown: Bool
+    var body: some View {
+        ZStack {
+            if shown, let app = model.splashApp { SplashView(game: app, name: model.name, status: model.message ?? "").transition(.opacity) }
+        }
         .animation(.easeInOut(duration: 0.5), value: model.splashApp)
     }
+}
+// On the TV or monitor.
+private struct PlayScreenSplash: View {
+    let model: PlayOverlayModel
+    var body: some View { PlaySplash(model: model, shown: true).ignoresSafeArea() }
 }
 
 @objc final class PlayOverlay: NSObject {
     @MainActor private static var window: UIWindow?
     @MainActor private static var model: PlayOverlayModel?
+    @MainActor private static var splash: UIHostingController<PlayScreenSplash>?
     // Over the game's window (the AppKit shim fills Play's own), for the whole run; before the game looks for pads.
     @MainActor @objc static func show(name: String, app: String) {
         guard window == nil, let scene = UIApplication.shared.connectedScenes.first(where: { $0.session.role == .windowApplication }) as? UIWindowScene else { return }
@@ -182,7 +200,7 @@ struct PlayOverlayView: View {
         if on, w.controls == nil {
             let c = ScreenControls(input: AppKitInput(), touch: true)
             c.frame = w.bounds
-            c.isHidden = model.showPanel || model.splashApp != nil
+            c.isHidden = model.showPanel
             w.insertSubview(c, belowSubview: w.pad)
             w.controls = c
         } else if !on {
@@ -190,6 +208,22 @@ struct PlayOverlayView: View {
             w.controls = nil
         }
         model.onScreen = on
+        guard let screen = PlayDisplayView(), model.splashApp != nil else {
+            splash?.view.removeFromSuperview()
+            splash = nil
+            return
+        }
+        let s = splash ?? UIHostingController(rootView: PlayScreenSplash(model: model))
+        splash = s
+        // Read from further away: laid out as on a screen 600 points high, and drawn as sharp as this one is.
+        let k = max(1, screen.bounds.height / 600)
+        s.traitOverrides.displayScale = screen.traitCollection.displayScale * k
+        s.view.transform = CGAffineTransform(scaleX: k, y: k)
+        s.view.bounds.size = CGSize(width: screen.bounds.width / k, height: screen.bounds.height / k)
+        s.view.center = CGPoint(x: screen.bounds.midX, y: screen.bounds.midY)
+        s.view.backgroundColor = .clear
+        s.view.layer.zPosition = 1000   // the game's view comes later
+        screen.addSubview(s.view)
     }
     // Its controller stays in its window for the run, while the game's takes the main window's (PlayDisplayStart).
     @MainActor @objc static var controller: UIViewController? { window?.rootViewController }

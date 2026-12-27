@@ -94,6 +94,7 @@ first, then start the game. The island menu stays on the device, and the device 
 
 More on that screen:
 
+- A Mac game's start screen shows there too; the device has the controls from the start.
 - Connected in the middle of a game, the screen shows it in the shape it started with. Start the game again to fill it.
 - Disconnected, the game goes on, on the device.
 - A **Resolution** you chose for a game stays, unless it is one of your device's own shape. Without one, Mac games draw at most
