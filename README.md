@@ -1,6 +1,6 @@
 # MacShack
 
-**Play the Mac and Windows games you own on iPhone and iPad, no jailbreak.\***
+**Play Mac and Windows games you own on iPhone and iPad, no jailbreak.\***
 
 <p align="center">
   <img src="docs/images/hero.jpg" width="820"
