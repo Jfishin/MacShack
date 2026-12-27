@@ -28,14 +28,14 @@ NOTPROTON = os.environ.get('NOTPROTON', os.path.join(os.path.dirname(os.path.abs
 sys.path.insert(0, os.path.join(NOTPROTON, 'ntdll-patch'))
 import resolve as NP  # noqa: E402  (NotProton's)
 
-PAYLOAD_MAX = 1024   # NotProton's aarch64 payload is 868 bytes; ours drops the second site
+PAYLOAD_MAX = 896   # ours is 844 bytes (NotProton's aarch64 payload, 868, without the second site); 0.3.23 leaves 968
 PAGE = 0x1000
 
-# Madeira v0.3.4's arm64ec-windows/ntdll.dll (windows-kit/fetch.sh): the values this resolver found, kept as a self-test.
+# Madeira v0.3.23's arm64ec-windows/ntdll.dll (windows-kit/fetch.sh): the values this resolver found, kept as a self-test.
 PINNED = {
-    '482b8631e10e4263c78959c43395cb4a376430e0cb21fa80af4ca8d6852cdb35':
-        {'hookRVA': 0x3abe4, 'wm': 'x26', 'load_path': -0xb0, 'build_module': 0x3a6b8,
-         'LdrGetDllHandle': 0x2cefc, 'LdrLoadDll': 0x2e9f8, 'NtProtectVirtualMemory': 0x9d430},
+    'bf69984652733270306bc5fc5daabac4f6c854666183ae4630985f253fc2f8bd':
+        {'hookRVA': 0x3b348, 'wm': 'x26', 'load_path': -0xb0, 'build_module': 0x3ae1c,
+         'LdrGetDllHandle': 0x2d1e0, 'LdrLoadDll': 0x2ecdc, 'NtProtectVirtualMemory': 0x9fc04},
 }
 
 
@@ -87,7 +87,7 @@ def resolve(path):
     # The payload ends the last page of the ARM64EC code (the image's own code map), zero padding the linker leaves
     # before the x64 stubs: ARM64EC to every reader of that map, and copied with .text into the JIT pool. Not the end of
     # .text, where kits 2 and 3 put it: Madeira may use that padding itself (its [pc2fh] trampoline, virtual_ios.c), and
-    # in 0.3.4 it holds only 699 bytes.
+    # in 0.3.23 and 0.3.4 it holds only 699 bytes.
     cave = ec_code_end(pe)
     mapped_end = (cave + PAGE - 1) & ~(PAGE - 1)
     payload = (mapped_end - PAYLOAD_MAX) & ~15

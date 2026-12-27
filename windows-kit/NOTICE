@@ -29,15 +29,15 @@ notproton/, kept as it ships them):
   licenses/madeira-wine-compiler-rt.txt), statically linked; source at that commit.
   mingw-w64 runtime (from llvm-mingw): macshack-launch.exe and steamapi-test.exe contain it, statically linked
   (licenses/mingw-w64-runtime.txt). msi.dll is built without it.
-  Madeira v0.3.4's ntdll.dll (https://github.com/willfaust/Madeira, GPL-3.0-or-later): read for the detour's
+  Madeira v0.3.23's ntdll.dll (https://github.com/willfaust/Madeira, GPL-3.0-or-later): read for the detour's
   addresses; the kit carries only the detour's bytes, applied on the device.
-  Madeira v0.3.4's build/madeira_cfg.h (GPL-3.0-or-later): a header Madeira's Wine includes, there only so Wine's
+  Madeira v0.3.23's build/madeira_cfg.h (GPL-3.0-or-later): a header Madeira's Wine includes, there only so Wine's
   build configures; none of it is in the kit.
 
 The D3DMetal engine's pieces (d3dmetal/, kit folder d3dmetal/):
-  Madeira (https://github.com/willfaust/Madeira) v0.3.4, GPL-3.0-or-later with the Madeira Converter Exception, with
+  Madeira (https://github.com/willfaust/Madeira) v0.3.23, GPL-3.0-or-later with the Madeira Converter Exception, with
   d3dmetal/madeira-d3dmetal.patch (same license): its app's executable, built with Madeira's own build. Its source is
-  Madeira v0.3.4 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library. Others' code in
+  Madeira v0.3.23 and that patch, with d3dmetal/stubs/madeira_xodus_stub.c in place of its Xbox library. Others' code in
   it keeps its own terms, so the executable as a whole is under GPL-3.0, version 3 only. Madeira names it, with the
   rest of its app, in two lists: licenses/madeira/THIRD-PARTY-NOTICES.md (texts in LICENSES/ beside it) and
   licenses/madeira/app/Madeira/licenses/THIRD-PARTY-NOTICES.txt (texts beside it); the texts for Playport's code and

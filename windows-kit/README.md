@@ -16,8 +16,8 @@ The steps, each runnable alone: `fetch.sh`, `wine-tree.sh`, `lsteamclient/build.
 
 - `GPTK_DMG`: Apple's `Game_Porting_Toolkit_4.0_beta_4.dmg` (developer.apple.com, sign-in needed), checked against
   `pins.sh`. Its redist files go into the kit unchanged.
-- `MADEIRA_SRC`: a Madeira checkout with `d3dmetal/madeira-d3dmetal.patch` committed on v0.3.4
-  (`git checkout v0.3.4 && git apply windows-kit/d3dmetal/madeira-d3dmetal.patch && git commit -am "MacShack D3DMetal"`), built with Madeira's own build into
+- `MADEIRA_SRC`: a Madeira checkout with `d3dmetal/madeira-d3dmetal.patch` committed on v0.3.23
+  (`git checkout v0.3.23 && git apply windows-kit/d3dmetal/madeira-d3dmetal.patch && git commit -am "MacShack D3DMetal"`), built with Madeira's own build into
   `dist/Madeira.ipa` (`MADEIRA_D3DM_IPA` names another IPA; only the app's executable is used, linked as one file:
   `ENABLE_DEBUG_DYLIB=NO`). Its Xbox library needs Rust 1.98 or later: `d3dmetal/stubs/madeira_xodus_stub.c` stands in.
 
