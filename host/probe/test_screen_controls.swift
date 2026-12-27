@@ -71,11 +71,16 @@ private struct Listener: ScreenInput {
         down(1, 0x1A); k.isHidden = true; expect(["1a+w", "1a-w"])
 
         for v in [t, k] as [UIView] { v.removeFromSuperview() }
-        UserDefaults.standard.removeObject(forKey: "screenControls")
+        let old = Data(#"{"style":"star","size":2,"red":1,"green":0,"blue":0,"speed":1.5,"stays":true}"#.utf8)
+        if (try? JSONDecoder().decode(PointerLook.self, from: old)) != PointerLook(style: .arrow, size: 2, green: 0, blue: 0, speed: 1.5, stays: true) { failed = true; print("FAILED: a style that is gone keeps the rest") }
+        ScreenPointer.group = URL.temporaryDirectory.appending(path: UUID().uuidString)   // a player's first time
         let unseen = ScreenControls(input: Listener(), touch: true)
         if unseen.mode != .controller || ScreenControls.padPlugged { failed = true; print("FAILED: controls that don't show plug no pad in") }
         w.addSubview(unseen)
         if !ScreenControls.padPlugged { failed = true; print("FAILED: the controller plugs its pad in once it shows") }
+        ScreenPointer.controls = "keyboard"   // as the other app does
+        NotificationCenter.default.post(name: UIApplication.willEnterForegroundNotification, object: nil)
+        if unseen.mode != .keyboard { failed = true; print("FAILED: back in front, the mode picked in the other app") }
         unseen.removeFromSuperview()
         for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402)] {
             let c = ScreenControls(input: Listener(), touch: true)

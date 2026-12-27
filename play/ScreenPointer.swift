@@ -9,7 +9,11 @@ struct PointerLook: Codable, Equatable {
     var speed = 1.0        // of the on-screen trackpad (ScreenControls.swift)
     var stays = false      // or it goes 3 s after it last moved
 
-    enum Style: String, Codable, CaseIterable { case arrow, pixel, hand, crosshair, ring, dot, star, paw, picture }
+    enum Style: String, Codable, CaseIterable {
+        case arrow, pixel, hand, crosshair, ipad, gnome, breeze, round, picture
+        init(from d: Decoder) throws { self = Style(rawValue: try d.singleValueContainer().decode(String.self)) ?? .arrow }   // one that is gone
+        var name: String { ["ipad": "iPad", "gnome": "Linux, GNOME", "breeze": "Linux, KDE"][rawValue] ?? rawValue.capitalized }
+    }
     var color: UIColor { UIColor(red: red, green: green, blue: blue, alpha: 1) }
     private var outline: UIColor { 0.3 * red + 0.6 * green + 0.1 * blue > 0.45 ? .black : .white }
 
@@ -21,9 +25,17 @@ struct PointerLook: Codable, Equatable {
             let k = height * 1.2 / max(picture.size.height, picture.size.width)
             let size = CGSize(width: picture.size.width * k, height: picture.size.height * k)
             return (Self.draw(size) { _ in picture.draw(in: CGRect(origin: .zero, size: size)) }, .zero)
-        case .arrow:
-            let points: [(CGFloat, CGFloat)] = [(0, 0), (0, 0.84), (0.19, 0.66), (0.31, 0.95), (0.43, 0.90), (0.31, 0.62), (0.57, 0.62)]
-            let line = height * 0.07, path = UIBezierPath()
+        case .arrow, .gnome, .breeze, .round:
+            let points: [(CGFloat, CGFloat)] = switch style {
+            case .gnome: [(0, 0), (0, 0.80), (0.20, 0.63), (0.33, 0.93), (0.49, 0.86), (0.36, 0.57), (0.60, 0.55)]
+            case .breeze: [(0, 0), (0, 0.90), (0.24, 0.66), (0.62, 0.62)]
+            case .round: [(0.04, 0.04), (0.10, 0.80), (0.30, 0.58), (0.62, 0.52)]
+            default: [(0, 0), (0, 0.84), (0.19, 0.66), (0.31, 0.95), (0.43, 0.90), (0.31, 0.62), (0.57, 0.62)]
+            }
+            // Linux's are dark with a light edge, until another color is picked. The round one's corners come from its own thick line.
+            let linux = style == .gnome || style == .breeze, dark = linux && red + green + blue > 2.99
+            let fill = dark ? UIColor(white: 0.1, alpha: 1) : color, edge = dark ? .white : outline
+            let line = height * (style == .round ? 0.13 : style == .breeze ? 0.05 : 0.07), path = UIBezierPath()
             for (i, p) in points.enumerated() {
                 let at = CGPoint(x: line + p.0 * height * 0.9, y: line + p.1 * height * 0.9)
                 i == 0 ? path.move(to: at) : path.addLine(to: at)
@@ -31,8 +43,13 @@ struct PointerLook: Codable, Equatable {
             path.close()
             path.lineJoinStyle = .round
             path.lineWidth = line * 2
-            let size = CGSize(width: height * 0.57 + line * 2, height: height)
-            return (Self.draw(size) { _ in outline.setStroke(); path.stroke(); color.setFill(); path.fill() }, CGPoint(x: line / size.width, y: line / size.height))
+            let size = CGSize(width: height * 0.9 * points.map(\.0).max()! + line * 2, height: height * 0.9 * points.map(\.1).max()! + line * 2)
+            return (Self.draw(size) { _ in
+                edge.setStroke(); path.stroke()
+                fill.set()
+                if style == .round { path.lineWidth = line; path.stroke() }
+                path.fill()
+            }, CGPoint(x: line / size.width, y: line / size.height))
         case .pixel:
             let rows = ["X", "XX", "X.X", "X..X", "X...X", "X....X", "X.....X", "X......X", "X.......X", "X........X", "X.....XXXXX", "X..X..X", "X.X X..X", "XX  X..X", "X    X..X", "     X..X", "      XX"]
             let dot = height / CGFloat(rows.count)
@@ -42,24 +59,30 @@ struct PointerLook: Codable, Equatable {
                     UIRectFill(CGRect(x: CGFloat(x) * dot, y: CGFloat(y) * dot, width: dot + 0.3, height: dot + 0.3))
                 } }
             }, .zero)
-        case .crosshair, .ring, .dot:
-            let r = style == .dot ? height * 0.2 : height * 0.36, c = height / 2, path = UIBezierPath()
-            if style == .crosshair {
-                for (dx, dy) in [(1.0, 0.0), (-1, 0), (0, 1), (0, -1)] as [(CGFloat, CGFloat)] {
-                    path.move(to: CGPoint(x: c + dx * r * 0.35, y: c + dy * r * 0.35))
-                    path.addLine(to: CGPoint(x: c + dx * r * 1.1, y: c + dy * r * 1.1))
-                }
-            } else { path.append(UIBezierPath(arcCenter: CGPoint(x: c, y: c), radius: r, startAngle: 0, endAngle: .pi * 2, clockwise: true)) }
+        case .crosshair:
+            let r = height * 0.36, c = height / 2, path = UIBezierPath()
+            for (dx, dy) in [(1.0, 0.0), (-1, 0), (0, 1), (0, -1)] as [(CGFloat, CGFloat)] {
+                path.move(to: CGPoint(x: c + dx * r * 0.35, y: c + dy * r * 0.35))
+                path.addLine(to: CGPoint(x: c + dx * r * 1.1, y: c + dy * r * 1.1))
+            }
             path.lineCapStyle = .round
             return (Self.draw(CGSize(width: height, height: height)) { _ in
                 outline.setStroke(); path.lineWidth = height * 0.17; path.stroke()
                 color.set(); path.lineWidth = height * 0.08; path.stroke()
-                if style == .dot { path.fill() }
             }, CGPoint(x: 0.5, y: 0.5))
-        case .hand, .star, .paw:
-            let name = style == .hand ? "hand.point.up.left.fill" : style == .star ? "star.fill" : "pawprint.fill"
+        case .ipad:   // iPadOS's own: see-through, gray until another color is picked
+            let r = height * 0.3, shade = red + green + blue > 2.99 ? UIColor(white: 0.68, alpha: 1) : color
+            return (Self.draw(CGSize(width: r * 2, height: r * 2)) { c in
+                shade.withAlphaComponent(0.7).setFill()
+                let disc = CGRect(x: 0, y: 0, width: r * 2, height: r * 2).insetBy(dx: r * 0.05, dy: r * 0.05)
+                c.cgContext.fillEllipse(in: disc)
+                outline.withAlphaComponent(0.45).setStroke()   // seen on its own gray too
+                c.cgContext.setLineWidth(r * 0.1)
+                c.cgContext.strokeEllipse(in: disc)
+            }, CGPoint(x: 0.5, y: 0.5))
+        case .hand:
             let at = UIImage.SymbolConfiguration(pointSize: height * 0.8, weight: .bold)
-            guard let symbol = UIImage(systemName: name, withConfiguration: at) else { return (UIImage(), .zero) }
+            guard let symbol = UIImage(systemName: "hand.point.up.left.fill", withConfiguration: at) else { return (UIImage(), .zero) }
             let line = height * 0.06, size = CGSize(width: symbol.size.width + line * 2, height: symbol.size.height + line * 2)
             return (Self.draw(size) { _ in
                 let under = symbol.withTintColor(outline), over = symbol.withTintColor(color)
@@ -68,7 +91,7 @@ struct PointerLook: Codable, Equatable {
                     under.draw(at: CGPoint(x: line + cos(a) * line, y: line + sin(a) * line))
                 }
                 over.draw(at: CGPoint(x: line, y: line))
-            }, style == .hand ? CGPoint(x: 0.2, y: 0.05) : CGPoint(x: 0.5, y: 0.5))
+            }, CGPoint(x: 0.2, y: 0.05))
         }
     }
     private static func draw(_ size: CGSize, _ paint: (UIGraphicsImageRendererContext) -> Void) -> UIImage {
@@ -132,6 +155,32 @@ struct PointerLook: Codable, Equatable {
         if !look.stays { perform(#selector(hide), with: nil, afterDelay: 3) }
     }
     @objc static func hide() { view.isHidden = true }
+    // Touch: where the finger is while it is down. No pointer, which would seem to jump back to wherever a finger lands.
+    static func finger(at p: CGPoint, down: Bool) {
+        guard down, let screen = PlayDisplayView() else { spot.isHidden = true; return }
+        hide()
+        let side = screen.bounds.height / 22
+        spot.frame = CGRect(x: p.x - side / 2, y: p.y - side / 2, width: side, height: side)
+        spot.layer.cornerRadius = side / 2
+        spot.layer.borderWidth = side / 16
+        spot.layer.borderColor = UIColor.black.withAlphaComponent(0.35).cgColor
+        spot.backgroundColor = UIColor.white.withAlphaComponent(0.45)
+        if screen.subviews.last !== spot { screen.addSubview(spot) }
+        spot.isHidden = false
+    }
+    private static let spot = UIView()
+
+    // What the device is while a screen has the picture (ScreenControls.Mode), for both apps.
+    static var controls: String? {
+        get { folder.flatMap { try? String(contentsOf: $0.appendingPathComponent("controls"), encoding: .utf8) } ?? picked }
+        set {
+            picked = newValue
+            guard let folder, let newValue else { return }
+            try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try? newValue.write(to: folder.appendingPathComponent("controls"), atomically: true, encoding: .utf8)
+        }
+    }
+    private static var picked: String?
 }
 
 // In MacShack's Settings, and from the controls on the device while a screen is connected.
@@ -150,7 +199,7 @@ struct PointerSettings: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? Color.accentColor : .clear, lineWidth: 2))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(style.rawValue.capitalized)
+                    .accessibilityLabel(style.name)
                 }
             }
             .padding(.vertical, 4)

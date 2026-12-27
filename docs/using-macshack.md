@@ -89,8 +89,10 @@ first, then start the game. The island menu stays on the device, and the device 
 - **Trackpad**: slide to move the pointer, tap to click, tap and hold to drag, two fingers to scroll, a two-finger tap for a right
   click. The two buttons below can be held.
 - **Keyboard**: the trackpad above a whole keyboard. Keys can be held, several at once; Shift, Ctrl, Alt and ⌘ stay for the next key.
-- **Touch**: the device is the picture, and a finger is the mouse in the same place (not in Heroic).
+- **Touch**: the device is the picture, and a finger touches the same place on it; a circle there shows where (not in Heroic).
 - **Pointer**: its shape, size, color, the trackpad's speed, or a picture of your own; also in MacShack's Settings.
+
+The mode you pick stays for Steam's menu and the next game.
 
 More on that screen:
 

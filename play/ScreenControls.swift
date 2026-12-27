@@ -24,21 +24,15 @@ struct AppKitInput: ScreenInput {
     func key(_ hid: Int, _ character: String, _ down: Bool) { send(3, Double(hid), down ? 1 : 0, character.utf16.first ?? 0) }
     // Where the pointer is, from fingers and a real trackpad alike.
     static func drawPointer() {
-        find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint) -> Void) -> Void).self)? { p in MainActor.assumeIsolated { ScreenPointer.move(to: p) } }
+        find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint, Int32) -> Void) -> Void).self)? { p, finger in
+            MainActor.assumeIsolated { finger == 0 ? ScreenPointer.move(to: p) : ScreenPointer.finger(at: p, down: finger == 1) }
+        }
     }
 }
 
 final class ScreenControls: UIView {
     enum Mode: String, CaseIterable {
         case controller, trackpad, keyboard, touch
-        var symbol: String {
-            switch self {
-            case .controller: "gamecontroller"
-            case .trackpad: "rectangle.and.hand.point.up.left"
-            case .keyboard: "keyboard"
-            case .touch: "hand.tap"
-            }
-        }
     }
     // The on-screen pad stays plugged in once it was: unplugged under a running game, menus ran down on their own (iPad, 11-13).
     private(set) static var padPlugged = false
@@ -55,8 +49,8 @@ final class ScreenControls: UIView {
         surface = TrackpadSurface(input)
         keys = KeyboardSurface(input)
         super.init(frame: .zero)
-        picker = UISegmentedControl(items: modes.map { UIImage(systemName: $0.symbol)! })
-        for (i, m) in modes.enumerated() { picker.setWidth(64, forSegmentAt: i); picker.imageForSegment(at: i)?.accessibilityLabel = m.rawValue.capitalized }
+        picker = UISegmentedControl(items: modes.map(\.rawValue.capitalized))   // words: as symbols, Touch passed for the trackpad
+        for i in modes.indices { picker.setWidth(96, forSegmentAt: i) }
         picker.addAction(UIAction { [weak self] _ in self?.picked() }, for: .valueChanged)
         let look = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "cursorarrow.motionlines")) { [weak self] a in self?.showLook(a.sender as? UIView) })
         look.accessibilityLabel = "Pointer"
@@ -69,16 +63,22 @@ final class ScreenControls: UIView {
         bar.overrideUserInterfaceStyle = .dark
         for v in [surface, keys, pad, bar] { addSubview(v) }
         autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        let physical = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
-        let last = UserDefaults.standard.string(forKey: "screenControls").flatMap(Mode.init)
-        let first = last ?? .controller
-        show(!modes.contains(first) || (first == .controller && physical) ? .trackpad : first)
+        use()
+        NotificationCenter.default.addObserver(self, selector: #selector(use), name: UIApplication.willEnterForegroundNotification, object: nil)
     }
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }
 
+    // The mode picked last, here or in the other app: a game's stays on for Steam's menu, and back.
+    @objc private func use() {
+        ScreenPointer.reload()
+        let physical = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
+        let first = ScreenPointer.controls.flatMap(Mode.init) ?? .controller
+        show(!modes.contains(first) || (first == .controller && physical) ? .trackpad : first)
+    }
+
     private func picked() {
         let m = modes[picker.selectedSegmentIndex]
-        UserDefaults.standard.set(m.rawValue, forKey: "screenControls")
+        ScreenPointer.controls = m.rawValue
         show(m)
     }
     func show(_ m: Mode) {

@@ -5,6 +5,7 @@ static void (^gMoved)(UIView *);
 static id gRegistration;
 static __weak UIViewController *gController;   // the device's
 static BOOL gIdle;   // idleTimerDisabled before
+static BOOL gAway;   // another app has the screen: the picture waits in gWindow, or it would show on the device first when this app is back
 
 UIView *PlayDisplayView(void) { return gWindow.rootViewController.view; }
 CGSize PlayDisplayPixels(void) { UIScreen *s = ShackDisplayScene().screen; return s ? s.nativeBounds.size : CGSizeZero; }
@@ -15,6 +16,7 @@ static void leave(void) {
     gMoved(nil);   // the picture leaves before its window goes
     gWindow.hidden = YES;
     gWindow = nil;
+    gAway = NO;
     UIApplication.sharedApplication.idleTimerDisabled = gIdle;
 }
 
@@ -22,7 +24,16 @@ static void leave(void) {
 @end
 @implementation PlayDisplaySceneDelegate
 - (void)scene:(UIScene *)scene willConnectToSession:(UISceneSession *)session options:(UISceneConnectionOptions *)options {
-    if (!gMoved || gWindow) return;
+    if (!gMoved || (gWindow && !gAway)) return;
+    if (gAway) {
+        gAway = NO;
+        gWindow.windowScene = (UIWindowScene *)scene;
+        gWindow.frame = gWindow.windowScene.screen.bounds;
+        gWindow.hidden = NO;
+        [gWindow layoutIfNeeded];
+        gMoved(PlayDisplayView());   // its size or rate may be another now
+        return;
+    }
     gWindow = [[UIWindow alloc] initWithWindowScene:(UIWindowScene *)scene];
     gWindow.rootViewController = [UIViewController new];
     gWindow.rootViewController.view.backgroundColor = UIColor.blackColor;
@@ -38,8 +49,10 @@ static void leave(void) {
     gMoved(PlayDisplayView());
 }
 - (void)sceneDidDisconnect:(UIScene *)scene {
-    if (gWindow.windowScene && gWindow.windowScene != scene) return;
-    leave();
+    if (!gWindow || (gWindow.windowScene && gWindow.windowScene != scene)) return;
+    if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) { leave(); return; }   // unplugged
+    gAway = YES;
+    gWindow.hidden = YES;
 }
 @end
 
@@ -47,6 +60,14 @@ void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
     if (gRegistration) return;
     gMoved = [moved copy];
     gController = controller;
+    static dispatch_once_t once;
+    dispatch_once(&once, ^{   // back in front, the screen comes about 0.2 s later (iPad, 12-26); after 2 s it was unplugged meanwhile
+        [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+            if (gAway) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                if (gAway && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) leave();
+            });
+        }];
+    });
     if (@available(iOS 27.0, *)) {
         UISceneConfiguration *c = [[UISceneConfiguration alloc] initWithName:@"Display" sessionRole:UIWindowSceneSessionRoleExternalDisplayNonInteractive];
         c.delegateClass = PlayDisplaySceneDelegate.class;

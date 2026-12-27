@@ -223,9 +223,13 @@ enum GameOverlay {
             NSLog("[MacShack] external screen %@ after %.2f s", view == nil ? "gone" : "up", CFAbsoluteTimeGetCurrent() - asked)
             ShackAppKitSetDisplayView(view)
             guard let w = window as? PassthroughWindow else { return }
-            w.controls?.removeFromSuperview()
-            w.controls = view == nil ? nil : ScreenControls(input: AppKitInput(), touch: true)
-            if let c = w.controls { c.frame = w.bounds; w.insertSubview(c, belowSubview: w.pad) }
+            if view == nil { w.controls?.removeFromSuperview(); w.controls = nil }
+            else if w.controls == nil {
+                let c = ScreenControls(input: AppKitInput(), touch: true)
+                c.frame = w.bounds
+                w.insertSubview(c, belowSubview: w.pad)
+                w.controls = c
+            }
             w.model?.onScreen = view != nil
         }
         DispatchQueue.global(qos: .userInitiated).async {
