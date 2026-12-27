@@ -34,7 +34,7 @@
 // malloc's first regions can land inside the hole before main (iPhone, Hi-Fi Rush: 8 MB at 0x143d00000, two 685 MB
 // pieces left), so the hold takes the largest piece down to 544 MB, and a pool asked for more than was held gets that less
 // 32 MB of slack. It was 640 MB less 128 until MOTORSLICE Demo, which needs 601 MB, got 512: its DLLs then failed with
-// STATUS_NO_MEMORY and it ended with "DLL not found" (iPad, 12-26). With less than 736 MB held Play is started once more.
+// STATUS_NO_MEMORY and it ended with "DLL not found" (iPad, 12-26). With less than 928 MB held Play is started once more.
 // A Windows .exe without relocations (GameMaker's x64 runner: Advent NEON) loads only at its link base, 0x140000000,
 // in that hole: Madeira runs every Windows process in Play's address space. The hole ends below the main thread's stack
 // (~0x16b000000), so no 896 MB piece lies beside that address: such a game gets a 512 MB pool, and Play holds its image

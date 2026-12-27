@@ -15,7 +15,7 @@ CGSize ShackPlayDisplayScreen(CGSize display, CGSize device, CGSize chosen, doub
 }
 
 size_t ShackPlayPoolMB(size_t wanted, size_t held) { return held && held < wanted + 32 ? held - 32 : wanted; }
-BOOL ShackPlayPoolIsShort(size_t held) { return held < 736; }
+BOOL ShackPlayPoolIsShort(size_t held) { return held < 928; }
 
 static NSString *screenMemory(NSString *folder) { return [folder stringByAppendingPathComponent:@"macshack-screen.txt"]; }
 void ShackPlayRememberScreen(NSString *screen, NSString *folder) {

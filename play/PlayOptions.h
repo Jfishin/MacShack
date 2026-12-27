@@ -47,7 +47,8 @@ void *ShackPlayEngineMap(void *_Nullable at, size_t size, int protection, int fl
 
 // The engine's code pool in MB: `wanted`, or what `held` MB allow (MadeiraEngine.m): 32 less, for what else is mapped meanwhile.
 size_t ShackPlayPoolMB(size_t wanted, size_t held);
-// Too small for a big game (MOTORSLICE Demo needs 601): Play is worth a second start, which finds another layout.
+// Less than the whole 896 MB: Elta Demo filled the 800 it got, and Windows' network DLLs did not load (iPad, 12-27). Play is
+// then worth a second start, which finds another layout.
 BOOL ShackPlayPoolIsShort(size_t held);
 
 NS_ASSUME_NONNULL_END
