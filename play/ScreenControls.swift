@@ -87,9 +87,16 @@ final class ScreenControls: UIView {
         surface.isHidden = m != .trackpad && m != .keyboard
         keys.isHidden = m != .keyboard
         pad.isHidden = m != .controller
-        if m == .controller { Self.padPlugged = true; ShackTouchPadSetConnected(true) }
+        plug()
         setNeedsLayout()
     }
+    // Only once it shows: Heroic makes its controls without a TV or monitor too, and a pad nobody holds is still a pad to its page.
+    private func plug() {
+        guard mode == .controller, window != nil else { return }
+        Self.padPlugged = true
+        ShackTouchPadSetConnected(true)
+    }
+    override func didMoveToWindow() { super.didMoveToWindow(); plug() }
     private func showLook(_ from: UIView?) {
         guard var on = window?.rootViewController else { return }
         while let next = on.presentedViewController { on = next }

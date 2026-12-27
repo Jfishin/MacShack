@@ -71,6 +71,12 @@ private struct Listener: ScreenInput {
         down(1, 0x1A); k.isHidden = true; expect(["1a+w", "1a-w"])
 
         for v in [t, k] as [UIView] { v.removeFromSuperview() }
+        UserDefaults.standard.removeObject(forKey: "screenControls")
+        let unseen = ScreenControls(input: Listener(), touch: true)
+        if unseen.mode != .controller || ScreenControls.padPlugged { failed = true; print("FAILED: controls that don't show plug no pad in") }
+        w.addSubview(unseen)
+        if !ScreenControls.padPlugged { failed = true; print("FAILED: the controller plugs its pad in once it shows") }
+        unseen.removeFromSuperview()
         for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402)] {
             let c = ScreenControls(input: Listener(), touch: true)
             c.frame = CGRect(origin: .zero, size: size)
