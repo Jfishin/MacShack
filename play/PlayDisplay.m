@@ -5,7 +5,6 @@
 @end
 @implementation PlayDisplayWindow
 - (BOOL)canBecomeKeyWindow { return NO; }
-- (BOOL)_usesWindowServerHitTesting { return YES; }   // UIKit's: a touch for this window (host/ShackRemoteTouch.m) is not looked up among the device's
 @end
 
 static UIWindow *gWindow;   // on the screen
