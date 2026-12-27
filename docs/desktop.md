@@ -2,6 +2,12 @@
 
 [Back to the README](../README.md)
 
+<p align="center">
+  <img src="images/desktop-windows.jpg" width="820"
+       alt="MacShack's desktop on an iPad with four windows open: Settings, Local Games and two Files windows, over the player's own picture, with the dock at the bottom">
+  <br><em>Settings, Local Games and Files in windows, over a picture of your own</em>
+</p>
+
 The picture, the dock, its icons and which screen MacShack opens to are all in **Settings > Desktop & Dock**. These are
 the parts that are easier to miss:
 
