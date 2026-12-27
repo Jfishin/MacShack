@@ -10,6 +10,25 @@ protocol ScreenInput {
     func button(_ n: Int, _ down: Bool)           // 0 left, 1 right
     func scroll(_ dx: CGFloat, _ dy: CGFloat)     // points, as the content follows the fingers
     func key(_ hid: Int, _ character: String, _ down: Bool)   // a USB HID keyboard usage, and what it types
+    func takeKeys()   // a hardware keyboard's go to what has the screen
+}
+extension ScreenInput { func takeKeys() {} }
+
+// The controls' and the island menu's window. A tapped window becomes the key one, and with a TV or monitor every tap is here: Steam and
+// the games then heard no hardware keyboard. So only for a menu that is open on it (a color's or a layout's name).
+class ControlsWindow: UIWindow {
+    override var canBecomeKey: Bool { rootViewController?.presentedViewController != nil }
+}
+// What a hardware key types, as the on-screen keyboard's (KeyboardSurface).
+enum HardwareKey {
+    static func character(_ hid: Int, _ typed: String) -> String {
+        [0x28: "\r", 0x58: "\r", 0x29: "\u{1B}", 0x2A: "\u{7F}", 0x2B: "\t", 0x4C: "\u{F728}", 0x52: "\u{F700}", 0x51: "\u{F701}", 0x50: "\u{F702}", 0x4F: "\u{F703}"][hid]
+            ?? (typed.count == 1 && typed >= " " ? typed : "")
+    }
+}
+private final class PointerSheet: UIHostingController<AnyView> {
+    var gone: () -> Void = {}
+    override func viewDidDisappear(_ animated: Bool) { super.viewDidDisappear(animated); gone() }
 }
 
 // Steam and Mac games: the AppKit shim's window that has the screen. libShackAppKit loads late in Play, so by name.
@@ -22,6 +41,7 @@ struct AppKitInput: ScreenInput {
     func button(_ n: Int, _ down: Bool) { send(1, Double(n), down ? 1 : 0) }
     func scroll(_ dx: CGFloat, _ dy: CGFloat) { send(2, dx, dy) }
     func key(_ hid: Int, _ character: String, _ down: Bool) { send(3, Double(hid), down ? 1 : 0, character.utf16.first ?? 0) }
+    func takeKeys() { Self.find("ShackAppKitTakeKeys", (@convention(c) () -> Void).self)?() }
     // Where the pointer is, from fingers and a real trackpad alike.
     static func drawPointer() {
         find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint) -> Void) -> Void).self)? { p in MainActor.assumeIsolated { ScreenPointer.move(to: p) } }
@@ -51,7 +71,7 @@ final class ScreenControls: UIView {
         for (i, w) in [110, 160].enumerated() { picker.setWidth(CGFloat(w), forSegmentAt: i) }
         picker.addAction(UIAction { [weak self] _ in self?.picked() }, for: .valueChanged)
         let look = UIButton(configuration: .gray(), primaryAction: UIAction(image: UIImage(systemName: "cursorarrow.motionlines")) { [weak self] a in self?.showLook(a.sender as? UIView) })
-        look.accessibilityLabel = "Pointer"
+        look.accessibilityLabel = "Pointer and controller layout"
         bar.addArrangedSubview(picker)
         bar.addArrangedSubview(look)
         if let extra { bar.addArrangedSubview(UIButton(configuration: .gray(), primaryAction: extra)) }
@@ -69,6 +89,7 @@ final class ScreenControls: UIView {
     // The mode picked last, here or in the other app: a game's stays on for Steam's menu, and back.
     @objc private func use() {
         ScreenPointer.reload()
+        PadLayouts.reload()
         let physical = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
         let first = ScreenPointer.controls.flatMap(Mode.init) ?? .controller
         show(first == .controller && physical ? .keyboard : first)
@@ -94,11 +115,12 @@ final class ScreenControls: UIView {
         Self.padPlugged = true
         ShackTouchPadSetConnected(true)
     }
-    override func didMoveToWindow() { super.didMoveToWindow(); plug() }
+    override func didMoveToWindow() { super.didMoveToWindow(); plug(); if window != nil { input.takeKeys() } }
     private func showLook(_ from: UIView?) {
         guard var on = window?.rootViewController else { return }
         while let next = on.presentedViewController { on = next }
-        let sheet = UIHostingController(rootView: Form { PointerSettings() })
+        let sheet = PointerSheet(rootView: AnyView(Form { ControllerLayoutSection(); PointerSettings() }))
+        sheet.gone = { [input] in input.takeKeys() }
         sheet.modalPresentationStyle = .popover
         sheet.preferredContentSize = CGSize(width: 400, height: 520)
         sheet.popoverPresentationController?.sourceView = from ?? bar

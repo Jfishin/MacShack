@@ -40,7 +40,7 @@ struct DesktopSettings: View, Equatable {
     @ViewBuilder private func detail(_ p: SettingsPane) -> some View {
         switch p {
         case .steam: PaneForm { SteamBigPictureSection(); SteamClientSection(setUpSteam: setUpSteam) }
-        case .games: PaneForm { GameDefaultsSection(); PointerSettings(); ExternalDriveSection(); AdvancedSection() }
+        case .games: PaneForm { GameDefaultsSection(); ControllerLayoutSection(); PointerSettings(); ExternalDriveSection(); AdvancedSection() }
         case .windows: PaneForm { WindowsGamesSections() }
         case .desktop: PaneForm { DesktopDockPane() }
         case .jit: JITSigningView().contentMargins(.top, 0, for: .scrollContent)

@@ -93,6 +93,7 @@ __attribute__((visibility("default"))) void ShackAppKitSetDisplayView(UIView *vi
 __attribute__((visibility("default"))) void ShackAppKitRemote(int what, double x, double y, unichar c) {   // main thread
     if (gOwner) [gOwner->_host remote:what x:x y:y character:c];
 }
+__attribute__((visibility("default"))) void ShackAppKitTakeKeys(void) { if (gOwner) [gOwner->_host shack_takeKeys]; }   // main thread
 static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its view controller
     if (w.rootViewController != to->_vc) w.rootViewController = to->_vc;
     NSWindow *from = gOwner;
@@ -100,6 +101,7 @@ static void GiveScreen(UIWindow *w, NSWindow *to) {   // main thread; to has its
     gOwner = to;
     if (from && gDisplay) [from->_host shack_showOn:nil];
     [to->_host shack_showOn:gDisplay];
+    if (from) [to->_host shack_takeKeys];   // else a touch was needed first, and with a TV or monitor none comes here
     TellOcclusion(from ? @[from, to] : @[to]);
 }
 - (void)shack_leaveScreen {

@@ -4,7 +4,7 @@
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/ScreenControls.app; mkdir -p $A
 // for f in play/PlayDisplay host/ShackTouchPad; do clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c $f.m -o /tmp/$(basename $f).o; done
 // swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header host/probe/test_screen_controls.h \
-//   play/ScreenControls.swift play/ScreenPointer.swift host/TouchControls.swift host/probe/test_screen_controls.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/ScreenControls
+//   play/ScreenControls.swift play/ScreenPointer.swift play/ControlsEditor.swift host/TouchControls.swift host/probe/test_screen_controls.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/ScreenControls
 // cp host/probe/test_screen_controls.plist $A/Info.plist; codesign -fs - $A; xcrun simctl install booted $A
 // xcrun simctl launch --console-pty booted com.example.screen-controls    (expect `screen controls ok`; pictures in its Documents)
 import SwiftUI
@@ -89,6 +89,31 @@ private struct Listener: ScreenInput {
             for m in ScreenControls.Mode.allCases { c.show(m); c.layoutIfNeeded(); wait(0.05); shot(c, "\(m.rawValue)-\(Int(size.width))") }
             c.removeFromSuperview()
         }
+        // A tap on the controls' window must not take the hardware keyboard from Steam's.
+        w.makeKeyAndVisible()
+        let over = ControlsWindow(frame: w.bounds)
+        over.rootViewController = UIViewController(); over.isHidden = false; over.makeKey()
+        if !w.isKeyWindow || over.isKeyWindow { failed = true; print("FAILED: the controls' window takes no keyboard") }
+        over.isHidden = true
+        for (hid, typed, want) in [(0x04, "a", "a"), (0x28, "\r", "\r"), (0x2A, "\u{8}", "\u{7F}"), (0x52, "UIKeyInputUpArrow", "\u{F700}"), (0x3A, "UIKeyInputF1", "")] where HardwareKey.character(hid, typed) != want {
+            failed = true; print("FAILED: hardware key \(hid)")
+        }
+        // The layout editor: a drag makes a layout of the player's own.
+        for size in [CGSize(width: 1376, height: 1032), CGSize(width: 874, height: 402), CGSize(width: 402, height: 874)] {
+            PadLayouts.keep(.init())
+            let host = UIHostingController(rootView: ControlsEditor())
+            host.view.frame = CGRect(origin: .zero, size: size)
+            w.addSubview(host.view); host.view.layoutIfNeeded(); wait(0.2)
+            func find(_ v: UIView) -> ControlsCanvasView? { v as? ControlsCanvasView ?? v.subviews.lazy.compactMap(find).first }
+            guard let canvas = find(host.view) else { failed = true; print("FAILED: no editor"); continue }
+            let from = canvas.pad.centre(.faces), tall = size.height > size.width
+            _ = canvas.pick(from); canvas.move(to: CGPoint(x: canvas.pad.bounds.midX, y: canvas.pad.bounds.height * 0.3)); wait(0.2)
+            let made = PadLayouts.all.current, spot = (tall ? made?.tall : made?.wide)?["faces"]
+            if made?.name != "My Layout" || abs((spot?.x ?? 0) - 0.5) > 0.01 { failed = true; print("FAILED: a dragged control, \(String(describing: made))") }
+            shot(host.view, "editor-\(Int(size.width))")
+            host.view.removeFromSuperview()
+        }
+        PadLayouts.keep(.init())
         // Every pointer at its hot spot (the red dot), light and dark.
         let sheet = UIView(frame: CGRect(x: 0, y: 0, width: 960, height: 240))
         for (i, s) in PointerLook.Style.allCases.enumerated() {

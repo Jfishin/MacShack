@@ -10,7 +10,7 @@
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); A=/tmp/HeroicPreview.app; rm -rf $A; mkdir -p $A
 // for f in play/PlayDisplay host/ShackTouchPad; do clang -fobjc-arc -target arm64-apple-ios26.0-simulator -isysroot $S -c $f.m -o /tmp/$(basename $f).o; done
 // swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -sdk $S -import-objc-header host/probe/test_screen_controls.h \
-//   host/HeroicView.swift host/HeroicScreen.swift play/ScreenControls.swift play/ScreenPointer.swift host/TouchControls.swift \
+//   host/HeroicView.swift host/HeroicScreen.swift play/ScreenControls.swift play/ScreenPointer.swift play/ControlsEditor.swift host/TouchControls.swift \
 //   host/probe/test_heroic_view.swift /tmp/PlayDisplay.o /tmp/ShackTouchPad.o -o $A/HeroicPreview && cp host/probe/test_heroic_view.plist $A/Info.plist
 // cp -R build/heroic-kit/kit $A/HeroicKit && codesign -fs - $A
 // xcrun simctl install booted $A && xcrun simctl launch booted com.example.heroic-preview

@@ -30,6 +30,13 @@ final class HeroicTrackpad: UIView, UIPointerInteractionDelegate {
     }
     required init?(coder: NSCoder) { fatalError("not from a storyboard") }
 
+    // A hardware keyboard, as the on-screen one: the page is in a window that never gets keys.
+    override var canBecomeFirstResponder: Bool { true }
+    override func didMoveToWindow() { super.didMoveToWindow(); if window != nil { becomeFirstResponder() } }
+    override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
+        for k in presses.compactMap(\.key) { let c = HardwareKey.character(k.keyCode.rawValue, k.modifierFlags.isDisjoint(with: [.command, .control]) ? k.characters : ""); if !c.isEmpty { key(c) } }
+    }
+
     // The arrow's tip, in the web view's points.
     private(set) var at = CGPoint.zero
     func put(_ p: CGPoint) {
@@ -98,6 +105,7 @@ private struct HeroicInput: ScreenInput {
     func button(_ n: Int, _ down: Bool) { if n == 0, !down { pad?.tapped() } }
     func scroll(_ dx: CGFloat, _ dy: CGFloat) { pad?.scroll(by: CGPoint(x: -dx, y: -dy)) }
     func key(_ hid: Int, _ character: String, _ down: Bool) { if down, !character.isEmpty { pad?.key(character) } }
+    func takeKeys() { pad?.window?.makeKey(); pad?.becomeFirstResponder() }
 }
 
 // WebKit gives pads and focus only to a web view in the key window, and a TV's or monitor's never is: while Heroic is there its

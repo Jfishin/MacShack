@@ -15,6 +15,7 @@ struct SettingsView: View {
                 SteamClientSection(setUpSteam: setUpSteam)
                 WindowsGamesLinkSection(open: windowsGames)
                 GameDefaultsSection()
+                ControllerLayoutSection()
                 PointerSettings()
                 ExternalDriveSection()
                 Section {

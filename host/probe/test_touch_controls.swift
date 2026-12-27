@@ -79,6 +79,31 @@ func at(_ p: CGPoint, _ dx: CGFloat, _ dy: CGFloat) -> CGPoint { CGPoint(x: p.x 
                 check(!a.frame.intersects(b.frame) || gap >= round - 1, "apart: \(a.frame) \(b.frame)")
             }
         }
+
+        // The player's layout: moved, resized, kept, off the island menu's strip and on the screen
+        TouchControlsView.steamIsGuide = false
+        v.frame = CGRect(x: 0, y: 0, width: 956, height: 440)
+        let folder = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(UUID().uuidString)
+        PadLayouts.group = folder
+        var mine = PadLayout(name: "Mine")
+        mine.wide = ["faces": .init(x: 0.5, y: 0.5, size: 1.5), "left": .init(size: 1.4), "dpad": .init(x: 0, y: 0.5, size: 1), "RT": .init(x: 2, y: -1, size: 1)]
+        PadLayouts.keep(.init(saved: [mine], picked: "Mine"))
+        v.layoutIfNeeded()
+        v.begin(30, at: CGPoint(x: 478, y: 220 + 75)); spin(); check(pad.buttonA.isPressed, "A where its larger group is now")
+        v.move(30, to: CGPoint(x: 478 + 75, y: 220)); spin(); check(pad.buttonB.isPressed && !pad.buttonA.isPressed, "and B beside it")
+        v.end(30)
+        v.begin(31, at: at(left, 58 * 1.4, 0)); spin(); check(abs(pad.leftThumbstick.xAxis.value - 1) < 0.01, "a larger stick in its old place goes further")
+        v.move(31, to: at(left, 58 * 0.7, 0)); spin(); check(abs(pad.leftThumbstick.xAxis.value - 0.5) < 0.01, "half way"); v.end(31)
+        check(v.centre(.L3).y < left.y - 58 * 1.4, "L3 stays on top of its stick")
+        check(!v.frame(of: .dpad).intersects(TouchControlsView.menuStrips(in: v.bounds)[0]) && v.bounds.contains(v.frame(of: .RT)), "nothing goes where it can't be reached")
+        let spot = v.spot(.dpad, at: CGPoint(x: 400, y: 200)); check(abs(spot.x! * 956 - 400) < 0.01 && spot.size == 1, "a dragged control's place")
+        PadLayouts.group = nil; PadLayouts.keep(.init()); PadLayouts.group = folder
+        check(PadLayouts.all.current == mine, "kept in the file, for the other app")
+        var names = PadLayouts.all
+        names.rename("Mine"); check(names.picked == "Mine", "its own name again")
+        names.saved.append(PadLayout(name: "Two")); names.rename("Two"); check(names.picked == "Two 2" && names.current?.wide == mine.wide, "a taken name gets a number")
+        PadLayouts.keep(.init()); v.layoutIfNeeded()
+        v.begin(32, at: A); spin(); check(pad.buttonA.isPressed, "MacShack's own layout again"); v.end(32); spin()
         print("touch controls ok")
 
     }

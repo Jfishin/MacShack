@@ -312,6 +312,13 @@ static NSEventModifierFlags ModifierFlagForKeyCode(unsigned short k) {
         [field becomeFirstResponder];
     }
 }
+// First responder in the key window: only there UIKit brings a hardware keyboard's keys.
+- (void)shack_takeKeys {
+    if (!self.window) return;
+    if (!self.window.isKeyWindow || !(self.isFirstResponder || self.keyboardShown)) NSLog(@"[ShackAppKit] the keyboard goes to the front window again (key %d, first %d)", self.window.isKeyWindow, self.isFirstResponder);
+    if (!self.window.isKeyWindow) [self.window makeKeyWindow];
+    if (!self.keyboardShown) [self becomeFirstResponder];
+}
 - (void)pressesBegan:(NSSet<UIPress *> *)ps withEvent:(UIPressesEvent *)ev { for (UIPress *p in ps) if (p.key) [self press:p down:YES]; else [super pressesBegan:[NSSet setWithObject:p] withEvent:ev]; }
 - (void)pressesEnded:(NSSet<UIPress *> *)ps withEvent:(UIPressesEvent *)ev { for (UIPress *p in ps) if (p.key) [self press:p down:NO]; else [super pressesEnded:[NSSet setWithObject:p] withEvent:ev]; }
 - (void)pressesCancelled:(NSSet<UIPress *> *)ps withEvent:(UIPressesEvent *)ev { [self pressesEnded:ps withEvent:ev]; }   // no stuck keys on backgrounding

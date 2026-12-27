@@ -75,7 +75,7 @@ final class GameOverlayModel {
     }
 }
 
-private final class PassthroughWindow: UIWindow {
+private final class PassthroughWindow: ControlsWindow {
     var model: GameOverlayModel?
     // The on-screen controller is plain UIKit above the SwiftUI layer: inside SwiftUI, UIKit's repeated hit tests of one
     // touch got the hosting view instead of the controls (simulator, 2026-09-30). Asked first; the island still wins.

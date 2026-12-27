@@ -7,6 +7,7 @@
 - (void)shack_setGuestView:(UIView *)view;
 /// The game's picture in `display`, a view that fills a TV or monitor; nil: here. Touches here stay the game's either way. Main thread.
 - (void)shack_showOn:(UIView *)display;
+- (void)shack_takeKeys;
 /// Shows or hides the iOS keyboard; what is typed arrives as key events, like a hardware keyboard. Main thread.
 - (void)toggleKeyboard;
 - (void)remote:(int)what x:(double)x y:(double)y character:(unichar)c;   // the device's controls while a TV or monitor has the picture

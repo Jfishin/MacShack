@@ -102,7 +102,7 @@ struct PointerLook: Codable, Equatable {
 @MainActor
 @objc final class ScreenPointer: NSObject {
     // The App Group's, set by each app before a screen can come.
-    @objc static var group: URL? { didSet { reload() } }
+    @objc static var group: URL? { didSet { reload(); PadLayouts.group = group } }
     static var look = PointerLook() { didSet { if look != oldValue { made = nil; save(); if !view.isHidden { move(to: at) } } } }
     private(set) static var picture: UIImage?
     private static let view = UIImageView()

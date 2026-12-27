@@ -293,6 +293,7 @@ targets:
       - path: play/PlayDisplay.m   # Big Picture and Heroic on a TV or monitor
       - path: play/ScreenControls.swift   # the device's controls meanwhile
       - path: play/ScreenPointer.swift
+      - path: play/ControlsEditor.swift
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
         buildPhase: resources
       - path: vendor/zsign/src

@@ -58,7 +58,7 @@ final class PlayOverlayModel {
     }
 }
 
-private final class PlayPassthroughWindow: UIWindow {
+private final class PlayPassthroughWindow: ControlsWindow {
     var model: PlayOverlayModel?
     let pad = TouchControlsView()
     var controls: ScreenControls?

@@ -91,8 +91,15 @@ first, then start the game. The island menu stays on the device, and the device 
   stay for the next key.
 - **Pointer**: its shape, size, color, the trackpad's speed, or a picture of your own; also in MacShack's Settings.
 
+A hardware keyboard works in both.
+
 What you pick stays for Steam's menu and the next game. An iPhone can be held upright meanwhile, and ticks as you press the
 on-screen controller.
+
+To move or resize the on-screen controller's buttons, open **Edit Controller Layout…** in MacShack's Settings (Games, on the desktop) or
+under the pointer button in that bar. Drag a control, or tap it and use the slider. Changes are kept at once, in a layout of your own;
+its menu saves more of them, renames and deletes them, and goes back to MacShack's. Games use the one that is picked, with or without a
+TV or monitor. On an iPhone the upright layout is separate.
 
 More on that screen:
 
