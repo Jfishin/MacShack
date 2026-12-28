@@ -114,7 +114,7 @@ differ now, so retest those from Big Picture.
 | Game | Engine | State | Notes |
 |---|---|---|---|
 | Big Hops Together | Unity 6, Mono | Playable (9-26), 60 fps cap, touch, audio | Black boot until the phone is rotated |
-| Control Ultimate Edition | Remedy's engine, native arm64 (Steam) | Runs from an external drive, 55-60 fps for most of a 3-minute run, 30-45 at the end (iPad Pro M5, 12-27) | Its menus are Coherent GT, an old WebKit whose compiled JavaScript iPadOS does not run: MacShack sets WebKit's own switches (`JavaScriptCoreUseJIT=0`, `JSC_useJIT=false`), so it is interpreted. Camera look detaches the mouse from its cursor (`CGAssociateMouseAndMouseCursorPosition`), which now locks the iPad's pointer |
+| Control Ultimate Edition | Remedy's engine, native arm64 (Steam) | Runs from an external drive, 55-60 fps, about 30 with a higher graphics preset and ray tracing (iPad Pro M5, 12-27) | Its menus are Coherent GT, an old WebKit whose compiled JavaScript iPadOS does not run: MacShack sets WebKit's own switches (`JavaScriptCoreUseJIT=0`, `JSC_useJIT=false`), so it is interpreted. Camera look detaches the mouse from its cursor (`CGAssociateMouseAndMouseCursorPosition`), which now locks the iPad's pointer |
 | Lies of P | Unreal 4.27 | Playable with gamepad and sound (9-25) | Throttles thermally after about 5 min; texture pool is 70% of reported VRAM |
 | Hollow Knight: Silksong | Unity, Mono | Plays (10-08); touch, audio, gamepad | |
 | Slots & Daggers | Unity, stock Mono | Playable (9-27), about 42 fps | On the game's own Mono via ShackTrapJIT |
