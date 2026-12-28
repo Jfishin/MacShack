@@ -108,12 +108,8 @@ int main(void) {
     NSString *lost = [NSTemporaryDirectory() stringByAppendingFormat:@"macshack-lost-%d", getpid()];
     [NSFileManager.defaultManager createDirectoryAtPath:lost withIntermediateDirectories:YES attributes:nil error:NULL];
     CHECK([ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=2048 A=1"] && !ShackPlayDriveDropped(nil));
-    CHECK(ShackPlayDriveDropped(lost) == 1 && [ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=1024 A=1"]);
+    CHECK(ShackPlayDriveDropped(lost) && !ShackPlayDriveDropped(lost) && [ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=1024 A=1"]);
     CHECK([ShackPlayDriveOptions(@"MACSHACK_VRAM=4096", lost) isEqual:@"MACSHACK_VRAM=4096"]);
-    // Lost again with that: a swap file, too, unless its options say.
-    CHECK(ShackPlayDriveDropped(lost) == 2 && !ShackPlayDriveDropped(lost));
-    CHECK([ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_SWAP=8192 MACSHACK_VRAM=1024 A=1"]);
-    CHECK([ShackPlayDriveOptions(@"MACSHACK_SWAP=0 MACSHACK_VRAM=4096", lost) isEqual:@"MACSHACK_SWAP=0 MACSHACK_VRAM=4096"]);
     CHECK(ShackPlaySwapMB(8192, 100000) == 8192 && ShackPlaySwapMB(8192, 14336) == 4096 && !ShackPlaySwapMB(8192, 11000) && !ShackPlaySwapMB(8192, 500));
     [NSFileManager.defaultManager removeItemAtPath:lost error:NULL];
     NSString *vram = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-vram.cfg"];

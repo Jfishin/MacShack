@@ -40,6 +40,7 @@ static BOOL g_opened;              // iOS took the link that starts this program
 static NSURLComponents *g_link;    // that link
 static _Atomic int g_again;        // how often it was used once more (ShackPlayAgain; Play knows when to stop)
 static _Atomic BOOL g_between;     // and that next Play has not said hello yet
+static _Atomic BOOL g_settled;     // the program's Play asked for JIT: it has its address space and goes on
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {
@@ -118,6 +119,7 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
             said = reply->value;
             break;
         case ShackPlayJIT: {
+            g_settled = YES;
             pid_t pid = request->pid;
             unsigned start = g_starts;
             if (![NSData dataWithContentsOfURL:ShackJITPairingFileURL()].length) {   // no failure: Play goes on waiting for a debugger
@@ -208,6 +210,7 @@ void ShackGameNotStarted(NSString *why) {
 
 BOOL ShackPlayBusy(void) { return g_running; }
 BOOL ShackPlayStartsAgain(void) { return g_running && g_between; }
+BOOL ShackPlayMayStartAgain(void) { return g_running && !g_settled; }
 
 void ShackPlayRequestQuit(void) {
     atomic_store(&g_quit, true);
@@ -379,7 +382,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         url.queryItems = items;
         g_link = url;
         g_again = 0;
-        g_between = NO;
+        g_between = g_settled = NO;
         openPlay(url.URL, 100, start);
     });
 }

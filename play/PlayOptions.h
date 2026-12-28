@@ -33,7 +33,8 @@ void ShackPlayRememberScreen(NSString *screen, NSString *folder);
 // MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
 // MACSHACK_VRAM=512...8192: the MB of video memory the game is told it may use (Madeira's vram-mb; 3251 on a 16 GB iPad).
 // MACSHACK_SWAP=1024...16384: the MB of a file on the device (ShackPlaySwapFile) that holds the game's big blocks of memory, which iOS can
-// then write out when memory runs low (Madeira's swap-mb with swap-mode 2). It costs speed. 0: never.
+// then write out when memory runs low (Madeira's swap-mb with swap-mode 2). It can cost speed, and did not keep an external drive connected
+// under Onimusha: Way of the Sword (2 GB in the file, still 8 GB in memory, iPad, 2026-12-28): only by choice.
 // D3DM_ENABLE_METALFX=1 counts only on the D3DMetal engine (MACSHACK_ENGINE, set before).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
@@ -48,11 +49,10 @@ NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable optio
 // `options` of a game on an external drive: 2048 MB of video memory, unless they name another size. iPadOS reads the drive
 // through a small process of its own (UVFSService), ends that when memory runs low, and the drive is gone until it is plugged in
 // again (iPad, 12-26 and 12-27, with Elta at 7 GB, 3.2 of them graphics). A game on the device has no such process to lose.
-// `folder` is the game's data folder: 1024 once the drive was lost while it ran, and MACSHACK_SWAP=8192, too, once that happened again
-// (Onimusha: Way of the Sword, 7 to 10 GB, iPad, 12-28). ShackPlayDriveDropped writes it down there: 1 or 2, how often now, or 0:
-// nothing is left to try, or there is no such folder.
+// `folder` is the game's data folder: 1024 once the drive was lost while it ran, which ShackPlayDriveDropped writes down there
+// (NO: it did already, or there is no such folder).
 NSString *ShackPlayDriveOptions(NSString *_Nullable options, NSString *_Nullable folder);
-int ShackPlayDriveDropped(NSString *_Nullable folder);
+BOOL ShackPlayDriveDropped(NSString *_Nullable folder);
 NSString *ShackPlaySwapFile(void);
 // The file's size in MB: `wanted`, or less so that 10 GB of the device's `available` MB stay free. 0: no room for one.
 size_t ShackPlaySwapMB(size_t wanted, size_t available);

@@ -650,14 +650,14 @@ static void driveMessageRead(void) {
 static void tellDriveGone(int why) {   // any queue, once
     int none = 0;
     if (!atomic_compare_exchange_strong(&g_driveMessage, &none, 1)) return;
-    int next = ShackPlayDriveDropped(g_driveCompat);
+    BOOL less = ShackPlayDriveDropped(g_driveCompat);
     note(@"external drive: gone while the game runs (%s), %llu MB left for the game%@", strerror(why), (unsigned long long)os_proc_available_memory() >> 20,
-         next == 1 ? @"; less graphics memory from its next start" : next ? @"; a swap file, too, from its next start" : @"");
+         less ? @"; less graphics memory from its next start" : @"");
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *words = [@"Its connection was lost. iPadOS also closes a drive by itself when a big game leaves too little memory. The game can't go on without it.\n\n"
                            "Unplug the drive, plug it in again and start the game." stringByAppendingString:
-                           next == 1 ? @" It then gets less graphics memory, unless you chose an amount yourself." : next ?
-                           @" It then also keeps part of its memory in a file on this device. That can make it slower: Memory swap in its Compatibility settings turns it off." : @""];
+                           less ? @" It then gets less graphics memory, unless you chose an amount yourself." :
+                           @" If this keeps happening, the game needs too much memory to run from a drive: install it on this device."];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The external drive is gone" message:words preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             if (!atomic_load(&g_driveBack)) { if (g_quit) g_quit(); else atomic_store(&g_driveBack, true); }      // it still hangs there
