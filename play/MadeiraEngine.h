@@ -67,6 +67,8 @@ void MadeiraEngineHoldPoolSpace(void);
 // Whether it could hold too little for a big game. `exe`: one fixed at its link base needs its own range and a small pool.
 // What it got then; nil: enough.
 NSString *_Nullable MadeiraEnginePoolSpaceIsShort(NSString *exe);
+// How often such a start is tried once more, in a new Play.
+int MadeiraEngineStartsAgain(NSString *exe);
 // A Mac game in this process instead (no Madeira pool will come): the space held at launch is the game's.
 void MadeiraEngineReleasePoolSpace(void);
 

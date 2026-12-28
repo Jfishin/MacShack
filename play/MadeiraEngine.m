@@ -186,6 +186,13 @@ static BOOL isFree(vm_address_t from, vm_address_t to) {
     return YES;
 }
 
+// iOS puts malloc's first regions at another place in this space each time. An ordinary program runs in less than it asks for. One
+// fixed at its link base does not start at all without its range: Onimusha: Way of the Sword's was free in two of six starts (iPad, 12-28).
+int MadeiraEngineStartsAgain(NSString *exe) {
+    vm_address_t image; vm_size_t size;
+    return FixedImageRange(exe, &image, &size) ? 6 : 1;
+}
+
 NSString *MadeiraEnginePoolSpaceIsShort(NSString *exe) {
     vm_address_t image; vm_size_t size;
     NSString *held = [NSString stringWithFormat:@"held %lu MB at 0x%lx", (unsigned long)(gHeldSize >> 20), (unsigned long)gHeld];

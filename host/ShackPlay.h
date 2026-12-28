@@ -108,6 +108,8 @@ void ShackPlaySteamStarted(void);
 void ShackKeepScreenOn(BOOL on, NSString *who);
 // A program that this MacShack started is out in MacShack Play. Any thread.
 BOOL ShackPlayBusy(void);
+// MacShack is in front only until that program's Play starts once more (ShackPlayAgain): nobody came back from the game.
+BOOL ShackPlayStartsAgain(void);
 // Steam's Stop: the program's next ping tells MacShack Play to quit.
 void ShackPlayRequestQuit(void);
 // The program that is out, in front again. Not while the link that starts it is still on its way: once another one has taken

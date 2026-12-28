@@ -37,7 +37,9 @@ static _Atomic long g_state = UIApplicationStateActive;   // from UIApplication'
 static BOOL g_alive;               // a Play process said hello and has not ended (its session right lives)
 static BOOL g_met;                 // this program's Play process said hello
 static BOOL g_opened;              // iOS took the link that starts this program
-static NSURLComponents *g_link;    // that link; nil once it was used a second time (ShackPlayAgain)
+static NSURLComponents *g_link;    // that link
+static _Atomic int g_again;        // how often it was used once more (ShackPlayAgain; Play knows when to stop)
+static _Atomic BOOL g_between;     // and that next Play has not said hello yet
 
 static void note(NSString *format, ...) NS_FORMAT_FUNCTION(1, 2);
 static void note(NSString *format, ...) {
@@ -105,6 +107,7 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
         case ShackPlayHello:
             g_alive = YES;
             g_met = YES;
+            g_between = NO;
             note(@"hello from MacShack Play (pid %d): session port sent, MacShack %s", request->pid, stateName());
             break;
         case ShackPlayPing:
@@ -131,10 +134,12 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
         }
         case ShackPlayExited:
             if ((int)request->value == ShackPlayAgain && g_running && g_link) {
-                note(@"MacShack Play came up short of address space: once more");
-                g_link.queryItems = [g_link.queryItems arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"again" value:@"1"]];
-                NSURL *link = g_link.URL;
-                g_link = nil;
+                g_between = YES;
+                NSURLComponents *once = [g_link copy];
+                NSURLQueryItem *count = [NSURLQueryItem queryItemWithName:@"again" value:@(++g_again).stringValue];
+                once.queryItems = [once.queryItems arrayByAddingObject:count];
+                note(@"MacShack Play came up short of address space: once more (%@)", count.value);
+                NSURL *link = once.URL;
                 g_met = g_opened = g_returned = NO;      // the second run has a report of its own
                 g_settle = YES;
                 if (atomic_load(&g_state) != UIApplicationStateBackground) g_awayAt = 0;
@@ -202,6 +207,7 @@ void ShackGameNotStarted(NSString *why) {
 }
 
 BOOL ShackPlayBusy(void) { return g_running; }
+BOOL ShackPlayStartsAgain(void) { return g_running && g_between; }
 
 void ShackPlayRequestQuit(void) {
     atomic_store(&g_quit, true);
@@ -234,10 +240,10 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
     }
     dispatch_async(dispatch_get_main_queue(), ^{
         // With the picture on a TV or monitor: Play's start screen waits for that instead of showing on the device first. Once
-        // more (g_link nil): as the first time, for that screen may not be back yet.
+        // more (g_again): as the first time, for that screen may not be back yet.
         static BOOL there;
         NSURL *link = play;
-        if (![play.query containsString:@"again=1"]) there = PlayDisplayPixels().width > 0;
+        if (!g_again) there = PlayDisplayPixels().width > 0;
         if (there) {
             NSURLComponents *with = [NSURLComponents componentsWithURL:play resolvingAgainstBaseURL:NO];
             with.queryItems = [with.queryItems ?: @[] arrayByAddingObject:[NSURLQueryItem queryItemWithName:@"tv" value:@"1"]];
@@ -372,6 +378,8 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         if (!query[@"hud"] && [NSUserDefaults.standardUserDefaults boolForKey:@"metalHUD"]) [items addObject:[NSURLQueryItem queryItemWithName:@"hud" value:@"1"]];
         url.queryItems = items;
         g_link = url;
+        g_again = 0;
+        g_between = NO;
         openPlay(url.URL, 100, start);
     });
 }
