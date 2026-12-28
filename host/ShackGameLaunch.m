@@ -332,11 +332,12 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     if (displaySize.length) setenv("SHACK_DISPLAY_SIZE", displaySize.UTF8String, 0);
     // Prime the shim's cached screen metrics on the main thread (MacShack Play has loaded libShackAppKit by now).
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // KVC calls +mainScreen
-    // ponytail: UE4-only convention, keyed on Contents/UE4/<Project>: the project folder beside Engine, named after
+    // ponytail: Unreal's convention, keyed on Contents/UE4/<Project>: the project folder beside Engine, named after
     // the executable in Lies of P but not in Stray (Hk_project, Stray-Mac-Shipping). FMacPlatformProcess::BaseDir()
     // needs Contents/UE4/<Project>/Binaries/Mac to exist (it is empty in shipped games, and the Documents copy drops
     // empty dirs).
     NSString *ueRoot = [appPath stringByAppendingString:@"/Contents/UE4"], *ueProject = nil;
+    if (![NSFileManager.defaultManager fileExistsAtPath:ueRoot]) ueRoot = [appPath stringByAppendingString:@"/Contents/UE"];   // UE 5 (Palworld)
     for (NSString *d in [NSFileManager.defaultManager contentsOfDirectoryAtPath:ueRoot error:nil])
         if (![d isEqualToString:@"Engine"] && (!ueProject || [d isEqualToString:exeName]) &&
             [NSFileManager.defaultManager fileExistsAtPath:[ueRoot stringByAppendingFormat:@"/%@/Content", d]]) ueProject = d;

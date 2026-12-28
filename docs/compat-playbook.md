@@ -119,7 +119,7 @@ process terminate`) when it spins. For a large folder (a whole game), use `prep/
    - Metal behaviour desktop GPUs allow and iOS does not: `host/ShackMetal.m` (heap types, `didModifyRange:`, storage
      modes, budget). Hooks of `new*`/`copy*` selectors must return +1 untouched (`RETAINED`), or a pool-less game thread
      leaks everything.
-   - engine detection: Unreal is detected by the project folder beside `Contents/UE4/Engine`, not the executable name.
+   - engine detection: Unreal is detected by the project folder beside `Contents/UE4/Engine` (`Contents/UE/Engine` for Unreal 5), not the executable name.
    - Mac games `dlopen` with the wrong case; the dlopen hook has a case-insensitive fallback.
 4. Game-specific byte patches are a last resort: rules in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
