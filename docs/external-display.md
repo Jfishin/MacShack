@@ -37,4 +37,4 @@ on the device.
 ## Connecting and disconnecting
 
 - Connected in the middle of a game, the screen shows it in the shape it started with. Start the game again to fill it.
-- Disconnected, the game goes on, on the device.
+- Disconnected, the game goes on, on the device, and its sound moves there within a second.

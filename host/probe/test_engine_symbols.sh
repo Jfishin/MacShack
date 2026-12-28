@@ -25,7 +25,7 @@ for s in $names; do
   grep -q " _$s\$" "$tmp/exported" || { echo "MISSING $s"; missing=1; }
 done
 nm -u "$engine" > "$tmp/imported"
-calls=$(grep -o 'struct rebinding){"[a-z_]*"' "$play/MadeiraEngine.m" | cut -d'"' -f2 | sort -u)
+calls=$(grep -o 'struct rebinding){"[A-Za-z_]*"' "$play/MadeiraEngine.m" | cut -d'"' -f2 | sort -u)
 [ "$(echo "$calls" | wc -l)" -ge 3 ] || { echo "only found: $calls"; exit 1; }
 for s in $calls; do
   grep -qE "(^| )_$s\$" "$tmp/imported" || { echo "NOT CALLED $s"; missing=1; }

@@ -57,12 +57,15 @@ static void ActivateSession(void) {
 // A Mac HAL unit calls back with the device's buffer, 512 frames by default; RemoteIO with the session's, about 1024 on
 // an iPhone. FMOD mixes ahead only its own DSP buffers and answers a bigger request with silence (Okko: 2 x 256
 // frames, so every 941-frame callback was zeros), so a HAL unit gets the Mac's 512. A guest's own 'fsiz' still wins.
+static _Atomic UInt32 gFrames = 512;   // the device's buffer as the game knows it
+void ShackAudioBufferSize(UInt32 frames) {   // the CoreAudio shim's too, for a size set on the device
+    AVAudioSession *as = AVAudioSession.sharedInstance;
+    gFrames = frames;
+    [as setPreferredIOBufferDuration:frames / (as.sampleRate > 0 ? as.sampleRate : 48000) error:nil];
+}
 static void MacBufferSize(void) {
     static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        AVAudioSession *as = AVAudioSession.sharedInstance;
-        [as setPreferredIOBufferDuration:512.0 / (as.sampleRate > 0 ? as.sampleRate : 48000) error:nil];
-    });
+    dispatch_once(&once, ^{ ShackAudioBufferSize(512); });
 }
 // iOS has no 'def '/'ahal' output unit; RemoteIO is the equivalent (bus 0 = speaker).
 // ponytail: output only; a macOS guest asking for HAL input gets RemoteIO without EnableIO on bus 1.
@@ -78,11 +81,41 @@ static AudioComponentDescription FixDesc(const AudioComponentDescription *d) {
 // callback swap or AUGraphStop still sees a valid one. ponytail: leaks 16 bytes per set.
 typedef struct { AURenderCallback proc; void *ref; } Tramp;
 static atomic_ullong gRendered;
+// The session's buffer is only a wish, and iPadOS drops it when a monitor goes (240 frames became 1024, 2026-12-28): what is
+// more than the game's device buffer is asked for in pieces, as a Mac never asks for more (FMOD answers that with silence).
+static OSStatus InPieces(const Tramp *t, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 frames, AudioBufferList *io) {
+    UInt32 most = gFrames;
+    if (!io || !flags || !ts || !most || frames <= most || io->mNumberBuffers > 8) return t->proc(t->ref, flags, ts, bus, frames, io);
+    for (UInt32 i = 0; i < io->mNumberBuffers; i++) if (!io->mBuffers[i].mData) return t->proc(t->ref, flags, ts, bus, frames, io);   // the game brings the memory
+    struct { UInt32 n; AudioBuffer b[8]; } piece;
+    AudioUnitRenderActionFlags before = *flags, silent = kAudioUnitRenderAction_OutputIsSilence, all = silent;
+    AudioTimeStamp at = *ts;
+    OSStatus s = noErr;
+    for (UInt32 done = 0; done < frames && !s; done += most) {
+        UInt32 n = MIN(most, frames - done);
+        piece.n = io->mNumberBuffers;
+        for (UInt32 i = 0; i < piece.n; i++) {
+            UInt32 each = io->mBuffers[i].mDataByteSize / frames;
+            piece.b[i] = (AudioBuffer){io->mBuffers[i].mNumberChannels, n * each, (char *)io->mBuffers[i].mData + done * each};
+        }
+        *flags = before;
+        s = t->proc(t->ref, flags, &at, bus, n, (AudioBufferList *)&piece);
+        for (UInt32 i = 0; i < piece.n && !s; i++) {   // a game may answer with memory of its own instead
+            UInt32 each = io->mBuffers[i].mDataByteSize / frames;
+            char *mine = (char *)io->mBuffers[i].mData + done * each;
+            if (piece.b[i].mData && piece.b[i].mData != mine) memcpy(mine, piece.b[i].mData, n * each);
+        }
+        all &= *flags;
+        at.mSampleTime += n;
+    }
+    *flags = (*flags & ~silent) | all;   // silent only when every piece was
+    return s;
+}
 static OSStatus Counted(void *ref, AudioUnitRenderActionFlags *flags, const AudioTimeStamp *ts, UInt32 bus, UInt32 frames, AudioBufferList *io) {
     static _Atomic uint64_t lastLog;
     const Tramp *t = ref;
     unsigned long long n = atomic_fetch_add(&gRendered, 1) + 1;
-    OSStatus s = t->proc(t->ref, flags, ts, bus, frames, io);
+    OSStatus s = InPieces(t, flags, ts, bus, frames, io);
     // Loudest sample since the last report (float samples assumed): silence vs sound, including short effects.
     static _Atomic float peakSince;
     float peak = 0;
@@ -99,7 +132,7 @@ static OSStatus Counted(void *ref, AudioUnitRenderActionFlags *flags, const Audi
 
 // --- AUGraph
 OSStatus NewAUGraph(AUGraph *outGraph) { OSStatus s = REAL(NewAUGraph)(outGraph); LOG(NewAUGraph, @"() -> %@ %p", FCC(s), outGraph ? *outGraph : NULL); return s; }
-OSStatus DisposeAUGraph(AUGraph g) { OSStatus s = REAL(DisposeAUGraph)(g); LOG(DisposeAUGraph, @"(%p) -> %@", g, FCC(s)); return s; }
+OSStatus DisposeAUGraph(AUGraph g) { Track(&gGraphs, g, NO); OSStatus s = REAL(DisposeAUGraph)(g); LOG(DisposeAUGraph, @"(%p) -> %@", g, FCC(s)); return s; }
 OSStatus AUGraphAddNode(AUGraph g, const AudioComponentDescription *d, AUNode *outNode) {
     AudioComponentDescription f = d ? FixDesc(d) : (AudioComponentDescription){0};
     OSStatus s = REAL(AUGraphAddNode)(g, d ? &f : NULL, outNode); LOG(AUGraphAddNode, @"(%p, %@) -> %@ node=%d", g, Desc(d ? &f : NULL), FCC(s), outNode ? (int)*outNode : -1); return s;
@@ -137,7 +170,7 @@ AudioComponent AudioComponentFindNext(AudioComponent inComponent, const AudioCom
 OSStatus AudioComponentInstanceNew(AudioComponent c, AudioComponentInstance *out) {
     OSStatus s = REAL(AudioComponentInstanceNew)(c, out); if (!s && out) Track(&gDisposed, *out, NO); LOG(AudioComponentInstanceNew, @"(%p) -> %@ %p", c, FCC(s), out ? *out : NULL); return s;
 }
-OSStatus AudioComponentInstanceDispose(AudioComponentInstance i) { if (Disposed(i)) return kAudio_ParamError; OSStatus s = REAL(AudioComponentInstanceDispose)(i); if (!s) Track(&gDisposed, i, YES); LOG(AudioComponentInstanceDispose, @"(%p) -> %@", i, FCC(s)); return s; }
+OSStatus AudioComponentInstanceDispose(AudioComponentInstance i) { if (Disposed(i)) return kAudio_ParamError; Track(&gUnits, i, NO); OSStatus s = REAL(AudioComponentInstanceDispose)(i); if (!s) Track(&gDisposed, i, YES); LOG(AudioComponentInstanceDispose, @"(%p) -> %@", i, FCC(s)); return s; }
 AudioComponent AudioComponentRegister(const AudioComponentDescription *d, CFStringRef name, UInt32 version, AudioComponentFactoryFunction factory) {
     AudioComponent c = REAL(AudioComponentRegister)(d, name, version, factory); LOG(AudioComponentRegister, @"(%@, %@) -> %p", Desc(d), name, c); return c;
 }
@@ -187,8 +220,7 @@ OSStatus AudioUnitSetProperty(AudioUnit u, AudioUnitPropertyID p, AudioUnitScope
     // A macOS HAL output unit takes a device id and a device buffer size; RemoteIO has neither (the session does).
     if (p == kAudioOutputUnitProperty_CurrentDevice) { LOG(AudioUnitSetProperty, @"(%p, CurrentDevice %u) -> accepted", u, data && size >= 4 ? *(const unsigned *)data : 0); return noErr; }
     if (p == 'fsiz' && data && size == sizeof(UInt32)) {   // kAudioDevicePropertyBufferFrameSize set through the unit
-        AVAudioSession *as = AVAudioSession.sharedInstance;
-        [as setPreferredIOBufferDuration:*(const UInt32 *)data / (as.sampleRate > 0 ? as.sampleRate : 48000) error:nil];
+        ShackAudioBufferSize(*(const UInt32 *)data);
         NotifySizeListeners(u, sc, el);
         return noErr;
     }
@@ -249,8 +281,47 @@ OSStatus AudioQueueSetProperty(AudioQueueRef q, AudioQueuePropertyID p, const vo
     OSStatus s = REAL(AudioQueueSetProperty)(q, p, data, size); LOG(AudioQueueSetProperty, @"(%p, %@) -> %@", q, FCC(p), FCC(s)); return s;
 }
 OSStatus AudioQueueStart(AudioQueueRef q, const AudioTimeStamp *t) { OSStatus s = REAL(AudioQueueStart)(q, t); if (!s) Track(&gQueues, q, YES); LOG(AudioQueueStart, @"(%p) -> %@", q, FCC(s)); return s; }
+OSStatus AudioQueuePause(AudioQueueRef q) { Track(&gQueues, q, NO); return REAL(AudioQueuePause)(q); }
+OSStatus AudioQueueStop(AudioQueueRef q, Boolean immediate) { Track(&gQueues, q, NO); return REAL(AudioQueueStop)(q, immediate); }
 OSStatus AudioQueueReset(AudioQueueRef q) { OSStatus s = REAL(AudioQueueReset)(q); LOG(AudioQueueReset, @"(%p) -> %@", q, FCC(s)); return s; }
 OSStatus AudioQueueDispose(AudioQueueRef q, Boolean immediate) { Track(&gQueues, q, NO); OSStatus s = REAL(AudioQueueDispose)(q, immediate); LOG(AudioQueueDispose, @"(%p) -> %@", q, FCC(s)); return s; }
+
+// Another output (a monitor went, AirPods came) or the end of a call: a Mac's sound goes on by itself, so no Mac game starts
+// its own again (play/PlaySound.m). The lock is held throughout: what plays can't be disposed meanwhile.
+// ponytail: a game that stops its unit inside that unit's own callback would wait for us and we for it; none does.
+NSString *ShackAudioStartAgain(void) {
+    OSStatus bad = noErr;
+    @synchronized(NSValue.class) {
+        if (gUnits.count || gGraphs.count) ShackAudioBufferSize(gFrames);   // for the new output's rate
+        for (NSValue *v in gQueues) {
+            AudioQueueRef q = v.pointerValue;
+            REAL(AudioQueuePause)(q);   // what is queued stays
+            bad = REAL(AudioQueueStart)(q, NULL) ?: bad;
+        }
+        for (NSValue *v in gUnits) {   // initialized anew: for the new output's own format
+            AudioUnit u = v.pointerValue;
+            REAL(AudioOutputUnitStop)(u);
+            REAL(AudioUnitUninitialize)(u);
+            bad = REAL(AudioUnitInitialize)(u) ?: REAL(AudioOutputUnitStart)(u) ?: bad;
+        }
+        for (NSValue *v in gGraphs) {
+            AUGraph g = v.pointerValue;
+            REAL(AUGraphStop)(g);
+            REAL(AUGraphUninitialize)(g);
+            bad = REAL(AUGraphInitialize)(g) ?: REAL(AUGraphStart)(g) ?: bad;
+        }
+        // OpenAL (Feral's games) plays through a unit of its own: Apple's way to have it start that again.
+        void *(*current)(void) = (void *(*)(void))dlsym(RTLD_DEFAULT, "alcGetCurrentContext"), *context = current ? current() : NULL;
+        if (context) {
+            char (*make)(void *) = (char (*)(void *))dlsym(RTLD_DEFAULT, "alcMakeContextCurrent");
+            make(NULL);
+            make(context);
+            ((void (*)(void *))dlsym(RTLD_DEFAULT, "alcProcessContext"))(context);
+        }
+        return [NSString stringWithFormat:@"%lu queues, %lu units, %lu graphs%@ of the game started again (%@)",
+                (unsigned long)gQueues.count, (unsigned long)gUnits.count, (unsigned long)gGraphs.count, context ? @", OpenAL" : @"", bad ? FCC(bad) : @"ok"];
+    }
+}
 
 // The app ended (ShackGuestEnded, host/ShackHooks.m): stop whatever it left playing and let other apps' audio resume.
 void ShackAudioStopAll(void) {

@@ -3,6 +3,7 @@
 #import "PlayD3DMetal.h"
 #import "PlayOptions.h"
 #import "PlaySetup.h"
+#import "PlaySound.h"
 #import <Metal/Metal.h>
 #import <UIKit/UIKit.h>
 #import <dlfcn.h>
@@ -552,6 +553,9 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     }
     if (getenv("MADEIRA_CAGE_RELEASE") && !strcmp(getenv("MADEIRA_CAGE_RELEASE"), "1"))   // a game that needs every address (MACSHACK_BIGBLOCK)
         rebindInEngine((const void *)wineserverStart, (struct rebinding){"mmap", (void *)ShackPlayEngineMap, NULL});
+    // Its sound's one unit, for a start on another output (play/PlaySound.h).
+    rebindInEngine((const void *)wineserverStart, (struct rebinding){"AudioOutputUnitStart", (void *)PlaySoundUnitStart, NULL});
+    rebindInEngine((const void *)wineserverStart, (struct rebinding){"AudioOutputUnitStop", (void *)PlaySoundUnitStop, NULL});
     ShackEngineBundleRedirect((const void *)wineserverStart, dir);   // the engine's own files: Windows/engine, not Play's bundle
     [o appendFormat:@"engine: loaded %@\n", dylib.lastPathComponent];
     // Unix halves of Play's own builtins (Windows/engine/aarch64-unix: lsteamclient, from windows-kit). This engine binds a

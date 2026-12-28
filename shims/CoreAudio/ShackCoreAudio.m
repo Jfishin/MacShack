@@ -6,6 +6,7 @@
 #import <AVFAudio/AVFAudio.h>
 #import <CoreAudio/CoreAudioTypes.h>
 #import <Foundation/Foundation.h>
+#import <dlfcn.h>
 #import <stdatomic.h>
 
 typedef UInt32 AudioObjectID, AudioObjectPropertySelector, AudioObjectPropertyScope, AudioObjectPropertyElement;
@@ -180,8 +181,11 @@ OSStatus AudioDeviceGetProperty(AudioObjectID d, UInt32 ch, Boolean isInput, UIn
 }
 OSStatus AudioDeviceSetProperty(AudioObjectID d, const AudioTimeStamp *when, UInt32 ch, Boolean isInput, UInt32 sel, UInt32 size, const void *data) {
     AVAudioSession *as = AVAudioSession.sharedInstance;
-    if (sel == 'fsiz' && data && size == sizeof(UInt32)) [as setPreferredIOBufferDuration:*(const UInt32 *)data / SessionRate() error:nil];
-    if (sel == 'bsiz' && data && size == sizeof(UInt32)) [as setPreferredIOBufferDuration:*(const UInt32 *)data / 8.0 / SessionRate() error:nil];
+    if ((sel == 'fsiz' || sel == 'bsiz') && data && size == sizeof(UInt32)) {
+        UInt32 frames = *(const UInt32 *)data / (sel == 'bsiz' ? 8 : 1);
+        void (*set)(UInt32) = (void (*)(UInt32))dlsym(RTLD_DEFAULT, "ShackAudioBufferSize");   // libShackAudioToolbox: its units keep to it
+        if (set) set(frames); else [as setPreferredIOBufferDuration:frames / SessionRate() error:nil];
+    }
     if (sel == 'nsrt' && data && size == sizeof(Float64)) [as setPreferredSampleRate:*(const Float64 *)data error:nil];
     LOG(AudioDeviceSetProperty, @"(dev %u, %@, %u bytes, first u32=%u) -> accepted", (unsigned)d, FCC(sel), (unsigned)size, data && size >= 4 ? *(const unsigned *)data : 0);
     return d == kShackDevice ? noErr : kShackBadDevice;   // ponytail: every setting is accepted; the session is the only real knob

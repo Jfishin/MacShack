@@ -7,6 +7,7 @@
 #import "PlaySetup.h"
 #import "PlaySteam.h"
 #import "PlaySteamMenu.h"
+#import "PlaySound.h"
 #import "PlaySwitches.h"
 #import "ShackDrive.h"
 #import "ShackGameLaunch.h"
@@ -762,6 +763,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     BOOL audio = [session setCategory:AVAudioSessionCategoryPlayback mode:AVAudioSessionModeDefault
                               options:AVAudioSessionCategoryOptionMixWithOthers error:&error] && [session setActive:YES error:&error];
     note(@"audio session (playback, mix with others): %@", audio ? @"active" : error.localizedDescription);
+    PlaySoundFollow(^(NSString *line) { note(@"%@", line); });
     // <App Group>/LocalGames/<Name>. Its Stop is in MacShack, so Play must go on behind it, also with a program that is silent.
     BOOL isLocal = isLocalGame(query);
     if (isLocal) {
@@ -1086,6 +1088,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         PlayDisplayStart(PlayOverlay.controller, ^(UIView *view) { noteDisplay(view); showMacGameOn(view); [PlayOverlay screenChanged:view]; });
     });
     keepRunning();
+    PlaySoundFollow(^(NSString *line) { note(@"%@", line); });
     waitForGameMode();
     MadeiraEngineReleasePoolSpace();   // no Madeira pool will come: the space is the game's
     BOOL met = meetMacShack();
