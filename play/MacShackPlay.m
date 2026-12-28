@@ -774,8 +774,9 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     }
     BOOL met = meetMacShack();
     // iOS lays out each process anew, and one in five leaves no large piece for the engine's code: a second one likely does.
-    if (met && !query[@"again"] && query[@"compat"].length && MadeiraEnginePoolSpaceIsShort(exe)) {
-        note(@"too little address space in one piece for the engine's code: Play starts once more");
+    NSString *shortOf = query[@"compat"].length ? MadeiraEnginePoolSpaceIsShort(exe) : nil;
+    if (shortOf) note(@"too little address space in one piece for the engine's code (%@)%@", shortOf, met && !query[@"again"] ? @": Play starts once more" : @"");
+    if (met && !query[@"again"] && shortOf) {
         reportExit(ShackPlayAgain);
         backToMacShack();
         return;

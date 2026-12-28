@@ -65,7 +65,8 @@ BOOL MadeiraEngineStaysBlack(void);
 // Call first in main(): holds the low address space the engine's JIT pool needs until MadeiraEngineRun asks for the pool.
 void MadeiraEngineHoldPoolSpace(void);
 // Whether it could hold too little for a big game. `exe`: one fixed at its link base needs its own range and a small pool.
-BOOL MadeiraEnginePoolSpaceIsShort(NSString *exe);
+// What it got then; nil: enough.
+NSString *_Nullable MadeiraEnginePoolSpaceIsShort(NSString *exe);
 // A Mac game in this process instead (no Madeira pool will come): the space held at launch is the game's.
 void MadeiraEngineReleasePoolSpace(void);
 

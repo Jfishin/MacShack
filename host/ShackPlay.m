@@ -99,6 +99,7 @@ static void finish(int status) {
 }
 
 static void openPlay(NSURL *play, int stepsLeft, unsigned start);
+static BOOL g_settle;    // the next link waits a moment longer (openPlay)
 static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
     switch (request->kind) {
         case ShackPlayHello:
@@ -135,6 +136,7 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
                 NSURL *link = g_link.URL;
                 g_link = nil;
                 g_met = g_opened = g_returned = NO;      // the second run has a report of its own
+                g_settle = YES;
                 if (atomic_load(&g_state) != UIApplicationStateBackground) g_awayAt = 0;
                 openPlay(link, 100, g_starts);
                 break;
@@ -221,6 +223,13 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
     }
     if (atomic_load(&g_state) != UIApplicationStateActive) {   // only the app in front may open another: once the player is back
         if (g_running && start == g_starts) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 250 * NSEC_PER_MSEC), g_queue, ^{ openPlay(play, stepsLeft, start); });
+        return;
+    }
+    // Right after the last process ended, iOS took the link, said "ok" and started nothing: the home screen (iPad, 2026-12-28, 0.3 s
+    // after MacShack was back in front).
+    if (g_settle) {
+        g_settle = NO;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 1500 * NSEC_PER_MSEC), g_queue, ^{ if (g_running && start == g_starts) openPlay(play, stepsLeft, start); });
         return;
     }
     dispatch_async(dispatch_get_main_queue(), ^{

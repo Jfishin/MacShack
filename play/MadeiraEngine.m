@@ -29,7 +29,8 @@
 // fail.
 // That hole ends at the shared cache (0x180000000), and whatever Play maps before the engine starts can split it: on the
 // iPad, 1 in ~5 launches had no 896 MB piece left (the script's "RX allocation failed: E53"). So main() holds the space
-// (1 GB if it can, for slack against maps made while the debugger attaches) and preparePool gives it back just before
+// (1.2 GB if it can: slack against maps made while the debugger attaches, and the 587 MB from 0x140000000 that Onimusha: Way of the
+// Sword needs) and preparePool gives it back just before
 // the debugger picks RX, first fit, from the lowest free hole.
 // malloc's first regions can land inside the hole before main (iPhone, Hi-Fi Rush: 8 MB at 0x143d00000, two 685 MB
 // pieces left), so the hold takes the largest piece down to 544 MB, and a pool asked for more than was held gets that less
@@ -137,8 +138,27 @@ static vm_address_t gHeld;
 static vm_size_t gHeldSize;
 static char gInTheWay[600];   // what was in the hole at launch, when less than 1 GB could be held
 
+// What is mapped between two addresses: address, size, tag, the image it belongs to.
+static void listMaps(vm_address_t a, vm_address_t end, char *to, size_t room) {
+    vm_size_t size;
+    natural_t depth = 0;
+    vm_region_submap_info_data_64_t info;
+    mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
+    size_t used = 0;
+    while (used < room - 80 && a < end &&
+           vm_region_recurse_64(mach_task_self(), &a, &size, &depth, (vm_region_recurse_info_t)&info, &count) == KERN_SUCCESS && a < end) {
+        Dl_info image = { 0 };
+        dladdr((const void *)a, &image);
+        const char *name = image.dli_fname ? strrchr(image.dli_fname, '/') : NULL;
+        used += snprintf(to + used, room - used, " 0x%lx+%lu MB tag %u%s%s;", (unsigned long)a,
+                         (unsigned long)(size >> 20), info.user_tag, name ? " " : "", name ? name + 1 : "");
+        a += size;
+        count = VM_REGION_SUBMAP_INFO_COUNT_64;
+    }
+}
+
 void MadeiraEngineHoldPoolSpace(void) {
-    for (vm_size_t size = 1024u << 20; size >= (544u << 20) && !gHeld; size -= 16u << 20)
+    for (vm_size_t size = 1232u << 20; size >= (544u << 20) && !gHeld; size -= 16u << 20)
         for (vm_address_t a = 0x119000000; a + size <= 0x180000000; a += 16u << 20) {
             vm_address_t at = a;   // FIXED: fails, never moves or replaces, where something already is
             if (vm_allocate(mach_task_self(), &at, size, VM_FLAGS_FIXED) == KERN_SUCCESS) { gHeld = at; gHeldSize = size; break; }
@@ -152,24 +172,7 @@ void MadeiraEngineHoldPoolSpace(void) {
     // join the space when it is given back, and RX would start below 0x119000000 (seen on the iPad: rx 0x1180e0000).
     vm_address_t fence = gHeld - vm_page_size;
     if (gHeld) vm_allocate(mach_task_self(), &fence, vm_page_size, VM_FLAGS_FIXED);
-    // Not all of it: what is in the way, for preparePool's report (address, size, tag, the image it belongs to).
-    vm_address_t a = 0x119000000;
-    vm_size_t size;
-    natural_t depth = 0;
-    vm_region_submap_info_data_64_t info;
-    mach_msg_type_number_t count = VM_REGION_SUBMAP_INFO_COUNT_64;
-    size_t used = 0;
-    while (gHeldSize < (1024u << 20) && used < sizeof gInTheWay - 80 && a < 0x180000000 &&
-           vm_region_recurse_64(mach_task_self(), &a, &size, &depth, (vm_region_recurse_info_t)&info, &count) == KERN_SUCCESS &&
-           a < 0x180000000) {
-        Dl_info image = { 0 };
-        dladdr((const void *)a, &image);
-        const char *name = image.dli_fname ? strrchr(image.dli_fname, '/') : NULL;
-        used += snprintf(gInTheWay + used, sizeof gInTheWay - used, " 0x%lx+%lu MB tag %u%s%s;", (unsigned long)a,
-                         (unsigned long)(size >> 20), info.user_tag, name ? " " : "", name ? name + 1 : "");
-        a += size;
-        count = VM_REGION_SUBMAP_INFO_COUNT_64;
-    }
+    if (gHeldSize < (1024u << 20)) listMaps(0x119000000, 0x180000000, gInTheWay, sizeof gInTheWay);   // for preparePool's report
 }
 
 static BOOL isFree(vm_address_t from, vm_address_t to) {
@@ -180,12 +183,16 @@ static BOOL isFree(vm_address_t from, vm_address_t to) {
     return YES;
 }
 
-BOOL MadeiraEnginePoolSpaceIsShort(NSString *exe) {
+NSString *MadeiraEnginePoolSpaceIsShort(NSString *exe) {
     vm_address_t image; vm_size_t size;
-    if (!FixedImageRange(exe, &image, &size)) return ShackPlayPoolIsShort(gHeldSize >> 20);
-    // Its own range: what is outside the held space must be free too (Onimusha: Way of the Sword takes 587 MB from 0x140000000).
+    NSString *held = [NSString stringWithFormat:@"held %lu MB at 0x%lx", (unsigned long)(gHeldSize >> 20), (unsigned long)gHeld];
+    if (!FixedImageRange(exe, &image, &size)) return ShackPlayPoolIsShort(gHeldSize >> 20) ? held : nil;
+    // Its own range: what is outside the held space must be free too.
     vm_address_t end = image + size, heldEnd = gHeld + gHeldSize;
-    return !ShackPlayPoolFitsBeside(gHeld, gHeldSize, image, size) || !isFree(image, MIN(end, gHeld)) || !isFree(MAX(image, heldEnd), end);
+    if (ShackPlayPoolFitsBeside(gHeld, gHeldSize, image, size) && isFree(image, MIN(end, gHeld)) && isFree(MAX(image, heldEnd), end)) return nil;
+    char maps[600] = "";
+    if (heldEnd < end) listMaps(MAX(image, heldEnd), end, maps, sizeof maps);
+    return [held stringByAppendingFormat:@"; the program needs 0x%lx+0x%lx; above what is held:%s", (unsigned long)image, (unsigned long)size, maps];
 }
 
 void MadeiraEngineReleasePoolSpace(void) {   // the fence page stays: it is one page
