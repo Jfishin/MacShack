@@ -20,6 +20,11 @@ BOOL ShackPlayPoolFitsBeside(uintptr_t held, size_t heldSize, uintptr_t image, s
     const size_t pool = 512u << 20;
     return heldSize && (held + pool <= image || image + imageSize + pool <= held + heldSize);
 }
+BOOL ShackPlayImageIsBig(size_t imageSize) { return imageSize > 128u << 20; }   // Madeira's own line between the two
+size_t ShackPlayPoolBesideMB(uintptr_t held, uintptr_t image, size_t imageSize) {
+    if (!ShackPlayImageIsBig(imageSize) || !held || held >= image) return 512;
+    return MAX(512, ShackPlayPoolMB(896, (image - held) >> 20));
+}
 
 static NSString *screenMemory(NSString *folder) { return [folder stringByAppendingPathComponent:@"macshack-screen.txt"]; }
 void ShackPlayRememberScreen(NSString *screen, NSString *folder) {

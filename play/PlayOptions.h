@@ -62,5 +62,8 @@ size_t ShackPlayPoolMB(size_t wanted, size_t held);
 BOOL ShackPlayPoolIsShort(size_t held);
 // Whether the space held leaves 512 MB for the pool beside a program that loads only at `image`.
 BOOL ShackPlayPoolFitsBeside(uintptr_t held, size_t heldSize, uintptr_t image, size_t imageSize);
+// The pool's MB beside such a program: 512, or for a big one (ShackPlayImageIsBig) up to 896 of what is free from `held` to `image`.
+size_t ShackPlayPoolBesideMB(uintptr_t held, uintptr_t image, size_t imageSize);
+BOOL ShackPlayImageIsBig(size_t imageSize);
 
 NS_ASSUME_NONNULL_END

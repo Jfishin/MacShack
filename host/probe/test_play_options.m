@@ -94,6 +94,11 @@ int main(void) {
     CHECK(ShackPlayPoolFitsBeside(0x119000000, 1024u << 20, 0x140000000, 0x249f0000) && ShackPlayPoolFitsBeside(0x11d000000, 1024u << 20, 0x140000000, 0x249f0000));
     CHECK(!ShackPlayPoolFitsBeside(0x129000000, 1024u << 20, 0x140000000, 0x249f0000) && ShackPlayPoolFitsBeside(0x129000000, 1024u << 20, 0x140000000, 16u << 20));
     CHECK(!ShackPlayPoolFitsBeside(0, 0, 0x140000000, 16u << 20) && !ShackPlayPoolFitsBeside(0x131000000, 640u << 20, 0x140000000, 16u << 20));
+    // Its pool: all that is free below a big one, less the slack; Advent NEON's stays 512.
+    CHECK(ShackPlayPoolBesideMB(0x119000000, 0x140000000, 0x249f0000) == 592 && ShackPlayPoolBesideMB(0x11d000000, 0x140000000, 0x249f0000) == 528);
+    CHECK(ShackPlayPoolBesideMB(0x119000000, 0x140000000, 16u << 20) == 512 && ShackPlayPoolBesideMB(0x120000000, 0x140000000, 0x249f0000) == 512);
+    CHECK(ShackPlayPoolBesideMB(0, 0x140000000, 0x249f0000) == 512 && ShackPlayPoolBesideMB(0x141000000, 0x140000000, 0x249f0000) == 512);
+    CHECK(ShackPlayPoolBesideMB(0x119000000, 0x170000000, 0x9000000) == 896);
     CHECK(ShackPlayPoolIsShort(0) && ShackPlayPoolIsShort(640) && ShackPlayPoolIsShort(832) && !ShackPlayPoolIsShort(928) && !ShackPlayPoolIsShort(1024));
 
     // A game on an external drive is told of less video memory, unless its options name a size.

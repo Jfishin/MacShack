@@ -41,7 +41,10 @@
 // (~0x16b000000), so no 896 MB piece lies beside that address: such a game gets a 512 MB pool, and Play holds its image
 // range from before the pool is picked until the engine maps the game there (imageMap): the engine's libraries, which
 // dyld puts in the lowest gap above the pool, and macshack-launch.exe and steam.exe, which link there too, go elsewhere.
-// ponytail: 512 MB fits below 0x140000000 with slack; a fixed-base game that outgrows it needs the largest free piece.
+// 512 MB ran out in Onimusha: Way of the Sword (iPad, 2026-12-28: "JIT pool exhausted", closed after its first frame). A big one
+// gets all that is free below it (592 MB as a rule), and its plain x64 DLLs run from where they are loaded, as its .exe does,
+// instead of from copies in the pool (MADEIRA_X64_IMAGE_NOCOPY, Madeira's own advice for such games).
+// ponytail: only the piece below 0x140000000; one that outgrows it too needs Madeira's split pool.
 static BOOL FixedImageRange(NSString *path, vm_address_t *base, vm_size_t *size) {
     NSData *d = path ? [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:NULL] : nil;
     const uint8_t *b = d.bytes;
@@ -495,7 +498,8 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     int screenW = screen.count == 2 ? screen[0].intValue : 960, screenH = screen.count == 2 ? screen[1].intValue : 540;
     vm_address_t image = 0; vm_size_t imageSize = 0;
     if (!FixedImageRange(request[@"gameExe"], &image, &imageSize)) imageSize = 0;
-    size_t jitMB = [request[@"jitMB"] unsignedLongValue] ?: imageSize ? 512 : (game ? 896 : 384);   // Madeira's sizes: games, test programs
+    size_t jitMB = [request[@"jitMB"] unsignedLongValue] ?: imageSize ? ShackPlayPoolBesideMB(gHeld, image, imageSize) : (game ? 896 : 384);   // Madeira's sizes: games, test programs
+    if (imageSize && ShackPlayImageIsBig(imageSize)) setenv("MADEIRA_X64_IMAGE_NOCOPY", "1", 0);
     NSString *pool = preparePool(jitMB, image, imageSize);
     [o appendFormat:@"engine: %@\n", pool];
     if (!getenv("WINE_IOS_JIT_RX")) return o;
