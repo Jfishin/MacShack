@@ -52,7 +52,7 @@ Every 10 s the host logs `mem available … N drawables in 10 s`, and once a min
 | Frames present (pacing lines) but the screen is black | The game is half-loaded. Find the first exception after the load starts (Unity: `Ups! There was an unhandled exception`, Steamworks errors). A managed exception inside a coroutine is silent |
 | `SteamAPI_Init() failed; ipcserver init failed` | Valve's library ran with no Steam client behind it: the game was started from Local Games. Start it from Big Picture (see "Steam inside the game") |
 | Black boot, rendering fine, no `pacing` line (Unity) | Known open issue: rotate the phone |
-| Killed for memory | `mem available` line; texture quality settings; the per-game **Memory swap** toggle (off by default, costs frame rate) |
+| Killed for memory | `mem available` line; texture quality settings; Local Games' **Memory swap** toggle (off by default, costs frame rate) |
 | Low fps | `--shack-watch` stacks, `--shack-gputrace`, and for Intel games `OCERZ_PERFSTAT=1` (prints a table of interpreted x86 ops every 15 s) |
 | `[ShackTrapJIT] unhandled instruction` | A store the trap decoder does not replay (`host/ShackTrapJIT.c`) |
 | A Windows game stays black without a frame, on both engines; `[jumbo-limits] … size=0x… st=0xc0000017` in MacShack Play's `Documents/madeira-log.txt` | The engine could not give it that much address space in one piece. Unreal Engine 5.8 and later wants 48 GB (`0xc00000000`): MacShack Play keeps them free for a game with `FMallocBinned3` in its program and, from its next start on, for any game the engine refused them to (`macshack-bigblock` beside its `pfx`). Its report says so (`48 GB block: …`) and has `MACSHACK_BIGBLOCK=1` under `settings:`. In a Steam game's launch options, `MACSHACK_BIGBLOCK=1` or `=0` overrules that. A 32-bit program doesn't start beside such a game (`[wow-window] refused`): the engine wants 12 GB of free addresses for one |
@@ -232,7 +232,7 @@ Where BioShock Remastered stands is in [compat-notes.md](compat-notes.md). What 
   Interactive/<name>`. MacShack does not create these: link them by hand, with relative symlinks (an absolute one
   dangles after every install, because the container UUID changes). It asks for the folder in **HFS style**, so
   `CFURLCopyFileSystemPath` and `CFURLCreateWithFileSystemPath[RelativeToBase]` are hooked in both directions
-  (`host/ShackHooks.m`).
+  (`play/ShackTranslated.m`).
 - **Its crash reporter (PLCrashReporter in QuincyKit) hides AArchX's own crash report.** A guest fault shows up as a
   `plcrash` file write, `thread_get_state ... flavor 7` and `exit(72)`. Add `--shack-env=OCERZ_FAULTLOG=1` and
   `--shack-env=OCERZ_SIGTRACE=1` to see the fault.
@@ -244,7 +244,7 @@ Where BioShock Remastered stands is in [compat-notes.md](compat-notes.md). What 
   pumps its own loop. Engine pieces seen in BioShock: FMOD Ex 4.44 (CoreAudio output and a CD-DA codec), gameswf (Flash
   UI), vpx decode threads (intro movies), `Feral3DWarmer` (shader warm-up), `Swap` (the GL presentation thread).
 - **A function that returns a code address needs a thunk.** OpenAL's `alcGetProcAddress` answered a host arm64 address
-  that the guest jumped to as x86. `host/ShackHooks.m` (`AudioProcThunk`) answers `ocerz_bridge_native_thunk(fn, name,
+  that the guest jumped to as x86. `play/ShackTranslated.m` (`AudioProcThunk`) answers `ocerz_bridge_native_thunk(fn, name,
   notation)` for the names Feral looks up and NULL for the rest; use the same for any other `*GetProcAddress`-style call.
 
 ## Steam inside the game

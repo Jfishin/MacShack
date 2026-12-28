@@ -662,7 +662,7 @@ static void tellDriveGone(int why) {   // any queue, once
             if (!atomic_load(&g_driveBack)) { if (g_quit) g_quit(); else atomic_store(&g_driveBack, true); }      // it still hangs there
             driveMessageRead();
         }]];
-        UIViewController *over = g_view.window.rootViewController;
+        UIViewController *over = PlayOverlay.controller ?: g_view.window.rootViewController;   // a Mac game's window replaces g_view, and its splash covers that
         while (over.presentedViewController) over = over.presentedViewController;
         if (over) [over presentViewController:alert animated:YES completion:nil];
         else driveMessageRead();

@@ -78,7 +78,9 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
             if !want { stop() }
             ask(scene)
             log("mouse on the screen: \(want ? "asked for" : "given up")")
-        } else if want, !captured {
+        } else if want, captured {
+            if unlocked < 4 { unlocked = 0 }   // in a row, not over the whole run
+        } else if want {
             ask(scene)   // a window may have another controller by now
             if w == nil { unlocked += 1; if unlocked == 4 { refused() } }
         }

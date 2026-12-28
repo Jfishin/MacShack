@@ -37,10 +37,13 @@ static void cover(BOOL on) {
     [view addSubview:stack];
     [NSLayoutConstraint activateConstraints:@[[stack.centerXAnchor constraintEqualToAnchor:view.centerXAnchor], [stack.centerYAnchor constraintEqualToAnchor:view.centerYAnchor]]];
     window.hidden = NO;   // shown, never key: Steam keeps keyboard and controller focus
-    // The game may end meanwhile (no Play came up): never left over Steam.
+    // Never left over Steam: the game may end meanwhile (no Play came up), or the player be here while the next Play goes on. That
+    // one says hello about 0.6 s before it takes the screen, hence the 2 s.
     UIWindow *shown = window;
+    __block int here = 0;
     [NSTimer scheduledTimerWithTimeInterval:0.5 repeats:YES block:^(NSTimer *timer) {
-        if (shown == window && !ShackPlayBusy()) cover(NO);
+        here = ShackPlayStartsAgain() || UIApplication.sharedApplication.applicationState == UIApplicationStateBackground ? 0 : here + 1;
+        if (shown == window && (here > 4 || !ShackPlayBusy())) cover(NO);
         if (shown != window) [timer invalidate];
     }];
 }

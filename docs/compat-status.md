@@ -24,28 +24,28 @@ Terraria · Truckful · TUNIC · Valheim · Vampire Crawlers · Voxatron
 
 **Intel (AArchX, needs JIT)**
 
-Akane · BioShock Remastered · Blasphemous · BotVice · Celeste · Cuphead · Cyber Shadow · Gravity Circuit · Hades ·
+Akane · Aragami · Batman: Arkham Asylum · BioShock Remastered · Blasphemous · BotVice · Celeste · Cuphead · Cyber Shadow · Gravity Circuit · Hades ·
 Pepper Grinder · Shovel Knight · Titan Souls
 
 **Windows (MacShack Play)**
 
-Advent NEON · Alan Wake · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 ·
+Advent NEON · Afterimage · Alan Wake · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 ·
 Death's Door · Decline's Drops · Furi · Go Mecha Ball · Goobies 2 · Have a Nice Death · HoloCure · Hyperballin Alpha ·
-Kami Quest · Lunistice · Megabonk · Midnight Fight Express · MOTORSLICE · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
+Kami Quest · Lunistice · Megabonk · Midnight Fight Express · MOTORSLICE · Mr Records Demo · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
 Ninja Gaiden: Ragebound · over the hill · Penny's Big Breakaway · Pizzapocalypse 2 · Queen's Domain · Ravenswatch ·
 Remnant: From the Ashes · SHINOBI: Art of Vengeance · Spark 2 · Thymesia · Toree 3D · Victory Heat Rally · Voidigo ·
 Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
 
 ## Games that need help
 
-They start but are not right yet; the [notes](compat-notes.md) say what was seen.
+They start but are not right yet; the [notes](compat-notes.md) say what was seen in most of them.
 
-- Intel (AArchX): Aragami · CrossCode · Muck · Subnautica
+- Intel (AArchX): Subnautica
 - Windows: CONTROL Resonant · Faeland · FUMES · Hi-Fi Rush · Onimusha: Way of the Sword · Outer Wilds
 
 ## Games that don't run yet
 
-- Mac: Moonstone Island · Sly Cooper (Mac port)
+- Mac: CrossCode · Moonstone Island · Muck · Sly Cooper (Mac port)
 - Windows: KILL KNIGHT · Marvel Cosmic Invasion · Teenage Mutant Ninja Turtles: Shredder's Revenge
 - Kinds of Windows programs that can't run: [the list](windows-games.md#your-own-windows-games)
 

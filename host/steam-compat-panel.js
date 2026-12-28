@@ -106,7 +106,7 @@ function (e, jsx, c, facts) {
     ].filter(Boolean)}, "compatibility"),
     jsx.jsxs(c.XY, {label: "MacShack Play: controls", children: [
       flip("MADEIRA_DINPUT_PAD", "Controller as DirectInput",
-           "Also shows the controller to the game as a DirectInput pad. For games that do not react to a controller."),
+           "Also shows the controller to the game as a DirectInput pad. For older games that do not see an Xbox controller."),
     ]}, "controls"),
   ]});
 }

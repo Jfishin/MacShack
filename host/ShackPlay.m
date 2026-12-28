@@ -221,6 +221,7 @@ void ShackPlayRequestQuit(void) {
 // ponytail: waits up to 10 s in 100 ms steps; a Play process still there then gets no link (it would ignore it) and
 // the program ends with EBUSY instead of waiting forever.
 static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
+    if (g_again && start == g_starts && atomic_load(&g_quit)) { finish(0); return; }   // stopped between two starts
     if (g_alive && stepsLeft > 0) {
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 100 * NSEC_PER_MSEC), g_queue, ^{ openPlay(play, stepsLeft - 1, start); });
         return;
@@ -257,10 +258,11 @@ static void openPlay(NSURL *play, int stepsLeft, unsigned start) {   // g_queue
                 note(@"open %@: %@", ShackMaskedURL(play), ok ? @"ok" : @"FAILED (MacShack Play not installed?)");
                 if (!ok) { ShackGameNotStarted(ShackPlayMissing); finish(ENOENT); return; }
                 g_opened = YES;
+                int again = g_again;
                 // A Play that never says hello (it did not start, or its signature expired): the program ends, so later
                 // ones are not refused until MacShack restarts.
                 dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 30 * NSEC_PER_SEC), g_queue, ^{
-                    if (start != g_starts || g_met || !g_running) return;
+                    if (start != g_starts || again != g_again || g_met || !g_running) return;
                     note(@"MacShack Play did not say hello within 30 s: the program ends");
                     finish(ETIMEDOUT);
                 });
@@ -382,7 +384,8 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
         url.queryItems = items;
         g_link = url;
         g_again = 0;
-        g_between = g_settled = NO;
+        g_between = NO;
+        g_settled = ![mode isEqualToString:@"run"];   // only a Windows game starts again
         openPlay(url.URL, 100, start);
     });
 }

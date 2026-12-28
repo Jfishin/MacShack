@@ -22,8 +22,8 @@ MacShack is source only for now: you build it on a Mac and install it with your 
   Xcode once.
 - On iPad, Full Screen Apps (Settings > Multitasking & Gestures) for mouse look: on Windowed Apps, iPadOS does not lock
   the pointer, so the cursor stays and the camera stops at the screen's edge (the app switcher and back is a stopgap).
-- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN), turned on. Games that need JIT (Unity Mono, Intel and Windows
-  games) start only while it is on. It is no longer in the App Store: if you had it before, download it again from your
+- [LocalDevVPN](https://github.com/jkcoxson/LocalDevVPN), turned on. Games that need JIT (Unity Mono, .NET, Intel and
+  Windows games) start only while it is on. It is no longer in the App Store: if you had it before, download it again from your
   purchases; if not, build it from its source, which takes a paid developer account.
 - Free space: Steam is a 410 MB download and its setup needs 3 GB free. Windows games are another 620 MB download; they
   need 3 GB free while they are set up and take about 2 GB after that. Plus your games.
@@ -86,6 +86,6 @@ git submodule update --init --force && git submodule foreach 'git clean -fd'
 ```
 
 The second line takes MacShack's patches out of the projects in `vendor/`, so go on with "Build and install" from its
-second line, `xcodegen generate` included. Install both apps over the old ones: games, saves and settings stay. Then open
-**Settings > Windows Games** in MacShack, which has an **Update** button when this version brings a newer engine. Heroic
+second line, `xcodegen generate` included. Install both apps over the old ones: games, saves and settings stay. Then, before
+you start Steam, open **Settings > Windows Games** in MacShack, which has an **Update** button when this version brings a newer engine. Heroic
 asks to be set up again when it needs a newer kit; its games and sign-ins stay.

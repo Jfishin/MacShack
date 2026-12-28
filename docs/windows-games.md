@@ -48,7 +48,7 @@ Local Games at the top of **Compatibility**.
 
 Some settings belong to one engine and show only with it. MetalFX upscaling, frame generation and "Report an NVIDIA GPU" are
 DXMT's. **DLSS through MetalFX** is D3DMetal's: a game with DLSS sees an NVIDIA card, you turn DLSS on in the game, and Apple's
-MetalFX does the work. It is new: so far it is confirmed in one game, [over the hill](compat-notes.md#windows-games-macshack-play), on an iPad Pro.
+MetalFX does the work. It is new: so far it was seen in [over the hill and, with graphics errors, CONTROL Resonant](compat-notes.md#windows-games-macshack-play), on an iPad Pro.
 
 ## Your own Windows games
 

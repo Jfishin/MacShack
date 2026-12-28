@@ -13,7 +13,7 @@ The device becomes what you play with. The bar at its top picks:
 - **Mouse & Keyboard**: a trackpad above a whole keyboard. Slide to move the pointer, tap to click, tap and hold to drag, use two
   fingers to scroll and a two-finger tap for a right click. Keys and the two buttons can be held, several at once; Shift,
   Ctrl, Alt and ⌘ stay on for the next key.
-- **Pointer**: its shape, size and color, or a picture of your own, and the [control layout](controls.md#control-layouts). The pointer is in MacShack's
+- The **pointer button**: its shape, size and color, or a picture of your own, and the [control layout](controls.md#control-layouts). The pointer is in MacShack's
   Settings too.
 
 What you pick stays for Steam's menu and the next game. A hardware keyboard works in both. A real mouse or trackpad works that

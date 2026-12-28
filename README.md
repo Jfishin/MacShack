@@ -26,7 +26,7 @@ software: you bring your games, and your device downloads Steam from Valve.
 | **Controls** | Any controller, keyboard or mouse, or on-screen controls you can rearrange. [Controls](docs/controls.md) |
 | **Desktop** | Pin games and start them with a double tap, without Big Picture. [The desktop](docs/desktop.md) |
 
-Does your game run? [See every game tried so far](docs/compat-status.md).
+Does your game run? [See the games tried so far](docs/compat-status.md).
 
 ## Screenshots
 
@@ -65,7 +65,7 @@ Does your game run? [See every game tried so far](docs/compat-status.md).
 ## Good to know
 
 - **Free Apple accounts:** apps stop opening after 7 days, until you install them again. With a paid account it is a year.
-- **A helper app:** Intel games, Windows games and Mac games made with Unity's Mono need LocalDevVPN switched on when they start.
+- **A helper app:** Intel games, Windows games and Mac games made with Unity's Mono or .NET need LocalDevVPN switched on when they start.
 - **Windows games** run on [Madeira](https://github.com/willfaust/Madeira) by Will Faust, so what runs depends on Madeira.
   Fixes for games belong there, where everyone who uses it gets them. [If a game doesn't run](docs/windows-games.md#if-a-game-doesnt-run)
 
@@ -76,7 +76,7 @@ works, with limits. You need:
 
 - a Mac with Xcode 27 or newer
 - an iPhone or iPad on iOS 26 or later, with Developer Mode on
-- LocalDevVPN on the device, for Intel games, Windows games and Mac games made with Unity's Mono
+- LocalDevVPN on the device, for Intel games, Windows games and Mac games made with Unity's Mono or .NET
 
 Follow the [build and install guide](docs/building.md). MacShack walks you through the rest on its
 [first run](docs/using-macshack.md#first-run).

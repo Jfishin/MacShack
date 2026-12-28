@@ -62,5 +62,5 @@ its games from its next start.
   Steam was started again.
 - iPadOS can drop a drive by itself when a big game leaves little memory free. MacShack Play tells you: unplug the drive, plug it in
   again and restart the game. Windows games on a drive are told to use 2 GB for graphics at most, and 1 GB once that has happened to them
-  (**Properties > Compatibility > Graphics memory** changes it).
+  (**Graphics memory** in [its settings](windows-games.md#settings) changes it).
   If it still happens, lower the game's texture quality, or install the game on your device: some need too much memory to run from a drive.

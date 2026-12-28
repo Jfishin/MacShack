@@ -417,9 +417,6 @@ static NSString *TranslationOf(NSString *main) {   // the Intel architecture AAr
     return HasArm64(main) ? nil : HasSlice(main, CPU_TYPE_X86_64, -1) ? @"x86_64" : HasSlice(main, CPU_TYPE_I386, -1) ? @"i386" : nil;
 }
 
-// A game prepared where its data already is (Steam's library, the App Group's Games): its arm64 code goes into
-// root/<generation>, signed with identifier, and is reused while VerifiedCode accepts it. An Intel game's code root is its
-// own folder (it runs under AArchX). place: what names a game on the external drive, instead of its path.
 // Files macOS stores compressed (App Store games). iPadOS 27.2 reads some of them on a drive whole, and fails with EINVAL in others,
 // at the same few 64 KB blocks however they are read, with their compressed data hidden (Palworld: 23 of 57, 2026-12-27). So
 // nothing on the device can help: before the game is prepared each is read once, and the player told.
@@ -444,6 +441,9 @@ static BOOL CompressedFilesReadable(NSString *appPath, NSError **error) {
     }
     return YES;
 }
+// A game prepared where its data already is (Steam's library, the App Group's Games): its arm64 code goes into
+// root/<generation>, signed with identifier, and is reused while VerifiedCode accepts it. An Intel game's code root is its
+// own folder (it runs under AArchX). place: what names a game on the external drive, instead of its path.
 static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *place, NSString *root, NSString *identifier, NSError **error) {
     if (!SafeComponent(name)) return InstallFail(error, @"Invalid game name.");
     if (!RecoverAt(root, name, error)) return nil;

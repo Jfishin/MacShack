@@ -30,7 +30,7 @@ screen, then shows only flat colour on both engines.
 
 Amazon, from Heroic (12-13, iPad Pro M5): sign-in works and the library shows; installs show Heroic's
 progress. Afterimage (Amazon, Windows 64-bit) installs and plays. Twinkle Star Sprites (Amazon, Windows 32-bit) installs,
-then MacShack Play stopped about 16 s in on Madeira 0.2.0; not retried on 0.3.4, which runs 32-bit games (table below).
+then MacShack Play stopped about 16 s in on Madeira 0.2.0; not retried since; Madeira runs 32-bit games now (table below).
 Amazon's SDK variables are set for the game (`play/PlaySetup.h`; not yet tried with a game that uses them); Afterimage does
 not use the SDK.
 
@@ -113,11 +113,11 @@ in Madeira's iOS JIT pool with ARM64 rules (the pool likely counts as ARM64EC co
 128 times. Any game that reads its own stack is affected (Unity's log stack traces are missing too). Fixing it means
 the engine's EC-code check or its stack walk: a patch like `patchDenormalFlush`, a rebuilt piece, or a report upstream.
 
-Not right on the iPad Pro M5 with Madeira 0.2.0, not retested on 0.3.4, from the engine's log of each run:
+Not right on the iPad Pro M5 with Madeira 0.2.0, not retested since, from the engine's log of each run:
 
 | Game | Build | Seen | Lead |
 |---|---|---|---|
-| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0, and 0.3.4 runs 32-bit games. |
+| Twinkle Star Sprites (Amazon, from Heroic) | 32-bit Windows | Stops about 16 s in (12-13) | Retest: this was Madeira 0.2.0; newer ones run 32-bit games. |
 | Outer Wilds | Unity 2019.4 Mono, 64-bit | Main menu at 60 fps, three starts in a row (11-14); its 3D backdrop is black; not played further | Two fixes in Play (`MadeiraEngine.m`). The crash 42 s in: Unity matches the window's monitor against DXGI's outputs to list resolutions, DXMT's default is a private monitor handle, so the game got no modes, took 0 x 0 as its default resolution, applied it, and its bloom asked for a 0 x 0 render texture; Play now turns on `DXMT_WSI_MONITOR_IDENTITY` and `DXMT_WSI_MODE_TABLE` for every game (Megabonk's "?" resolution list is likely the same). The black starts: `steam_api64.dll` links at 0x180000000 and the engine puts it just below, where DXMT's Metal buffers had filled the space by then (`[va-scan] FAILED`, STATUS_NO_MEMORY, `[holes<64G] free=1 MB`); Play now holds 128 MB there from launch and gives pieces to the engine as it maps them. Open: everything but the UI draws black (the logos, the menu's backdrop), with no error from Unity or DXMT and 31 render passes a frame. Not it: compute shaders (`-force-feature-level-10-1`), GPU skinning, `DXMT_CLEAR_DISCARD_STORE`, `DXMT_QUERY_SETTLE_EMPTY`; min/max are already NaN-safe in 0.2.0. Next: a frame capture (`MTL_CAPTURE_ENABLED=1 DXMT_CAPTURE_EXECUTABLE=OuterWilds.exe DXMT_CAPTURE_FRAME=<n>`) read in Xcode |
 | Faeland | Unity Mono, 64-bit | 172 frames (the logo), then ends with an access violation (11-14) | A thread in UnityPlayer.dll reads an unmapped address with a 1920-wide buffer in its registers, right after the logo: looks like the intro video. Not confirmed |
 

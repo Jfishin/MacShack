@@ -42,11 +42,11 @@ choose, and while it runs its menu has **Stop**. Add a newer version with **Repl
 
 ## Per-game settings
 
-A Mac game has a frame-rate cap, render scale, resolution, memory swap, the Metal HUD and launch options. The cap is in
+Hold a Mac game in Local Games for its frame-rate cap, resolution, memory swap and the Metal HUD. The cap is in
 [the in-game menu](controls.md#the-in-game-menu) too. A Windows game's settings are [in Steam, Heroic or Local
 Games](windows-games.md#settings).
 
-A Mac game started from Steam also takes them in its Steam launch options, for that run:
+A Mac game started from Steam takes these in its Steam launch options:
 
 ```
 SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1
