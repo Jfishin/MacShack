@@ -677,14 +677,9 @@ static void *shack_mmap(void *addr, size_t len, int prot, int flags, int fd, off
     void *pool = ShackTrapJITMmap(addr, len, prot, flags, fd, off);   // stock Mono, CoreCLR: code comes from the JIT pool
     if (pool) return pool;
     if (flags & MAP_JIT) {
-        // Coherent GT, the WebKit that draws Control's menus: refused, as iOS does, its JavaScript runs in the interpreter;
-        // given memory, it compiles into it and dies at the first call (2026-12-27).
         Dl_info caller;
-        if (dladdr(__builtin_return_address(0), &caller) && caller.dli_fname && strstr(caller.dli_fname, "libCoherentGT")) {
-            fprintf(stderr, "[MacShack] Coherent GT: no JIT memory (%zu MB asked), its JavaScript is interpreted\n", len >> 20);
-            errno = EPERM;
-            return MAP_FAILED;
-        }
+        if (isGuestCaller(__builtin_return_address(0)) && dladdr(__builtin_return_address(0), &caller) && caller.dli_fname)
+            fprintf(stderr, "[MacShack] JIT memory asked by %s (%zu KB): it can be written, not run\n", strrchr(caller.dli_fname, '/') ?: caller.dli_fname, len >> 10);
         flags &= ~MAP_JIT; prot &= ~PROT_EXEC; return orig_mmap(addr, len, prot, flags, fd, off);
     }
     return ShackSwapMmap(addr, len, prot, flags, fd, off, __builtin_return_address(0), orig_mmap);   // ShackSwap.c

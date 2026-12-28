@@ -332,6 +332,13 @@ NSDictionary *ShackGamePrepareProcess(NSDictionary *launch, NSError **error) {
     if (displaySize.length) setenv("SHACK_DISPLAY_SIZE", displaySize.UTF8String, 0);
     // Prime the shim's cached screen metrics on the main thread (MacShack Play has loaded libShackAppKit by now).
     [NSClassFromString(@"NSScreen") valueForKey:@"mainScreen"];   // KVC calls +mainScreen
+    // Coherent GT, the WebKit that draws Control's menus: told by WebKit's own two switches not to compile its JavaScript, it
+    // interprets it, as WebKit does in any iOS app. Else it dies at its first compiled function (2026-12-27).
+    if ([NSFileManager.defaultManager fileExistsAtPath:[appPath stringByAppendingString:@"/Contents/MacOS/libCoherentGTJS.dylib"]]) {
+        setenv("JavaScriptCoreUseJIT", "0", 0);
+        setenv("JSC_useJIT", "false", 0);
+        NSLog(@"[MacShack] Coherent GT: its JavaScript is interpreted");
+    }
     // ponytail: Unreal's convention, keyed on Contents/UE4/<Project>: the project folder beside Engine, named after
     // the executable in Lies of P but not in Stray (Hk_project, Stray-Mac-Shipping). FMacPlatformProcess::BaseDir()
     // needs Contents/UE4/<Project>/Binaries/Mac to exist (it is empty in shipped games, and the Documents copy drops
