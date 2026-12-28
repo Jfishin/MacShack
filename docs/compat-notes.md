@@ -81,7 +81,8 @@ game, 2.6 GB short of the limit. If DLSS is missing there, update the Windows fi
 CONTROL Resonant (Steam, on an external drive, Direct3D 12; 12-27, iPad Pro M5, D3DMetal engine): runs at 32 to 40 fps in the
 first street, with graphics errors. It was played for 17 minutes at 1112x832, with DLSS through MetalFX drawing from 741x555. When
 the camera turns, earlier pictures can stay and add up: copies of the character, growing blocks and glare, gone after a second or
-two. Not tried yet: FSR in place of DLSS in the game's menu, and `D3DM_MTL4=0`, which others need for this game on a Mac.
+two. Other settings in the game's menu and the launch option `D3DM_MTL4=0`, which others need for this game on a Mac, made it only a
+little better.
 With 2 GB of graphics memory iPadOS dropped the drive about a minute in, more than once; with 1 GB, which MacShack sets after such
 a drop, it stayed. The game takes 8.3 to 10.7 GB of memory, so it needs a device with a lot of it.
 
