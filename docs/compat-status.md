@@ -13,7 +13,7 @@ open for a game is in the [notes per game](compat-notes.md).
 Brotato · Control Ultimate Edition · Coromon · Crimson Desert · Cyberpunk 2077 · Dave the Diver · Dome Keeper · Factorio · Fort Solis · Hades II · Lies of P ·
 Mina the Hollower · Nine Sols · Palworld · Resident Evil Village · Skate Story · Stray · TetherGeist
 
-Crimson Desert and Stray are not yet retested from Big Picture (Valve's Steam).
+Crimson Desert is not yet retested from Big Picture (Valve's Steam).
 
 **Apple silicon, needs JIT**
 
