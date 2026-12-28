@@ -45,3 +45,12 @@ KC_NONE(SecKeychainUnlock)
 unsigned long SecKeychainGetTypeID(void) { return 0; }
 unsigned long SecKeychainItemGetTypeID(void) { return 0; }
 unsigned long SecKeychainSearchGetTypeID(void) { return 0; }
+
+// CDSA's calls and the rest of the keychain's access lists, as Apple's old WebCore links them for its <keygen> tag: Control's
+// menus are drawn by Coherent GT, a WebKit. Nobody makes a key there; it only has to load.
+KC_NONE(CSSM_CSP_CreateSignatureContext) KC_NONE(CSSM_CSP_CreateSymmetricContext) KC_NONE(CSSM_DeleteContext) KC_NONE(CSSM_FreeKey)
+KC_NONE(CSSM_GetAPIMemoryFunctions) KC_NONE(CSSM_SignData) KC_NONE(CSSM_UpdateContextAttributes) KC_NONE(CSSM_WrapKey)
+KC_NONE(SecAccessCopySelectedACLList) KC_NONE(SecKeyCreatePair) KC_NONE(SecKeyGetCredentials)
+KC_OUT2(SecKeyGetCSPHandle) KC_OUT2(SecKeyGetCSSMKey) KC_OUT2(SecTrustedApplicationCreateFromPath)
+// Templates for SecAsn1Coder, which iOS does not have either: zeros, a template's end (SecAsn1Template_struct is 24 bytes).
+const uint64_t kSecAsn1AlgorithmIDTemplate[3] = {0}, kSecAsn1SubjectPublicKeyInfoTemplate[3] = {0};
