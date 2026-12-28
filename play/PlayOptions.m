@@ -166,8 +166,17 @@ NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder
     return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
 }
 
-NSString *ShackPlayDriveOptions(NSString *options) {
-    return [options containsString:@"MACSHACK_VRAM="] ? options : [@"MACSHACK_VRAM=2048 " stringByAppendingString:options ?: @""];
+static NSString *const kDropped = @"macshack-drive-dropped.txt";
+NSString *ShackPlayDriveOptions(NSString *options, NSString *folder) {
+    if ([options containsString:@"MACSHACK_VRAM="]) return options;
+    BOOL less = folder && [NSFileManager.defaultManager fileExistsAtPath:[folder stringByAppendingPathComponent:kDropped]];
+    return [less ? @"MACSHACK_VRAM=1024 " : @"MACSHACK_VRAM=2048 " stringByAppendingString:options ?: @""];
+}
+BOOL ShackPlayDriveDropped(NSString *folder) {
+    NSString *file = [folder stringByAppendingPathComponent:kDropped];
+    if (!file || [NSFileManager.defaultManager fileExistsAtPath:file]) return NO;
+    return [@"The external drive was lost while this game ran: MacShack gives it 1 GB of graphics memory, not 2. Delete this file to undo that.\n"
+            writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
 }
 
 void *ShackPlayEngineMap(void *at, size_t size, int protection, int flags, int file, off_t offset) {

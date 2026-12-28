@@ -83,8 +83,8 @@ extension AppModel {
     // Said, and gone again once the drive is back.
     func driveMissing(for game: URL) -> Bool {
         guard isAway(game), let its = drive(of: game), let folder = drives.first(where: { $0.library == its.library }) else { return false }   // not in the list: drive(for:) says so
-        say("The external drive with the folder “\(folder.name)” isn't plugged in. Plug it back in to play “\(displayName(game))”. If it is plugged in, choose the folder again in "
-            + "Settings > External Drive.") { self.isAway(game) && self.error != nil }
+        say("The external drive with the folder “\(folder.name)” isn't plugged in. Plug it back in to play “\(displayName(game))”. If it is plugged in, unplug it first: iPadOS "
+            + "closes a drive when a big game leaves too little memory. If that doesn't help, choose the folder again in Settings > External Drive.") { self.isAway(game) && self.error != nil }
         return true
     }
 

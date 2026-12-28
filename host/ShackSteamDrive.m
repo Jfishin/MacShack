@@ -516,7 +516,7 @@ NSString *ShackSteamDriveResolve(NSString *path, NSString **library, NSString **
         NSString *rest = below(path, one->path);
         if (![rest.lowercaseString hasPrefix:@"/steamapps/common/"] || [rest hasPrefix:[NSString stringWithFormat:@"/steamapps/common/%@/", kSharedFolder]]) continue;
         NSString *root = reopen(one);
-        if (!root) { *why = @"The external drive isn't plugged in. Plug it back in, then start the game again."; return nil; }
+        if (!root) { *why = @"The external drive isn't plugged in. Plug it back in, then start the game again. If it is plugged in, iPadOS has closed it: unplug it first."; return nil; }
         NSString *there = [root stringByAppendingString:rest];
         if (![files() fileExistsAtPath:there]) { *why = [NSString stringWithFormat:@"“%@” isn't on the external drive any more.", path.lastPathComponent]; return nil; }
         *library = one->library;

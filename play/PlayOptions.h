@@ -46,7 +46,10 @@ NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable optio
 // `options` of a game on an external drive: 2048 MB of video memory, unless they name another size. iPadOS reads the drive
 // through a small process of its own (UVFSService), ends that when memory runs low, and the drive is gone until it is plugged in
 // again (iPad, 12-26 and 12-27, with Elta at 7 GB, 3.2 of them graphics). A game on the device has no such process to lose.
-NSString *ShackPlayDriveOptions(NSString *_Nullable options);
+// `folder` is the game's data folder: 1024 once the drive was lost while it ran, which ShackPlayDriveDropped writes down there
+// (NO: it did already, or there is no such folder).
+NSString *ShackPlayDriveOptions(NSString *_Nullable options, NSString *_Nullable folder);
+BOOL ShackPlayDriveDropped(NSString *_Nullable folder);
 
 // mmap for Madeira's engine under a game that needs every address (MACSHACK_BIGBLOCK). At its start the engine keeps 8 GB
 // without access for a web browser's JavaScript engine: those it is refused. Every other request goes to iOS as it is.

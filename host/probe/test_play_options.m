@@ -93,8 +93,15 @@ int main(void) {
     CHECK(ShackPlayPoolIsShort(0) && ShackPlayPoolIsShort(640) && ShackPlayPoolIsShort(832) && !ShackPlayPoolIsShort(928) && !ShackPlayPoolIsShort(1024));
 
     // A game on an external drive is told of less video memory, unless its options name a size.
-    CHECK([ShackPlayDriveOptions(nil) isEqual:@"MACSHACK_VRAM=2048 "] && [ShackPlayDriveOptions(@"A=1") isEqual:@"MACSHACK_VRAM=2048 A=1"]);
-    CHECK([ShackPlayDriveOptions(@"A=1 MACSHACK_VRAM=4096") isEqual:@"A=1 MACSHACK_VRAM=4096"]);
+    CHECK([ShackPlayDriveOptions(nil, nil) isEqual:@"MACSHACK_VRAM=2048 "] && [ShackPlayDriveOptions(@"A=1", nil) isEqual:@"MACSHACK_VRAM=2048 A=1"]);
+    CHECK([ShackPlayDriveOptions(@"A=1 MACSHACK_VRAM=4096", nil) isEqual:@"A=1 MACSHACK_VRAM=4096"]);
+    // And of still less once the drive was lost under it.
+    NSString *lost = [NSTemporaryDirectory() stringByAppendingFormat:@"macshack-lost-%d", getpid()];
+    [NSFileManager.defaultManager createDirectoryAtPath:lost withIntermediateDirectories:YES attributes:nil error:NULL];
+    CHECK([ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=2048 A=1"] && !ShackPlayDriveDropped(nil));
+    CHECK(ShackPlayDriveDropped(lost) && !ShackPlayDriveDropped(lost) && [ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=1024 A=1"]);
+    CHECK([ShackPlayDriveOptions(@"MACSHACK_VRAM=4096", lost) isEqual:@"MACSHACK_VRAM=4096"]);
+    [NSFileManager.defaultManager removeItemAtPath:lost error:NULL];
     NSString *vram = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-vram.cfg"];
     for (NSArray<NSString *> *c in @[@[@"2048", @"vram-mb = 2048\n"], @[@"99", @""], @[@"99999", @""], @[@"lots", @""]]) {
         apply([@"MACSHACK_VRAM=" stringByAppendingString:c[0]], vram);

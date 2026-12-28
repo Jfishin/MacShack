@@ -23,6 +23,7 @@
 #import "ShackVAReport.h"
 #import "ShackWatch.h"
 #import <AVFAudio/AVFAudio.h>
+#import <sys/stat.h>
 #import <dlfcn.h>
 #import <GameController/GameController.h>
 #import <Metal/Metal.h>
@@ -356,7 +357,9 @@ static void jitFailed(NSString *why) {
 
 // Steam's Stop (ShackPlayQuit) and, until the JIT pool is ready, a failed JIT start (ShackPlayJITFailed) reach Play
 // through ping replies.
+static void (^g_quit)(void);   // ends the game that runs
 static void watchForQuit(void (^quit)(void)) {
+    g_quit = quit;
     static dispatch_source_t timer;
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
@@ -629,6 +632,36 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
     };
 }
 
+// iPadOS can close the drive under a big game (ShackPlayDriveOptions), which then hangs or quits without a word: told here. The
+// next start of a Windows game (`compat`, its folder on the device) asks for less.
+static void watchDrive(NSString *path, NSString *compat) {   // g_queue
+    static dispatch_source_t timer;
+    static int away;
+    timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
+    dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
+    dispatch_source_set_event_handler(timer, ^{
+        struct stat info;
+        away = stat(path.fileSystemRepresentation, &info) ? away + 1 : 0;
+        int why = errno;
+        if (away < 2) return;
+        dispatch_source_cancel(timer);
+        BOOL less = ShackPlayDriveDropped(compat);
+        note(@"external drive: gone while the game runs (%s), %llu MB left for the game%@", strerror(why), (unsigned long long)os_proc_available_memory() >> 20,
+             less ? @"; less graphics memory from its next start" : @"");
+        dispatch_async(dispatch_get_main_queue(), ^{
+            NSString *words = [@"Its connection was lost. iPadOS also closes a drive by itself when a big game leaves too little memory. The game can't go on without it.\n\n"
+                               "Unplug the drive, plug it in again and start the game." stringByAppendingString:less ? @" It then gets less graphics memory, unless you chose an amount yourself." : @""];
+            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The external drive is gone" message:words preferredStyle:UIAlertControllerStyleAlert];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Not Now" style:UIAlertActionStyleCancel handler:nil]];
+            [alert addAction:[UIAlertAction actionWithTitle:@"Quit Game" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { if (g_quit) g_quit(); else backToMacShack(); }]];
+            UIViewController *over = g_view.window.rootViewController;
+            while (over.presentedViewController) over = over.presentedViewController;
+            [over presentViewController:alert animated:YES completion:nil];
+        });
+    });
+    dispatch_resume(timer);
+}
+
 // A game on the external drive (query drive): Play's own access to it, before anything reads the game. NO: MacShack is told.
 static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     NSString *library = query[@"drive"];   // ShackDrive.h's id
@@ -639,7 +672,7 @@ static BOOL openDrive(NSDictionary<NSString *, NSString *> *query) {   // g_queu
     NSURL *drive = group ? [ShackDrive openLibrary:library inGroup:group play:YES error:&error] : nil;
     char real[PATH_MAX];
     note(@"external drive: %@%@", drive.path ?: error.localizedDescription, !drive || realpath(drive.fileSystemRepresentation, real) ? @"" : @" (realpath can't follow it)");
-    if (drive) return YES;
+    if (drive) { watchDrive(drive.path, query[@"compat"]); return YES; }
     if (meetMacShack()) reportExit(ENODEV);
     backToMacShack();
     return NO;
@@ -826,7 +859,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0], *options = query[@"options"];
     if (request[@"game"])
         options = ShackPlayOptionsFor(exe, options, compat, room ? [docs stringByAppendingPathComponent:@"madeira-log.txt"] : nil, ^(NSString *line) { note(@"%@", line); });
-    if (request[@"game"] && query[@"drive"].length) options = ShackPlayDriveOptions(options);
+    if (request[@"game"] && query[@"drive"].length) options = ShackPlayDriveOptions(options, compat);
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
     if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
