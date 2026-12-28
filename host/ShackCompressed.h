@@ -3,7 +3,7 @@
 #include <stddef.h>
 #include <sys/stat.h>
 // Files macOS keeps compressed (decmpfs: App Store games, `ditto --hfsCompression`). A Mac reads them like any other; iPadOS
-// lists them on an external drive, gives their first bytes, then fails (Palworld, 2026-12-27).
+// lists them on an external drive, gives their first bytes, then fails at some blocks (Palworld, 2026-12-27).
 #ifdef __cplusplus
 extern "C" {
 #endif

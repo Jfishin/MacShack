@@ -80,12 +80,13 @@ NSString *ShackMirror(NSString *app, NSString *place, NSString *root, BOOL look,
     NSCountedSet<NSString *> *told = [NSCountedSet set];
     uint64_t written = 0;
     NSString *failed = nil;
+    NSUInteger failures = 0;
     for (NSString *file in unpack) @autoreleasepool {
         [NSNotificationCenter.defaultCenter postNotificationName:ShackGamePreparing object:
             [NSString stringWithFormat:@"Unpacking the compressed files of “%@”, the first time only: %@ of %@", title, size(written), size(need)]];
         NSString *from = [app stringByAppendingPathComponent:file], *to = [here stringByAppendingPathComponent:file], *part = [to stringByAppendingString:@".shackpart"];
         [fm createDirectoryAtPath:to.stringByDeletingLastPathComponent withIntermediateDirectories:YES attributes:nil error:NULL];
-        char how[400] = "";
+        char how[1000] = "";
         bool whole = false;
         struct stat s;
         int out = open(part.fileSystemRepresentation, O_CREAT | O_TRUNC | O_RDWR | O_NOFOLLOW, 0644);
@@ -97,16 +98,24 @@ NSString *ShackMirror(NSString *app, NSString *place, NSString *root, BOOL look,
         NSString *way = @(how);
         [told addObject:way];
         if (e || [told countForObject:way] == 1) [ways addObject:[NSString stringWithFormat:@"%@: %@", file, way]];
-        if (e) { [files removeObjectForKey:file]; failed = [NSString stringWithFormat:@"%@: %s", file.lastPathComponent, how[0] ? how : strerror(e)]; break; }
+        if (e) {       // the drive's reader: the log gets every file's answer, in one go. No room here, or the drive gone: the end
+            written += [files[file] longLongValue];
+            [files removeObjectForKey:file];
+            failures++;
+            if (!failed) failed = file.lastPathComponent;
+            if (e == ENOSPC || lstat(from.fileSystemRepresentation, &s)) break;
+            continue;
+        }
         if (whole) [others addObject:file];                                   // this iPadOS reads it: the drive's own will do
         else kept[file] = stampAt(to);
         written += [files[file] longLongValue];
     }
-    gReport = !files.count ? nil : [NSString stringWithFormat:@"%lu files compressed by macOS (%@; %llu say so), %lu unpacked here%@%@", (unsigned long)files.count + !!failed,
+    gReport = !files.count && !failures ? nil : [NSString stringWithFormat:@"%lu files compressed by macOS (%@; %llu say so), %lu unpacked here%@%@", (unsigned long)(files.count + failures),
                size(all), flagged, (unsigned long)kept.count, ways.count ? @"\n  " : @"", [ways componentsJoinedByString:@"\n  "]];
     if (failed) {
         save(NO);       // the next start goes on from here
-        return refuse(error, [NSString stringWithFormat:@"macOS compressed some of its files, and one could not be unpacked (%@).", failed]);
+        return refuse(error, [NSString stringWithFormat:@"macOS compressed some of its files, and iPadOS can't read %lu of them from the drive (%@%@). "
+                              "On the Mac, copy the game with the Terminal's cp -R, which unpacks them, and use that copy.", (unsigned long)failures, failed, failures > 1 ? @", …" : @""]);
     }
 
     // The folder: what came from an earlier look and is no longer needed goes, a file the game wrote stays.

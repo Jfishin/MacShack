@@ -64,6 +64,13 @@ static void make(const char *path, const uint8_t *bytes, size_t size, uint32_t t
     CHECK(!fchflags(fd, UF_COMPRESSED));
     close(fd); free(fork); free(one);
 }
+// A drive that fails at one block, whatever the size asked for; or only when a read begins there.
+static bool gOnlyStart;
+static ssize_t broken(int fd, void *to, size_t n, off_t at) {
+    enum { BAD = 131072 };
+    if (gOnlyStart ? at == BAD : at < BAD + 65536 && at + (off_t)n > BAD) { errno = EINVAL; return -1; }
+    return pread(fd, to, n, at);
+}
 int main(int argc, char **argv) {
     if (argc > 1) { for (int i = 1; i < argc; i++) for (gFirstWay = 0; gFirstWay < 3; gFirstWay++) decodes(argv[i], NULL); printf("%d files the same\n", argc - 1); return 0; }
     char dir[] = "/tmp/shack-compressed.XXXXXX", a[256], b[256], how[256];
@@ -92,6 +99,14 @@ int main(int argc, char **argv) {
             exit(1);
         }
         close(in); close(out);
+        if (sizes[i] > 200000) for (int only = 0; only < 2; only++) {           // a block that fails is got another way
+            gRead = broken; gOnlyStart = only;
+            in = open(a, O_RDONLY); out = scratch();
+            int e = ShackCompressedUnpack(b, out, &whole, how, sizeof how);
+            gRead = pread;
+            if (e || whole || !same(in, out) || !strstr(how, only ? "at 131072; read from 4 KB before" : "at 131072; read mapped")) { fprintf(stderr, "FAIL %d %s\n", e, how); exit(1); }
+            close(in); close(out);
+        }
         const char *ways[] = {"fork", ", attribute", "whole attribute"};
         for (gFirstWay = 0; gFirstWay < 3; gFirstWay++) decodes(b, i == 3 ? "inline" : ways[gFirstWay]);
         unlink(b);

@@ -1,5 +1,5 @@
-// The two ways to a compressed file's bytes on an external drive: smaller reads, then its compressed data (an attribute and
-// the resource fork), unpacked here. The layout is XNU's (bsd/sys/decmpfs.h) and AppleFSCompression's resource forks.
+// The ways to a compressed file's bytes on an external drive: other reads for a block that fails, then its compressed data (an
+// attribute and the resource fork), unpacked here. The layout is XNU's (bsd/sys/decmpfs.h) and AppleFSCompression's resource forks.
 #include "ShackCompressed.h"
 #include <compression.h>
 #include <errno.h>
@@ -9,6 +9,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <mach/mach.h>
+#include <sys/attr.h>
+#include <sys/mman.h>
+#include <sys/mount.h>
 #include <sys/xattr.h>
 #include <unistd.h>
 
@@ -144,35 +148,97 @@ int ShackCompressedDecode(const char *path, int out, char *how, size_t room) {
     return e;
 }
 
+// MARK: a block the ordinary read fails on
+// iPadOS 27.2 gives Palworld's libdiscord_partner_sdk.dylib up to 1310720, a block's start, then EINVAL. Each way asks its file
+// system differently for the same block; the log says which one got it.
+static ssize_t (*gRead)(int, void *, size_t, off_t) = pread;      // the test's
+static int across(int fd, uint8_t *to, size_t n, off_t at, off_t from, size_t size) {      // in one read that begins before it
+    if (from < 0 || from == at) return EDOM;
+    uint8_t *all = malloc(size);
+    ssize_t got = gRead(fd, all, size, from);
+    int e = got < 0 ? errno : got < (at - from) + (ssize_t)n ? EIO : 0;
+    if (!e) memcpy(to, all + (at - from), n);
+    free(all);
+    return e;
+}
+static int pieces(int fd, uint8_t *to, size_t n, off_t at, size_t piece) {
+    for (size_t got = 0; got < n;) {
+        ssize_t r = gRead(fd, to + got, piece < n - got ? piece : n - got, at + (off_t)got);
+        if (r <= 0) return r ? errno : EIO;
+        got += (size_t)r;
+    }
+    return 0;
+}
+static int mapped(int fd, uint8_t *to, size_t n, off_t at) {      // through the kernel's copy, so a page that can't come is an error, no crash
+    void *map = mmap(NULL, n, PROT_READ, MAP_PRIVATE, fd, at);
+    if (map == MAP_FAILED) return errno;
+    vm_size_t got = 0;
+    kern_return_t kr = vm_read_overwrite(mach_task_self(), (vm_address_t)map, n, (vm_address_t)to, &got);
+    munmap(map, n);
+    return kr || got != n ? EIO : 0;
+}
+static const char *const kWays[] = {"4 KB pieces", "512 byte pieces", "from 4 KB before", "from the block before", "1 MB around", "mapped"};
+enum { WAYS = sizeof kWays / sizeof *kWays };
+static int byWay(int way, int fd, uint8_t *to, size_t n, off_t at) {
+    switch (way) {
+        case 0: return pieces(fd, to, n, at, 4096);
+        case 1: return pieces(fd, to, n, at, 512);
+        case 2: return across(fd, to, n, at, at - 4096, n + 4096);
+        case 3: return across(fd, to, n, at, at - BLOCK, n + BLOCK);
+        case 4: return across(fd, to, n, at, at & ~(off_t)0xfffff, 1 << 20);
+        default: return mapped(fd, to, n, at);
+    }
+}
+
 int ShackCompressedUnpack(const char *path, int out, bool *whole, char *how, size_t room) {
     *whole = false;
-    int fd = open(path, O_RDONLY);
-    if (fd < 0) { int e = errno; snprintf(how, room, "open: %s", strerror(e)); return e; }
+    int fd = open(path, O_RDONLY), direct = open(path, O_RDONLY);
     struct stat info;
-    int e = fstat(fd, &info) ? errno : 0, first = 0;
-    size_t piece = BLOCK;
-    off_t at = 0, failed = 0;
-    char *buffer = malloc(BLOCK);
-    while (!e && at < info.st_size) {
-        ssize_t n = pread(fd, buffer, piece, at);
-        if (n > 0) { e = put(out, buffer, (size_t)n); at += n; continue; }
-        if (!first) { first = n ? errno : EIO; failed = at; fcntl(fd, F_NOCACHE, 1); fcntl(fd, F_RDAHEAD, 0); }
-        // Its first bytes come: perhaps small pieces do all the way.
-        if (piece > 4096) piece = piece == BLOCK ? 16384 : 4096;
-        else e = first;
+    int e = fd < 0 || direct < 0 || fstat(fd, &info) ? errno : 0, first = 0, tried[WAYS] = {0}, good = -1;
+    if (e) { if (fd >= 0) close(fd); if (direct >= 0) close(direct); snprintf(how, room, "open: %s", strerror(e)); return e; }
+    fcntl(direct, F_NOCACHE, 1);
+    fcntl(direct, F_RDAHEAD, 0);
+    uint8_t *buffer = calloc(1, BLOCK);
+    size_t bad = 0, lost = 0;
+    char where[160] = "";
+    for (off_t at = 0; !e && at < info.st_size; at += BLOCK) {
+        size_t n = info.st_size - at < BLOCK ? (size_t)(info.st_size - at) : BLOCK;
+        int why = pieces(fd, buffer, n, at, BLOCK);
+        if (why) {
+            if (!first) first = why;
+            if (bad++ < 6) snprintf(where + strlen(where), sizeof where - strlen(where), " %lld", (long long)at);
+            why = good >= 0 ? byWay(good, direct, buffer, n, at) : why;
+            if (why && lost < 4) for (int way = 0; way < WAYS && why; way++) if (!(why = tried[way] = byWay(way, direct, buffer, n, at))) good = way;
+            if (why) { lost++; continue; }       // on to the next: the log gets the whole picture
+        }
+        if (!lost) e = put(out, buffer, n);
     }
     free(buffer);
     close(fd);
-    if (!e) {
-        *whole = !first;
-        if (first) snprintf(how, room, "read in pieces of %zu bytes (%s at %lld with more)", piece, strerror(first), (long long)failed);
-        else snprintf(how, room, "read whole");
-        return 0;
-    }
-    if (!first) { snprintf(how, room, "%s", strerror(e)); return e; }      // no room here, not the drive
+    close(direct);
+    if (e) { snprintf(how, room, "%s", strerror(e)); return e; }      // no room here, not the drive
+    *whole = !first;
+    if (!first) { snprintf(how, room, "read whole"); return 0; }
+    size_t blocks = (size_t)((info.st_size + BLOCK - 1) / BLOCK);
+    int used = snprintf(how, room, "%s in %zu of %zu blocks, at%s", strerror(first), bad, blocks, where);
+    if (!lost) { snprintf(how + used, room - (size_t)used, "; read %s", kWays[good]); return 0; }
+    used += snprintf(how + used, room - (size_t)used, "; %zu lost (", lost);
+    for (int way = 0; way < WAYS && used < (int)room; way++) used += snprintf(how + used, room - (size_t)used, "%s%s %d", way ? ", " : "", kWays[way], tried[way]);
     if (ftruncate(out, 0) || lseek(out, 0, SEEK_SET)) return errno;
     char then[160] = "";
     e = ShackCompressedDecode(path, out, then, sizeof then);
-    snprintf(how, room, "%s at %lld of %lld, also in small pieces (last at %lld); %s", strerror(first), (long long)failed, (long long)info.st_size, (long long)at, then);
+    if (used < (int)room) used += snprintf(how + used, room - (size_t)used, "); %s", then);
+    if (e && used < (int)room) {                 // what this file system says about it at all
+        char names[256] = "";
+        ssize_t with = listxattr(path, names, sizeof names, SHOW), without = listxattr(path, NULL, 0, 0);
+        for (ssize_t i = 0; i + 1 < with; i++) if (!names[i]) names[i] = ' ';
+        struct attrlist ask = {.bitmapcount = ATTR_BIT_MAP_COUNT, .fileattr = ATTR_FILE_RSRCLENGTH | ATTR_FILE_RSRCALLOCSIZE};
+        struct __attribute__((packed)) { uint32_t length; off_t size, room; } fork = {0};
+        int no = getattrlist(path, &ask, &fork, sizeof fork, 0) ? errno : 0;
+        struct statfs fs = {0};
+        statfs(path, &fs);
+        snprintf(how + used, room - (size_t)used, "; %s, flags %x, %lld bytes on disk, attributes %zd (%zd) %s, fork %lld (%d)", fs.f_fstypename, info.st_flags,
+                 (long long)info.st_blocks * 512, with, without, with > 0 ? names : "", (long long)fork.size, no);
+    }
     return e;
 }
