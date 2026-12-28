@@ -9,7 +9,7 @@
 
 // What ShackMacLaunchNote.m reaches of the iOS host (ShackLoader.h, AutoConfig.swift).
 int ShackGameFrameCap(NSString *name, BOOL translate) { return [name isEqual:@"DREDGE"] ? (translate ? 30 : 45) : 60; }
-double ShackGameRenderScale(NSString *name) { return [name isEqual:@"DREDGE"] ? 0.75 : 2; }
+double ShackGameRenderScale(NSString *name, NSString *app) { return [name isEqual:@"DREDGE"] ? 0.75 : 2; }
 NSArray *ShackAutoConfigKnownArgs(NSString *app) { return [app.lastPathComponent isEqual:@"DREDGE.app"] ? @[@"-screen-fullscreen", @"1"] : nil; }
 
 static void check(BOOL ok, NSString *what) {

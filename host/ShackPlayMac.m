@@ -65,7 +65,7 @@ void ShackPlayMacRun(NSString *name, NSString *driveApp, NSString *place, void (
     id swap = [defaults objectForKey:[@"swapMB." stringByAppendingString:name]] ?: [defaults objectForKey:@"swapMB"];
     NSMutableDictionary *launch = [@{@"app": shared, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"argsFile": sharedArgs,
         @"translate": @(arch != nil), @"requiresJIT": @([manifest[@"requiresJIT"] boolValue] || arch),
-        @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name)),
+        @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name, shared)),
         @"swapMB": @([swap integerValue])} mutableCopy];
     NSString *displaySize = [defaults stringForKey:[@"displaySize." stringByAppendingString:name]];
     if (displaySize.length) launch[@"displaySize"] = displaySize;

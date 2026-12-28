@@ -214,6 +214,10 @@ __attribute__((visibility("default"))) void ShackAppKitSetNoWindows(BOOL on) { g
     if (CGRectIntersectsRect(r, screen)) r.origin = screen.origin;
     if (screen.size.width > 0 && (r.size.width > screen.size.width || r.size.height > screen.size.height)) r = screen;
     _frame = r;
+    static _Atomic int logged;   // a game that draws smaller than the screen (Palworld at 2x)
+    if (!CGSizeEqualToSize(old.size, r.size) && logged++ < 20)
+        NSLog(@"[ShackAppKit] window frame %.0fx%.0f, was %.0fx%.0f; content view %@, scale %.1f", r.size.width, r.size.height, old.size.width, old.size.height,
+              NSStringFromCGRect(_contentView.frame), NSScreen.mainScreen.backingScaleFactor);
     [self shack_framedFrom:old always:NO];
 }
 - (void)setFrame:(NSRect)r display:(BOOL)d animate:(BOOL)a { [self setFrame:r display:d]; }

@@ -48,6 +48,8 @@ Invasion ends at once: it is a .NET Framework game and the engine has no Wine Mo
 Have a Nice Death (Unity) and Voidigo (GameMaker) play, logged on to Steam. Both had failed at `SteamAPI_Init`, as Valve's
 32-bit `steamclient.dll` lacked `tier0_s.dll` and `vstdlib_s.dll`: they get the kit's own (`windows-kit/lsteamclient`).
 
+On Madeira 0.3.23 (12-27, iPad Pro M5), played and working: over the hill, MOTORSLICE, Have a Nice Death and Go Mecha Ball.
+
 Hyperballin Alpha rc0305 (itch.io, Unreal Engine 5.8, from Local Games; 12-25, iPad Pro M5, D3DMetal engine): plays. It was
 the first game here with Unreal 5.8's memory allocator, which begins with a 48 GB block of addresses. Without that block the
 screen stayed black; with it, but with 8 GB of addresses kept for a web browser, the game crashed after 86 s (both in
@@ -114,7 +116,7 @@ differ now, so retest those from Big Picture.
 | Game | Engine | State | Notes |
 |---|---|---|---|
 | Big Hops Together | Unity 6, Mono | Playable (9-26), 60 fps cap, touch, audio | Black boot until the phone is rotated |
-| Control Ultimate Edition | Remedy's engine, native arm64 (Steam) | Runs from an external drive, 55-60 fps, about 30 with a higher graphics preset and ray tracing (iPad Pro M5, 12-27) | Its menus are Coherent GT, an old WebKit whose compiled JavaScript iPadOS does not run: MacShack sets WebKit's own switches (`JavaScriptCoreUseJIT=0`, `JSC_useJIT=false`), so it is interpreted. Camera look detaches the mouse from its cursor (`CGAssociateMouseAndMouseCursorPosition`), which now locks the iPad's pointer |
+| Control Ultimate Edition | Remedy's engine, native arm64 (Steam) | Runs from an external drive, 55-60 fps, about 30 with a higher graphics preset and ray tracing (iPad Pro M5, 12-27) | Its menus are Coherent GT, an old WebKit whose compiled JavaScript iPadOS does not run: MacShack sets WebKit's own switches (`JavaScriptCoreUseJIT=0`, `JSC_useJIT=false`), so it is interpreted. Camera look detaches the mouse from its cursor (`CGAssociateMouseAndMouseCursorPosition`), which locks the iPad's pointer (seen working, 12-27) |
 | Lies of P | Unreal 4.27 | Playable with gamepad and sound (9-25) | Throttles thermally after about 5 min; texture pool is 70% of reported VRAM |
 | Hollow Knight: Silksong | Unity, Mono | Plays (10-08); touch, audio, gamepad | |
 | Slots & Daggers | Unity, stock Mono | Playable (9-27), about 42 fps | On the game's own Mono via ShackTrapJIT |
@@ -123,6 +125,7 @@ differ now, so retest those from Big Picture.
 | Rubinite | Unity | Works (9-27) | |
 | Valheim | Unity, Mono | Plays (10-08) | From Big Picture it has Valve's Steam |
 | Dave the Diver | Unity 6, IL2CPP | Plays (10-08) | |
+| Palworld | Unreal 5, native arm64 (Mac App Store) | Plays from an external drive, 37-55 fps, steady with the frame cap at 40 (iPad Pro M5, 12-27) | macOS stores its files compressed, which iPadOS cannot read from a drive: one command on a Mac first ([external drives](external-drives.md#games-from-the-app-store)). At the default 2x it drew 1280x720 in the corner of the screen, so it starts at 1x unless you pick a **Resolution** |
 | Stray | Unreal 4.27 | Plays (10-08), about 60 fps with audio | Needs project-folder detection and case-insensitive dlopen |
 | Mina the Hollower | SDL2 | Played (9-26); on a 2560x1440 monitor from Big Picture, 60 fps in its intro (12-26, iPad Pro M5) | Falls back to local saves without Steam |
 | Factorio 2.0 | SDL2, Metal | Plays (10-08), 60 fps with audio | |

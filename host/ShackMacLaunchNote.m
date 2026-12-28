@@ -32,7 +32,7 @@ NSMutableDictionary *ShackMacLaunchNote(NSString *app, NSString *code, NSString 
     NSString *res = vars[@"SHACK_RES"] ?: [NSUserDefaults.standardUserDefaults stringForKey:[@"displaySize." stringByAppendingString:name]] ?: @"";
     return [@{@"app": app, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"args": mapped,
         @"translate": @(translate), @"requiresJIT": @(jit || translate), @"fpsCap": @(fps.length ? fps.intValue : ShackGameFrameCap(name, translate)),
-        @"renderScale": @(scale.doubleValue > 0 ? scale.doubleValue : ShackGameRenderScale(name)), @"displaySize": res,
+        @"renderScale": @(scale.doubleValue > 0 ? scale.doubleValue : ShackGameRenderScale(name, app)), @"displaySize": res,
         @"swapMB": @0, @"env": env,
         @"fixArgs": ShackAutoConfigKnownArgs(app) ?: @[]} mutableCopy];
 }

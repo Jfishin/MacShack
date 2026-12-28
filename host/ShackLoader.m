@@ -33,10 +33,14 @@ int ShackGameFrameCap(NSString *name, BOOL translate) {
     int cap = fallback ? [fallback intValue] : 60;
     return translate && cap == 0 ? 60 : cap;
 }
-double ShackGameRenderScale(NSString *name) {
+// Palworld (Unreal 5) at 2x drew its 1280x720 into the top left corner, whatever its settings said, and fills the screen at 1x (iPad, 12-27).
+// ponytail: its default only, until a run at 2x shows why ([ShackAppKit] window frame, in its log).
+double ShackGameRenderScale(NSString *name, NSString *app) {
     NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
     double own = [d doubleForKey:[@"renderScale." stringByAppendingString:name]], fallback = [d doubleForKey:@"renderScale"];
-    return own > 0 ? own : fallback > 0 ? fallback : 2;
+    if (own > 0) return own;
+    if ([[NSDictionary dictionaryWithContentsOfFile:[app stringByAppendingPathComponent:@"Contents/Info.plist"]][@"CFBundleIdentifier"] isEqual:@"com.pocketpair.palworld.mac"]) return 1;
+    return fallback > 0 ? fallback : 2;
 }
 // The Steam client's own UI (Big Picture): `steamUI.fpsCap` (default 60) and `steamUI.renderScale` (default 2x: a third
 // fewer pixels per side than the panel, still sharp for UI). Chromium draws a frame per display-link tick at this rate.

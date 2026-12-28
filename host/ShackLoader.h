@@ -8,7 +8,7 @@ void ShackAppKitSetDisplayView(UIView *view);   // libShackAppKit: the picture f
 void ShackAppKitToggleKeyboard(void);   // libShackAppKit: the iOS keyboard for the running game
 // Power: frame caps and render scales (ShackLoader.m), live where it can be (ShackMetal.m, libShackCV, libShackAppKit).
 int ShackGameFrameCap(NSString *name, BOOL translate);
-double ShackGameRenderScale(NSString *name);
+double ShackGameRenderScale(NSString *name, NSString *app);
 int ShackSteamUIFrameCap(void);
 double ShackSteamUIRenderScale(void);
 void ShackMetalSetFrameCap(int fps);   // 0 = uncapped; takes effect at the next frame
