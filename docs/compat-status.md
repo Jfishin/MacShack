@@ -31,7 +31,7 @@ Pepper Grinder · Shovel Knight · Titan Souls
 
 Advent NEON · Alan Wake · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 ·
 Death's Door · Decline's Drops · Furi · Go Mecha Ball · Goobies 2 · Have a Nice Death · HoloCure · Hyperballin Alpha ·
-Kami Quest · Lunistice · Megabonk · Midnight Fight Express · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
+Kami Quest · Lunistice · Megabonk · Midnight Fight Express · MOTORSLICE · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
 Ninja Gaiden: Ragebound · over the hill · Penny's Big Breakaway · Pizzapocalypse 2 · Queen's Domain · Ravenswatch ·
 Remnant: From the Ashes · SHINOBI: Art of Vengeance · Spark 2 · Thymesia · Toree 3D · Victory Heat Rally · Voidigo ·
 Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
@@ -41,7 +41,7 @@ Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
 They start but are not right yet; the [notes](compat-notes.md) say what was seen.
 
 - Intel (AArchX): Aragami · CrossCode · Muck · Subnautica
-- Windows: Faeland · FUMES · Hi-Fi Rush · Outer Wilds
+- Windows: CONTROL Resonant · Faeland · FUMES · Hi-Fi Rush · Outer Wilds
 
 ## Games that don't run yet
 
