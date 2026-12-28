@@ -110,7 +110,6 @@ int main(void) {
     CHECK([ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=2048 A=1"] && !ShackPlayDriveDropped(nil));
     CHECK(ShackPlayDriveDropped(lost) && !ShackPlayDriveDropped(lost) && [ShackPlayDriveOptions(@"A=1", lost) isEqual:@"MACSHACK_VRAM=1024 A=1"]);
     CHECK([ShackPlayDriveOptions(@"MACSHACK_VRAM=4096", lost) isEqual:@"MACSHACK_VRAM=4096"]);
-    CHECK(ShackPlaySwapMB(8192, 100000) == 8192 && ShackPlaySwapMB(8192, 14336) == 4096 && !ShackPlaySwapMB(8192, 11000) && !ShackPlaySwapMB(8192, 500));
     [NSFileManager.defaultManager removeItemAtPath:lost error:NULL];
     NSString *vram = [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-vram.cfg"];
     for (NSArray<NSString *> *c in @[@[@"2048", @"vram-mb = 2048\n"], @[@"99", @""], @[@"99999", @""], @[@"lots", @""]]) {
@@ -118,9 +117,6 @@ int main(void) {
         CHECK([[NSString stringWithContentsOfFile:vram encoding:NSUTF8StringEncoding error:NULL] ?: @"" isEqual:c[1]]);
     }
     [NSFileManager.defaultManager removeItemAtPath:vram error:NULL];
-    for (NSString *none in @[@"MACSHACK_SWAP=0", @"MACSHACK_SWAP=99", @"MACSHACK_SWAP=99999", @"MACSHACK_SWAP=on"]) { apply(none, nil); CHECK(!gEnv.count); }
-    apply(@"MACSHACK_SWAP=8192", nil);
-    CHECK([gEnv isEqual:(@{@"MADEIRA_SWAP_MB": @"8192", @"MADEIRA_SWAP_COVERAGE": @"broad", @"MADEIRA_SWAP_FILE": ShackPlaySwapFile()})]);
 
     #define DISPLAY(display, chosen, pixels, width, height) \
         CHECK(CGSizeEqualToSize(ShackPlayDisplayScreen(display, CGSizeMake(1376, 1032), chosen, pixels), CGSizeMake(width, height)))

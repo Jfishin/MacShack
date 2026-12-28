@@ -88,6 +88,12 @@ a drop, it stayed. The game takes 8.3 to 10.7 GB of memory, so it needs a device
 It needs the D3DMetal engine: on Madeira's own Direct3D 12 (0.3.23) it stops at its window "GPU Recommended Features Missing". That
 engine reports no mesh shaders and no tiled resources, and with D3DMetal the game makes over 200 mesh shader calls a frame.
 
+Onimusha: Way of the Sword (Steam, on an external drive, Direct3D 12; 12-28, iPad Pro M5, D3DMetal engine): starts, and once went through
+its whole shader step, almost to the main menu. Then iPadOS dropped the drive, as in every other run, there after about a minute: the
+game takes 7 to 10.5 GB of memory. 1 GB of graphics memory did not help, nor did Madeira's swap file (2 GB in it, still 8 GB in memory).
+Not tried from the device's own storage, where there is no drive to lose. Its program can only load at one place in memory,
+so MacShack Play may start a few times before the game does.
+
 SHINOBI: Art of Vengeance (11-28, iPad Pro M5, Unity 2021.3 IL2CPP): plays with launch options
 `FEX_TSOENABLED=0 FEX_MULTIBLOCK=1 -force-gfx-direct`. Loading is slow: about 3 minutes to the audio engine and more to
 the main menu, nearly all of it first-time translation of the game's code (the engine keeps no translations between

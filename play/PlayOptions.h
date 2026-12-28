@@ -32,9 +32,6 @@ void ShackPlayRememberScreen(NSString *screen, NSString *folder);
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
 // MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
 // MACSHACK_VRAM=512...8192: the MB of video memory the game is told it may use (Madeira's vram-mb; 3251 on a 16 GB iPad).
-// MACSHACK_SWAP=1024...16384: the MB of a file on the device (ShackPlaySwapFile) that holds the game's big blocks of memory, which iOS can
-// then write out when memory runs low (Madeira's swap-mb with swap-mode 2). It can cost speed, and did not keep an external drive connected
-// under Onimusha: Way of the Sword (2 GB in the file, still 8 GB in memory, iPad, 2026-12-28): only by choice.
 // D3DM_ENABLE_METALFX=1 counts only on the D3DMetal engine (MACSHACK_ENGINE, set before).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
 void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *request, NSString *_Nullable configPath,
@@ -53,9 +50,6 @@ NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable optio
 // (NO: it did already, or there is no such folder).
 NSString *ShackPlayDriveOptions(NSString *_Nullable options, NSString *_Nullable folder);
 BOOL ShackPlayDriveDropped(NSString *_Nullable folder);
-NSString *ShackPlaySwapFile(void);
-// The file's size in MB: `wanted`, or less so that 10 GB of the device's `available` MB stay free. 0: no room for one.
-size_t ShackPlaySwapMB(size_t wanted, size_t available);
 
 // mmap for Madeira's engine under a game that needs every address (MACSHACK_BIGBLOCK). At its start the engine keeps 8 GB
 // without access for a web browser's JavaScript engine: those it is refused. Every other request goes to iOS as it is.

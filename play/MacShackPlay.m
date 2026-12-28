@@ -334,7 +334,6 @@ static void startSteamMenu(void) {
 
 // The program's end for Steam (MacShack's stand-in process), once: before going back.
 static void reportExit(int status) {
-    [NSFileManager.defaultManager removeItemAtPath:ShackPlaySwapFile() error:NULL];   // still mapped is fine: its space goes with the process
     static _Atomic bool sent;
     if (!MACH_PORT_VALID(g_session) || atomic_exchange(&sent, true)) return;
     ShackPlayMessage reply;
@@ -895,15 +894,6 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (request[@"game"] && query[@"drive"].length) options = ShackPlayDriveOptions(options, compat);
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
-    if (getenv("MADEIRA_SWAP_MB")) {   // made here without file protection, as Madeira's app does, so that it can be written while the device is locked
-        NSFileManager *fm = NSFileManager.defaultManager;
-        size_t available = [[fm attributesOfFileSystemForPath:NSTemporaryDirectory() error:NULL][NSFileSystemFreeSize] unsignedLongLongValue] >> 20;
-        size_t mb = ShackPlaySwapMB(atoi(getenv("MADEIRA_SWAP_MB")), available);
-        if (mb && [fm createFileAtPath:ShackPlaySwapFile() contents:nil attributes:@{NSFileProtectionKey: NSFileProtectionNone}])
-            setenv("MADEIRA_SWAP_MB", @(mb).stringValue.UTF8String, 1);
-        else { unsetenv("MADEIRA_SWAP_MB"); unsetenv("MADEIRA_SWAP_FILE"); mb = 0; }
-        note(@"swap file: %zu MB, %zu MB free on the device", mb, available);
-    }
     if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
         doesNotStart(@"no 48 GB of address space in one piece", @"This game can't run on this device. It wants more address space in one piece "
                      "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
@@ -1370,7 +1360,6 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 
 int main(int argc, char *argv[]) {
     MadeiraEngineHoldPoolSpace();   // before UIKit, Metal and Steam map anything
-    @autoreleasepool { unlink(ShackPlaySwapFile().fileSystemRepresentation); }   // a Play that was closed from outside left its own
     ShackHomeEnsure();   // Play's Library folders: links into the shared home
     ShackHomePrefsSync();
     @autoreleasepool {

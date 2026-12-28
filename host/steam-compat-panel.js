@@ -103,9 +103,6 @@ function (e, jsx, c, facts) {
       pick("MACSHACK_VRAM", "Graphics memory",
            "How much the game is told it may use for its picture. Less leaves more memory free but can blur textures. Automatic is 2 GB for a game on an external drive.",
            [choice("", "Automatic"), choice("1024", "1 GB"), choice("2048", "2 GB"), choice("3072", "3 GB"), choice("4096", "4 GB")]),
-      pick("MACSHACK_SWAP", "Memory swap",
-           "Keeps part of the game's memory in a file on this device. For games that run out of memory; it can make them slower.",
-           [choice("", "Off"), choice("4096", "4 GB"), choice("8192", "8 GB")]),
     ].filter(Boolean)}, "compatibility"),
     jsx.jsxs(c.XY, {label: "MacShack Play: controls", children: [
       flip("MADEIRA_DINPUT_PAD", "Controller as DirectInput",

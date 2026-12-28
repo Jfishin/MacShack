@@ -2,7 +2,7 @@
 
 [Back to the README](../README.md)
 
-What has been tried on an iPhone 17 Pro Max and an iPad Pro M5 with iOS and iPadOS 27, as of **2026-12-27**. "Native" is an
+What has been tried on an iPhone 17 Pro Max and an iPad Pro M5 with iOS and iPadOS 27, as of **2026-12-28**. "Native" is an
 Apple silicon Mac build, prepared and signed on the device. "Intel" is translated by AArchX. What was seen, fixed or is still
 open for a game is in the [notes per game](compat-notes.md).
 
@@ -41,7 +41,7 @@ Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
 They start but are not right yet; the [notes](compat-notes.md) say what was seen.
 
 - Intel (AArchX): Aragami · CrossCode · Muck · Subnautica
-- Windows: CONTROL Resonant · Faeland · FUMES · Hi-Fi Rush · Outer Wilds
+- Windows: CONTROL Resonant · Faeland · FUMES · Hi-Fi Rush · Onimusha: Way of the Sword · Outer Wilds
 
 ## Games that don't run yet
 
