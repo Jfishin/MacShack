@@ -12,19 +12,42 @@ struct DeskPin: Codable, Identifiable, Hashable {
     var kind: Kind
     var title: String
     var root: Root      // where path starts: iOS can move both containers between launches, so no full path is kept
-    var path: String
+    var path: String    // a Steam game on an external drive: SteamDrive/<the drive folder's id>/<its path there>, a name and no place
     var app: UInt32?    // Steam's number for the game
     var id: String { app.map { "steam/\($0)" } ?? "\(root.rawValue)/\(path)" }
 
+    static func onDrive(_ library: String) -> String { "SteamDrive/\(library)/" }
+    func drive(_ roots: FileRoots) -> (drive: FileRoots.Drive, path: String)? {
+        guard kind == .steam, let drive = roots.drives.first(where: { path.hasPrefix(Self.onDrive($0.library)) }) else { return nil }
+        return (drive, String(path.dropFirst(Self.onDrive(drive.library).count)))
+    }
+    // Its Steam library there, as Drive.steam has it.
+    private static func steamFolder(_ path: String) -> String? {
+        let parts = path.split(separator: "/")
+        return parts.firstIndex { $0.lowercased() == "steamapps" }.flatMap { $0 < 2 ? $0 == 0 ? "" : String(parts[0]) : nil }
+    }
+    // That library as AppModel.steamPlaces has it, and why Steam can't start the game now; nil: it can, or the game is on this device.
+    func steamPlace(_ roots: FileRoots) -> String? { drive(roots).flatMap { its in Self.steamFolder(its.path).map { its.drive.library + "/" + $0 } } }
+    func trouble(_ roots: FileRoots) -> String? {
+        guard let (drive, path) = drive(roots) else { return nil }
+        if drive.away {
+            return "The external drive with the folder “\(drive.name)” isn't plugged in. Plug it back in to play “\(title)”. If it is plugged in, unplug it first: iPadOS closes a drive when a big game leaves too little memory."
+        }
+        guard let folder = Self.steamFolder(path), !drive.steam.contains(folder) else { return nil }
+        return "Steam doesn't have this library on the drive yet. In Settings > External Drive, turn on Use “\(folder.isEmpty ? drive.name : folder)” with Steam, then try “\(title)” again."
+    }
+
     func url(_ roots: FileRoots) -> URL? {
-        (root == .group ? roots.group : roots.container)?.appendingPathComponent(path)
+        if let (drive, path) = drive(roots) { return drive.url.appendingPathComponent(path) }
+        return (root == .group ? roots.group : roots.container)?.appendingPathComponent(path)
     }
 
     enum Failure: LocalizedError {
-        case unknownGame(String), outside(String)
+        case unknownGame(String), outside(String), notYet(String)
         var errorDescription: String? {
             switch self {
             case .unknownGame(let name): "Steam has no record of “\(name)” (no appmanifest file beside its library folder). Install it in Steam first."
+            case .notYet(let why): why
             case .outside(let name): "“\(name)” is outside the folders MacShack keeps, so it can't be pinned."
             }
         }
@@ -34,23 +57,26 @@ struct DeskPin: Codable, Identifiable, Hashable {
     // something to pin. A Steam game is its folder in steamapps/common, any Mac app or Windows .exe inside it, or its
     // appmanifest_<number>.acf: the same pin each way, for the game. Steam decides what it starts. A Windows game of Local
     // Games is its folder once its record is there (LocalGames.swift).
-    // On an external drive (roots) a Windows .exe or a Mac app is one of Local Games, which keeps its record on this device; not
-    // in a Steam library there, whose games need Steam, and no folder: an older MacShack could not read such a pin.
+    // On an external drive (roots) a Windows .exe or a Mac app is one of Local Games, which keeps its record on this device; in a
+    // Steam library there a game is Steam's, as here. No other folder: an older MacShack could not read such a pin.
     static func kind(of url: URL, _ file: FileKind, roots: FileRoots? = nil) -> Kind? {
         if let roots, let (drive, at) = roots.onDrive(url) {
-            let program = file == .app || file != .folder && url.pathExtension.lowercased() == "exe"
-            return program && !drive.away && !at.lowercased().split(separator: "/").contains("steamapps") ? .local : nil
+            if drive.away { return nil }
+            if at.lowercased().split(separator: "/").contains("steamapps") { return steamFolder(at) != nil && isSteams(url, file) ? .steam : nil }
+            return isProgram(url, file) ? .local : nil
         }
-        if let (_, inside) = library(url) {
-            let program = file == .app || file != .folder && url.pathExtension.lowercased() == "exe"
-            if program || inside.count == 1 && file == .folder { return .steam }
-        }
-        if manifestNumber(url) != nil { return .steam }
+        if isSteams(url, file) { return .steam }
         let above = url.deletingLastPathComponent()
         let isGame = above.lastPathComponent == "LocalGames" && FileManager.default.fileExists(atPath: url.appendingPathComponent("game.json").path)
         if file == .app { return isGame || above.pathComponents.suffix(2) == ["Documents", "Games"] ? .local : nil }   // isGame: on the external drive
         guard file == .folder else { return nil }
         return isGame ? .local : .folder
+    }
+
+    private static func isProgram(_ url: URL, _ file: FileKind) -> Bool { file == .app || file != .folder && url.pathExtension.lowercased() == "exe" }
+    private static func isSteams(_ url: URL, _ file: FileKind) -> Bool {
+        if let (_, inside) = library(url), isProgram(url, file) || inside.count == 1 && file == .folder { return true }
+        return manifestNumber(url) != nil
     }
 
     // Reads Steam's manifests: off the main thread.
@@ -60,10 +86,12 @@ struct DeskPin: Codable, Identifiable, Hashable {
             guard let (root, path) = relative(place, roots) else { throw Failure.outside(name) }
             return DeskPin(kind: kind, title: title, root: root, path: path, app: app)
         }
-        switch kind(of: url, file) {
+        switch kind(of: url, file, roots: roots) {
         case .steam:
             guard let game = steamGame(url) else { throw Failure.unknownGame(name) }
-            return try pin(.steam, game.name, game.folder, app: game.app)
+            let made = try pin(.steam, game.name, game.folder, app: game.app)
+            if let why = made.trouble(roots) { throw Failure.notYet(why) }
+            return made
         case .local: return try pin(.local, file == .app ? url.deletingPathExtension().lastPathComponent : name, url)
         case .folder: return try pin(.folder, name, url)
         case nil: throw Failure.outside(name)
@@ -71,6 +99,7 @@ struct DeskPin: Codable, Identifiable, Hashable {
     }
 
     static func relative(_ url: URL, _ roots: FileRoots) -> (Root, String)? {
+        if let (drive, at) = roots.onDrive(url) { return (.group, onDrive(drive.library) + at) }     // by the words alone, as there
         let path = FilesModel.realPath(url)
         for (root, place) in [(Root.group, roots.group), (.container, roots.container)] {
             guard let place else { continue }

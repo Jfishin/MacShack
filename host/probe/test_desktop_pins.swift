@@ -50,7 +50,10 @@ import Foundation
               there.onDrive(URL(fileURLWithPath: "/var/Drive/Games 2/a.exe")) == nil, "a path on the drive, spelled either way")
         check(on("/var/Drive/Games/A/a.exe", .other) == .local && on("/private/var/Drive/Games/B/B.app", .app) == .local, "programs on the drive")
         check(on("/var/Drive/Games/A", .folder) == nil && on("/var/Drive/Games/A/a.txt", .text) == nil, "a folder there, a file")
-        check(on("/var/Drive/Games/S/steamapps/common/T/t.exe", .other) == nil, "Steam's games there need Steam")
+        check(on("/var/Drive/Games/S/steamapps/common/T/t.exe", .other) == .steam && on("/var/Drive/Games/steamapps/common/T", .folder) == .steam &&
+              on("/var/Drive/Games/S/steamapps/appmanifest_5.acf", .text) == .steam, "Steam's games there")
+        check(on("/var/Drive/Games/S/steamapps/common", .folder) == nil && on("/var/Drive/Games/S/steamapps/common/T/data", .folder) == nil &&
+              on("/var/Drive/Games/A/S/steamapps/common/T/t.exe", .other) == nil, "a library's own folders, one too deep for Steam")
         there.drives[0].away = true
         check(on("/var/Drive/Games/A/a.exe", .other) == nil, "not while it is unplugged")
         check(on("/var/Other/Games/A/a.exe", .other) == .local, "the other drive is there")
@@ -106,6 +109,28 @@ import Foundation
         let moved = FileRoots(container: container, group: base.appendingPathComponent("Moved"))
         check(again.all[0].url(moved)?.path.hasPrefix(base.appendingPathComponent("Moved").path) == true, "follows a moved container")
         defaults.removePersistentDomain(forName: name)
+
+        // A Steam game on an external drive: its pin follows the drive's folder, wherever that is now.
+        let disk = base.appendingPathComponent("Disk/Games"), shelf = disk.appendingPathComponent("SteamLibrary/steamapps")
+        file(shelf.appendingPathComponent("appmanifest_77.acf"), "\"AppState\"\n{\n\t\"appid\"\t\t\"77\"\n\t\"name\"\t\t\"Big Game\"\n\t\"installdir\"\t\t\"BigGame\"\n}\n")
+        let big = shelf.appendingPathComponent("common/BigGame")
+        file(big.appendingPathComponent("BigGame.app/Contents/Info.plist")); file(big.appendingPathComponent("big.exe"))
+        var plugged = roots
+        plugged.drives = [.init(library: "ID-1", name: "Games", url: disk)]
+        do { _ = try DeskPin.make(big, .folder, roots: plugged); check(false, "a library Steam doesn't have: no pin") }
+        catch { check(error.localizedDescription.contains("Use “SteamLibrary” with Steam"), "it says what to turn on: \(error.localizedDescription)") }
+        plugged.drives[0].steam = ["SteamLibrary"]
+        let far = DeskPin(kind: .steam, title: "Big Game", root: .group, path: "SteamDrive/ID-1/SteamLibrary/steamapps/common/BigGame", app: 77)
+        for (url, kind) in [(big, FileKind.folder), (big.appendingPathComponent("BigGame.app"), .app), (big.appendingPathComponent("big.exe"), .other), (shelf.appendingPathComponent("appmanifest_77.acf"), .text)] {
+            check((try? DeskPin.make(url, kind, roots: plugged)) == far, "a pin on the drive from \(url.lastPathComponent)")
+        }
+        check(far.url(plugged)?.path == big.path && far.trouble(plugged) == nil && far.steamPlace(plugged) == "ID-1/SteamLibrary", "it leads to the drive")
+        check(want.drive(plugged) == nil && want.steamPlace(plugged) == nil && want.trouble(plugged) == nil, "a game on this device needs no drive")
+        pins.add(far)
+        check(pins.pin(at: big.appendingPathComponent("big.exe"), .steam, roots: plugged) == far, "found by its .exe there")
+        pins.remove(far)
+        plugged.drives[0].url = base.appendingPathComponent("Disk 2/Games"); plugged.drives[0].away = true
+        check(far.url(plugged)?.path.contains("Disk 2/Games/SteamLibrary") == true && far.trouble(plugged)?.contains("isn't plugged in") == true, "unplugged")
 
         // Its picture: Steam's art when the app has no icon.
         check(want.picture(roots) == nil, "no picture yet")

@@ -70,7 +70,8 @@ extension AppModel {
             if moved > 0 { NSLog("[MacShack] external drive: %d games of a folder inside this one are its games now", moved); scanWindows() }
         }
     }
-    var driveRoots: [FileRoots.Drive] { drives.map { .init(library: $0.library, name: $0.name, url: $0.place, away: $0.isAway) } }
+    var driveRoots: [FileRoots.Drive] { drives.map { .init(library: $0.library, name: $0.name, url: $0.place, away: $0.isAway, steam: steamFolders($0.library)) } }
+    func steamFolders(_ library: String) -> Set<String> { Set(steamPlaces.filter { $0.hasPrefix(library + "/") }.map { String($0.dropFirst(library.count + 1)) }) }
 
     private func drive(of game: URL) -> WindowsGame.Drive? {    // a pin's URL is not always spelled as the list's
         (windowsGames[game] ?? windowsGames.first { $0.key.path == game.path }?.value)?.drive
@@ -148,7 +149,7 @@ extension AppModel {
         steamPlaces = steamPlaces.filter { !$0.hasPrefix(library + "/") }
         steamWrites = steamWrites.filter { !$0.hasPrefix(library + "/") }
         for game in its { drop(game) }
-        unpin(Set(its.map(\.path)))
+        unpin(Set(its.map(\.path) + [DeskPin.onDrive(library)]))
         driveStatus = "“\(folder.name)” was removed. The folder and its games are still on the drive."
     }
 
@@ -195,6 +196,7 @@ extension AppModel {
 
     // Before Steam starts, while "Starting Steam…" shows: a moment for that screen, then the libraries, 30 s at most.
     func connectSteamDrives(then start: @escaping () -> Void) {
+        steamStarted = steamPlaces.filter { place in !drives.contains { $0.isAway && place.hasPrefix($0.library + "/") } }
         let places = steamPlaces.sorted(), writes = steamWrites, noWindows = Self.noWindows
         Task {
             try? await Task.sleep(for: .milliseconds(100))
@@ -350,7 +352,7 @@ struct ExternalDriveSection: View {
 
     // Found there now, or switched on before
     private func steam(in folder: DriveFolder) -> [String] {
-        let on = app.steamPlaces.filter { $0.hasPrefix(folder.library + "/") }.map { String($0.dropFirst(folder.library.count + 1)) }
+        let on = app.steamFolders(folder.library)
         return Set(on + (app.steamFound[folder.library] ?? [])).sorted()
     }
     @ViewBuilder private func row(_ folder: DriveFolder) -> some View {

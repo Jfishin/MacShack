@@ -44,7 +44,8 @@ final class AppModel {
     var steamFound: [String: [String]] = [:]    // in each folder on a drive that is there
     var driveScans = Set(UserDefaults.standard.stringArray(forKey: "drive.scans") ?? []) { didSet { UserDefaults.standard.set(driveScans.sorted(), forKey: "drive.scans") } }
     @ObservationIgnored var looking = Set<String>()     // the drives that are being looked for
-    @ObservationIgnored var unpin: (Set<String>) -> Void = { _ in }     // games, by path: LauncherView has the pins
+    @ObservationIgnored var unpin: (Set<String>) -> Void = { _ in }     // games by path, Steam's in a drive's folder by DeskPin.onDrive: LauncherView has the pins
+    @ObservationIgnored var steamStarted = Set<String>()     // the steamPlaces whose drive was there when Steam started
     @ObservationIgnored var pinned = Set<String>()     // the pinned Local Games, by path
     var scans = 0                   // how often the games were read: the pins read their pictures again too
     @ObservationIgnored var tapped: String?   // the .exe whose folder Files is asked for

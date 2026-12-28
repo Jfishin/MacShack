@@ -114,7 +114,8 @@ struct LauncherView: View {
         .onAppear {
             desk.addFromDrive = { [app] in app.addFromDrive($1, in: $0, done: $2) }
             app.unpin = { [desk] games in
-                for pin in desk.pins.all where pin.kind == .local && pin.url(desk.fileRoots).map({ games.contains($0.path) }) == true { desk.pins.remove(pin) }
+                for pin in desk.pins.all where pin.kind == .local ? pin.url(desk.fileRoots).map({ games.contains($0.path) }) == true
+                    : pin.kind == .steam && games.contains(where: pin.path.hasPrefix) { desk.pins.remove(pin) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: .GCControllerDidConnect)) { _ in status = Self.menuStatus() }
@@ -194,6 +195,11 @@ struct LauncherView: View {
     private func play(_ pin: DeskPin) {
         guard let steamApp = pin.app else {
             if let url = pin.url(desk.fileRoots) { app.launch(url) }
+            return
+        }
+        if let why = pin.trouble(desk.fileRoots) { app.error = why; return }
+        if app.launched, let place = pin.steamPlace(desk.fileRoots), !app.steamStarted.contains(place) {
+            app.error = "Steam started without the games on this drive. Close MacShack and open it again, then start “\(pin.title)”."
             return
         }
         var s = launchState

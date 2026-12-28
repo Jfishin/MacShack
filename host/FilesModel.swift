@@ -10,8 +10,9 @@ struct FileRoots: Equatable {
     var group: URL?
     var drives: [Drive] = []
 
-    // A folder on an external drive (ShackDrive.h). url: where it is, or was before it was unplugged
-    struct Drive: Equatable { var library: String, name: String, url: URL, away = false }
+    // A folder on an external drive (ShackDrive.h). url: where it is, or was before it was unplugged. steam: the Steam libraries
+    // in it that Steam gets: names of folders in it, or "" for the folder itself
+    struct Drive: Equatable { var library: String, name: String, url: URL, away = false, steam: Set<String> = [] }
 
     // The one of those that a path is in, and its path there ("": the folder itself). By the words alone: a drive may be slow, or gone.
     func onDrive(_ url: URL) -> (drive: Drive, path: String)? {

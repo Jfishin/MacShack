@@ -15,7 +15,8 @@ the parts that are easier to miss:
 
 In **Files**, open **Steam Games**, hold a game's folder and choose **Pin Game to
 Desktop**. From then on, a double tap on its icon starts the game. (A Windows game installed to the "MacShack Play"
-library is under **Windows Games** instead.)
+library is under **Windows Games** instead, and one in a [Steam library on a drive](external-drives.md#a-steam-library) is in
+the drive's folder, under `steamapps/common`.)
 
 - It works for Mac and Windows games. Pin the game's folder, its app or its `.exe`: all make the same pin, and Steam
   decides what to start.

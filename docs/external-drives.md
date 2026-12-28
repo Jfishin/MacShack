@@ -51,6 +51,7 @@ its games from its next start.
   updates them, offers “External drive” when you install a game, and downloads straight to the drive. Uninstalling a game there takes it off the
   drive. Your computer's Steam finds everything as Steam here left it.
 - A Windows game's C: drive, with its saves, is new on this device. The one your computer made is not used or changed.
+- To start one from the desktop without Big Picture, hold its folder in Files (`steamapps`, then `common`) and choose **Pin Game to Desktop**.
 - Plug the drive in before you start Steam. Without it, Steam starts without these games.
 
 ## When the drive is unplugged

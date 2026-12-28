@@ -26,7 +26,7 @@ final class DesktopState {
     @ObservationIgnored var driveGames: [String: String] = [:]
     var away = Set<String>()
     @ObservationIgnored var addFromDrive: (_ library: String, _ path: String, _ done: @escaping (URL) -> Void) -> Void = { _, _, _ in }
-    func isAway(_ pin: DeskPin) -> Bool { pin.kind == .local && away.contains(pin.path) }
+    func isAway(_ pin: DeskPin) -> Bool { pin.kind == .local ? away.contains(pin.path) : pin.drive(fileRoots)?.drive.away == true }
     var scans = 0   // changes when Local Games was read again: a pin's game may have another picture now
     var problem: String?   // something Files could not do: shown as the notice card
     var pane: SettingsPane = .steam
@@ -68,7 +68,7 @@ final class DesktopState {
     func togglePin(_ url: URL, _ file: FileKind) {
         guard let kind = DeskPin.kind(of: url, file, roots: fileRoots) else { return }
         if let pin = pin(at: url, kind) { pins.remove(pin); return }
-        if let (drive, at) = fileRoots.onDrive(url) { addFromDrive(drive.library, at) { self.addPin($0, file == .app ? .app : .folder) }; return }   // its record there
+        if kind == .local, let (drive, at) = fileRoots.onDrive(url) { addFromDrive(drive.library, at) { self.addPin($0, file == .app ? .app : .folder) }; return }   // its record there
         addPin(url, file)
     }
     private func addPin(_ url: URL, _ file: FileKind) {
@@ -80,7 +80,7 @@ final class DesktopState {
     }
 
     func pin(at url: URL, _ kind: DeskPin.Kind) -> DeskPin? {
-        guard let (drive, at) = fileRoots.onDrive(url) else { return pins.pin(at: url, kind, roots: fileRoots) }
+        guard kind == .local, let (drive, at) = fileRoots.onDrive(url) else { return pins.pin(at: url, kind, roots: fileRoots) }
         return driveGames[drive.library + "/" + at].flatMap { game in pins.all.first { $0.kind == .local && $0.path == game } }
     }
 
