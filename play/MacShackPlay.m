@@ -334,6 +334,7 @@ static void startSteamMenu(void) {
 
 // The program's end for Steam (MacShack's stand-in process), once: before going back.
 static void reportExit(int status) {
+    [NSFileManager.defaultManager removeItemAtPath:ShackPlaySwapFile() error:NULL];   // still mapped is fine: its space goes with the process
     static _Atomic bool sent;
     if (!MACH_PORT_VALID(g_session) || atomic_exchange(&sent, true)) return;
     ShackPlayMessage reply;
@@ -649,12 +650,14 @@ static void driveMessageRead(void) {
 static void tellDriveGone(int why) {   // any queue, once
     int none = 0;
     if (!atomic_compare_exchange_strong(&g_driveMessage, &none, 1)) return;
-    BOOL less = ShackPlayDriveDropped(g_driveCompat);
+    int next = ShackPlayDriveDropped(g_driveCompat);
     note(@"external drive: gone while the game runs (%s), %llu MB left for the game%@", strerror(why), (unsigned long long)os_proc_available_memory() >> 20,
-         less ? @"; less graphics memory from its next start" : @"");
+         next == 1 ? @"; less graphics memory from its next start" : next ? @"; a swap file, too, from its next start" : @"");
     dispatch_async(dispatch_get_main_queue(), ^{
         NSString *words = [@"Its connection was lost. iPadOS also closes a drive by itself when a big game leaves too little memory. The game can't go on without it.\n\n"
-                           "Unplug the drive, plug it in again and start the game." stringByAppendingString:less ? @" It then gets less graphics memory, unless you chose an amount yourself." : @""];
+                           "Unplug the drive, plug it in again and start the game." stringByAppendingString:
+                           next == 1 ? @" It then gets less graphics memory, unless you chose an amount yourself." : next ?
+                           @" It then also keeps part of its memory in a file on this device. That can make it slower: Memory swap in its Compatibility settings turns it off." : @""];
         UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The external drive is gone" message:words preferredStyle:UIAlertControllerStyleAlert];
         [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
             if (!atomic_load(&g_driveBack)) { if (g_quit) g_quit(); else atomic_store(&g_driveBack, true); }      // it still hangs there
@@ -892,6 +895,15 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (request[@"game"] && query[@"drive"].length) options = ShackPlayDriveOptions(options, compat);
     ShackPlayApplyOptions(options, request, request[@"game"] ? [compat stringByAppendingPathComponent:@"macshack-game.cfg"] : nil, setOption);
     if (options.length) note(@"settings: %@", options);
+    if (getenv("MADEIRA_SWAP_MB")) {   // made here without file protection, as Madeira's app does, so that it can be written while the device is locked
+        NSFileManager *fm = NSFileManager.defaultManager;
+        size_t available = [[fm attributesOfFileSystemForPath:NSTemporaryDirectory() error:NULL][NSFileSystemFreeSize] unsignedLongLongValue] >> 20;
+        size_t mb = ShackPlaySwapMB(atoi(getenv("MADEIRA_SWAP_MB")), available);
+        if (mb && [fm createFileAtPath:ShackPlaySwapFile() contents:nil attributes:@{NSFileProtectionKey: NSFileProtectionNone}])
+            setenv("MADEIRA_SWAP_MB", @(mb).stringValue.UTF8String, 1);
+        else { unsetenv("MADEIRA_SWAP_MB"); unsetenv("MADEIRA_SWAP_FILE"); mb = 0; }
+        note(@"swap file: %zu MB, %zu MB free on the device", mb, available);
+    }
     if (!room && [options containsString:@"MACSHACK_BIGBLOCK=1"]) {
         doesNotStart(@"no 48 GB of address space in one piece", @"This game can't run on this device. It wants more address space in one piece "
                      "than iOS gives an app here, as games made with Unreal Engine 5.8 or later do.", ENOMEM);
@@ -1358,6 +1370,7 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
 
 int main(int argc, char *argv[]) {
     MadeiraEngineHoldPoolSpace();   // before UIKit, Metal and Steam map anything
+    @autoreleasepool { unlink(ShackPlaySwapFile().fileSystemRepresentation); }   // a Play that was closed from outside left its own
     ShackHomeEnsure();   // Play's Library folders: links into the shared home
     ShackHomePrefsSync();
     @autoreleasepool {

@@ -67,6 +67,11 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
         } else if ([name isEqualToString:@"MACSHACK_VRAM"]) {
             if (value.intValue >= 512 && value.intValue <= 8192) [config addObject:[NSString stringWithFormat:@"vram-mb = %d", value.intValue]];
+        } else if ([name isEqualToString:@"MACSHACK_SWAP"]) {
+            if (value.intValue < 1024 || value.intValue > 16384) continue;
+            set("MADEIRA_SWAP_FILE", ShackPlaySwapFile().fileSystemRepresentation);
+            set("MADEIRA_SWAP_MB", @(value.intValue).stringValue.UTF8String);
+            set("MADEIRA_SWAP_COVERAGE", "broad");
         } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {
             // Madeira's three lines for such a game: the block first, then its x86 emulator's own area, 4 GB of it and not 16,
             // which else takes a quarter of the only place with room. That leaves 3 GB for everything else, Metal's memory, too,
@@ -175,17 +180,29 @@ NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder
     return [@"MACSHACK_BIGBLOCK=1 " stringByAppendingString:options ?: @""];
 }
 
-static NSString *const kDropped = @"macshack-drive-dropped.txt";
-NSString *ShackPlayDriveOptions(NSString *options, NSString *folder) {
-    if ([options containsString:@"MACSHACK_VRAM="]) return options;
-    BOOL less = folder && [NSFileManager.defaultManager fileExistsAtPath:[folder stringByAppendingPathComponent:kDropped]];
-    return [less ? @"MACSHACK_VRAM=1024 " : @"MACSHACK_VRAM=2048 " stringByAppendingString:options ?: @""];
+static NSString *const kDropped = @"macshack-drive-dropped.txt", *const kAgain = @"And once more";
+static int timesDropped(NSString *folder) {
+    NSString *file = folder ? [NSString stringWithContentsOfFile:[folder stringByAppendingPathComponent:kDropped] encoding:NSUTF8StringEncoding error:NULL] : nil;
+    return !file ? 0 : [file containsString:kAgain] ? 2 : 1;
 }
-BOOL ShackPlayDriveDropped(NSString *folder) {
-    NSString *file = [folder stringByAppendingPathComponent:kDropped];
-    if (!file || [NSFileManager.defaultManager fileExistsAtPath:file]) return NO;
-    return [@"The external drive was lost while this game ran: MacShack gives it 1 GB of graphics memory, not 2. Delete this file to undo that.\n"
-            writeToFile:file atomically:YES encoding:NSUTF8StringEncoding error:NULL];
+NSString *ShackPlayDriveOptions(NSString *options, NSString *folder) {
+    int dropped = timesDropped(folder);
+    if (![options containsString:@"MACSHACK_VRAM="])
+        options = [dropped ? @"MACSHACK_VRAM=1024 " : @"MACSHACK_VRAM=2048 " stringByAppendingString:options ?: @""];
+    if (dropped > 1 && ![options containsString:@"MACSHACK_SWAP="]) options = [@"MACSHACK_SWAP=8192 " stringByAppendingString:options];
+    return options;
+}
+int ShackPlayDriveDropped(NSString *folder) {
+    int dropped = timesDropped(folder) + 1;
+    if (!folder || dropped > 2) return 0;
+    NSString *words = @"The external drive was lost while this game ran: MacShack gives it 1 GB of graphics memory, not 2. Delete this file to undo that.\n";
+    if (dropped == 2) words = [words stringByAppendingFormat:@"%@: it gets a swap file on the device, too.\n", kAgain];
+    return [words writeToFile:[folder stringByAppendingPathComponent:kDropped] atomically:YES encoding:NSUTF8StringEncoding error:NULL] ? dropped : 0;
+}
+NSString *ShackPlaySwapFile(void) { return [NSTemporaryDirectory() stringByAppendingPathComponent:@"macshack-windows-swap.bin"]; }
+size_t ShackPlaySwapMB(size_t wanted, size_t available) {
+    size_t most = available > 10240 ? MIN(wanted, available - 10240) : 0;
+    return most < 1024 ? 0 : most;
 }
 
 void *ShackPlayEngineMap(void *at, size_t size, int protection, int flags, int file, off_t offset) {
