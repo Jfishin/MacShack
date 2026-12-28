@@ -85,6 +85,8 @@ two. Other settings in the game's menu and the launch option `D3DM_MTL4=0`, whic
 little better.
 With 2 GB of graphics memory iPadOS dropped the drive about a minute in, more than once; with 1 GB, which MacShack sets after such
 a drop, it stayed. The game takes 8.3 to 10.7 GB of memory, so it needs a device with a lot of it.
+It needs the D3DMetal engine: on Madeira's own Direct3D 12 (0.3.23) it stops at its window "GPU Recommended Features Missing". That
+engine reports no mesh shaders and no tiled resources, and with D3DMetal the game makes over 200 mesh shader calls a frame.
 
 SHINOBI: Art of Vengeance (11-28, iPad Pro M5, Unity 2021.3 IL2CPP): plays with launch options
 `FEX_TSOENABLED=0 FEX_MULTIBLOCK=1 -force-gfx-direct`. Loading is slow: about 3 minutes to the audio engine and more to
