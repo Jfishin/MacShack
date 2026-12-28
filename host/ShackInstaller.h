@@ -12,8 +12,8 @@ NS_ASSUME_NONNULL_BEGIN
 /// steam: a game Steam installed (guests/Play.Steam.<app name>), so the same game staged in Local Games keeps its own copy.
 + (nullable NSString *)playCodeRootForAppPath:(NSString *)appPath guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error;
 /// A game on the external drive: `place` (library id and path in it) says which one it is, as the drive may come back at another
-/// path. Nothing is written into its folder.
-+ (nullable NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error;
+/// path. Nothing is written into its folder. runs: the .app to start, on the device when files of it had to be unpacked there.
++ (nullable NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam runs:(NSString *_Nullable *_Nullable)runs error:(NSError **)error;
 /// "x86_64" or "i386" for an Intel game (from its main executable's slices, nothing prepared), nil for an arm64 one.
 + (nullable NSString *)translationForAppPath:(NSString *)appPath;
 + (BOOL)requiresJITAtAppPath:(NSString *)appPath;

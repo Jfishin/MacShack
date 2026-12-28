@@ -1,6 +1,8 @@
 // Mac transaction checks. The fake signer copies prepared bytes; it does not prove AMFI acceptance.
 #import <Foundation/Foundation.h>
 #import "../ShackInstaller.h"
+#import "../ShackMirror.h"
+#import "../ShackCompressed.h"
 #import "../ShackSigner.h"
 #import <sys/stat.h>
 
@@ -29,6 +31,25 @@ static NSMutableArray<NSString *> *signedIdentifiers;
 + (NSString *)runProbeWithError:(NSError **)error { return nil; }
 @end
 
+// A drive that can't read compressed files, as iPadOS's: here one that starts with "PACKED", so nothing but its copy is the
+// real file. "WHOLE": compressed, but it reads. test_compressed.c has the real ones.
+static int unpacked;
+static BOOL starts(const char *path, const char *with) {
+    char b[8] = "";
+    int fd = open(path, O_RDONLY);
+    read(fd, b, strlen(with)); close(fd);
+    return !strcmp(b, with);
+}
+bool ShackCompressedIs(const char *path, const struct stat *info) { return S_ISREG(info->st_mode) && (starts(path, "PACKED") || starts(path, "WHOLE")); }
+int ShackCompressedUnpack(const char *path, int out, bool *whole, char *how, size_t room) {
+    unpacked++;
+    NSData *all = [NSData dataWithContentsOfFile:@(path)];
+    if (all.length < 8) { strlcpy(how, "damaged", room); return EIO; }
+    *whole = starts(path, "WHOLE");
+    strlcpy(how, "fixture", room);
+    NSData *rest = [all subdataWithRange:NSMakeRange(6, all.length - 6)];
+    return write(out, rest.bytes, rest.length) == (ssize_t)rest.length ? 0 : errno;
+}
 static void Check(BOOL value, NSString *message) {
     if (!value) { fprintf(stderr, "FAIL: %s\n", message.UTF8String); exit(1); }
 }
@@ -82,7 +103,7 @@ int main(int argc, const char **argv) {
         NSString *(^onDrive)(NSString *, NSString *) = ^(NSString *at, NSString *name) {
             NSError *why = nil;
             NSString *code = [ShackInstaller playCodeRootForDriveAppPath:[at stringByAppendingFormat:@"/%@.app", name] place:[@"library/" stringByAppendingString:name]
-                                                                  guests:guests identifier:@"com.example.fixture.play" steam:NO error:&why];
+                                                                  guests:guests identifier:@"com.example.fixture.play" steam:NO runs:NULL error:&why];
             Check(code != nil, why.description);
             return code;
         };
@@ -95,8 +116,56 @@ int main(int argc, const char **argv) {
         Check([onDrive(back, @"IntelOnDrive") isEqual:[back stringByAppendingPathComponent:@"IntelOnDrive.app"].stringByResolvingSymlinksInPath], @"an Intel game at the new path");
         Check([[fm subpathsOfDirectoryAtPath:back error:nil] isEqual:driveFiles], @"nothing is added on the drive");
         NSString *driveSteam = [ShackInstaller playCodeRootForDriveAppPath:[back stringByAppendingPathComponent:@"OnDrive.app"] place:@"library/SteamLibrary/steamapps/common/OnDrive/OnDrive.app"
-                                                                   guests:guests identifier:@"com.example.fixture.play" steam:YES error:&error];
+                                                                   guests:guests identifier:@"com.example.fixture.play" steam:YES runs:NULL error:&error];
         Check([driveSteam hasPrefix:[guests stringByAppendingPathComponent:@"Play.Steam.OnDrive/"]] && [[fm subpathsOfDirectoryAtPath:back error:nil] isEqual:driveFiles], error.description ?: @"the same from Steam on the drive");
+        // Files macOS compressed, which iPadOS can't read there: unpacked here once, and the game starts from a folder that has them
+        // and links to the drive for the rest.
+        NSString *packed = App(root, @"Packed", fixture), *packedDrive = [root stringByAppendingPathComponent:@"Drive3"], *packedBack = [root stringByAppendingPathComponent:@"Drive4"];
+        NSMutableData *(^packedAs)(NSString *, NSData *) = ^(NSString *how, NSData *bytes) { NSMutableData *d = [[how dataUsingEncoding:NSASCIIStringEncoding] mutableCopy]; [d appendData:bytes]; return d; };
+        NSData *program = [NSData dataWithContentsOfFile:fixture];
+        [fm createDirectoryAtPath:[packed stringByAppendingPathComponent:@"Contents/Data/Empty"] withIntermediateDirectories:YES attributes:nil error:nil];
+        Check([packedAs(@"PACKED", program) writeToFile:[packed stringByAppendingPathComponent:@"Contents/MacOS/Main"] atomically:NO] &&
+              [packedAs(@"PACKED", [@"shaders" dataUsingEncoding:NSUTF8StringEncoding]) writeToFile:[packed stringByAppendingPathComponent:@"Contents/Data/game.metallib"] atomically:NO] &&
+              [packedAs(@"WHOLE", [@" it reads" dataUsingEncoding:NSUTF8StringEncoding]) writeToFile:[packed stringByAppendingPathComponent:@"Contents/Data/fine"] atomically:NO] &&
+              [fm createSymbolicLinkAtPath:[packed stringByAppendingPathComponent:@"Contents/Data/link"] withDestinationPath:@"../Assets" error:nil] &&
+              [fm createDirectoryAtPath:packedDrive withIntermediateDirectories:YES attributes:nil error:nil] &&
+              [fm moveItemAtPath:packed toPath:[packedDrive stringByAppendingPathComponent:@"Packed.app"] error:nil], @"packed game onto the drive");
+        NSArray *packedFiles = [fm subpathsOfDirectoryAtPath:packedDrive error:nil];
+        __block NSString *runs = nil;
+        NSString *(^startPacked)(NSString *) = ^(NSString *at) {
+            NSError *why = nil;
+            NSString *code = [ShackInstaller playCodeRootForDriveAppPath:[at stringByAppendingPathComponent:@"Packed.app"] place:@"library/Packed" guests:guests
+                                                              identifier:@"com.example.fixture.play" steam:NO runs:&runs error:&why];
+            Check(code != nil, why.description);
+            return code;
+        };
+        NSString *(^inRuns)(NSString *) = ^(NSString *file) { return [NSString stringWithContentsOfFile:[runs stringByAppendingPathComponent:file] encoding:NSUTF8StringEncoding error:nil]; };
+        NSString *packedCode = startPacked(packedDrive);
+        NSString *copy = [guests stringByAppendingPathComponent:@"Play.Packed/Unpacked/Packed.app"];
+        Check([runs isEqual:copy] && unpacked == 3 && [ShackMirrorReport() hasPrefix:@"3 files"], @"it starts from the device");
+        Check([fm fileExistsAtPath:[packedCode stringByAppendingPathComponent:@"Contents/MacOS/Main"]], @"its code is prepared from the copy");
+        Check([[NSData dataWithContentsOfFile:[copy stringByAppendingPathComponent:@"Contents/MacOS/Main"]] isEqual:program] && [inRuns(@"Contents/Data/game.metallib") isEqual:@"shaders"], @"unpacked files");
+        Check([inRuns(@"Contents/Assets") isEqual:@"untouched game assets"] && [inRuns(@"Contents/Data/fine") isEqual:@"WHOLE it reads"] && [inRuns(@"Contents/Data/link") isEqual:@"untouched game assets"], @"the rest is the drive's");
+        Check([[fm destinationOfSymbolicLinkAtPath:[copy stringByAppendingPathComponent:@"Contents/Data/link"] error:nil] isEqual:@"../Assets"] &&
+              [fm destinationOfSymbolicLinkAtPath:[copy stringByAppendingPathComponent:@"Contents/Data/fine"] error:nil] != nil && [fm fileExistsAtPath:[copy stringByAppendingPathComponent:@"Contents/Data/Empty"]], @"links and empty folders");
+        [@"by the game" writeToFile:[copy stringByAppendingPathComponent:@"Contents/Data/save"] atomically:NO encoding:NSUTF8StringEncoding error:nil];
+        Check([startPacked(packedDrive) isEqual:packedCode] && unpacked == 3, @"nothing is unpacked or prepared again");
+        Check([fm moveItemAtPath:packedDrive toPath:packedBack error:nil] && [startPacked(packedBack) isEqual:packedCode] && unpacked == 3 && [runs isEqual:copy] &&
+              [inRuns(@"Contents/Assets") isEqual:@"untouched game assets"] && [inRuns(@"Contents/Data/save") isEqual:@"by the game"], @"the drive at another path");
+        Check([[fm subpathsOfDirectoryAtPath:packedBack error:nil] isEqual:packedFiles], @"nothing changes on the drive");
+        // An update: one file is new, the other is an ordinary one now
+        NSString *later = [packedBack stringByAppendingPathComponent:@"Packed.app/Contents/Data/game.metallib"];
+        [packedAs(@"PACKED", [@"new shaders" dataUsingEncoding:NSUTF8StringEncoding]) writeToFile:later atomically:NO];
+        startPacked(packedBack);
+        Check(unpacked == 4 && [inRuns(@"Contents/Data/game.metallib") isEqual:@"new shaders"], @"a changed file is unpacked again, alone");
+        [@"plain shaders" writeToFile:later atomically:NO encoding:NSUTF8StringEncoding error:nil];
+        startPacked(packedBack);
+        Check(unpacked == 4 && [inRuns(@"Contents/Data/game.metallib") isEqual:@"plain shaders"], @"an ordinary file again: the drive's");
+        [@"PACKED" writeToFile:later atomically:NO encoding:NSUTF8StringEncoding error:nil];      // an update with one that can't be unpacked
+        [@{@"CFBundleExecutable": @"Main", @"CFBundleShortVersionString": @"2"} writeToFile:[packedBack stringByAppendingPathComponent:@"Packed.app/Contents/Info.plist"] atomically:NO];
+        Check(![ShackInstaller playCodeRootForDriveAppPath:[packedBack stringByAppendingPathComponent:@"Packed.app"] place:@"library/Packed" guests:guests identifier:@"com.example.fixture.play" steam:NO runs:&runs error:&error] &&
+              [error.localizedDescription containsString:@"game.metallib: damaged"] && [ShackMirrorReport() containsString:@"game.metallib: damaged"], error.description ?: @"says which file");
+        error = nil;
         NSString *intelForPlay = App(root, @"IntelForPlay", [NSString stringWithUTF8String:argv[2]]);
         Check([[ShackInstaller translationForAppPath:intelForPlay] isEqual:@"x86_64"] && ![ShackInstaller translationForAppPath:data],
               @"Intel game told from its executable before anything is prepared");

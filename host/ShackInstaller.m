@@ -1,6 +1,7 @@
 #import "ShackInstaller.h"
 #import "ShackDotNet.h"
 #import "ShackSigner.h"
+#import "ShackMirror.h"
 #import "ShackPrep.h"
 #import <CommonCrypto/CommonDigest.h>
 #import <mach-o/loader.h>
@@ -53,8 +54,12 @@ static BOOL Regular(NSString *path) {
 static BOOL MakeDirectory(NSString *path, NSError **error) {
     return [NSFileManager.defaultManager createDirectoryAtPath:path withIntermediateDirectories:YES attributes:nil error:error];
 }
+// A file of a game on the external drive that MacShack has unpacked here (ShackMirror.h) is read from its copy. Set while that
+// game is prepared, one at a time.
+static NSDictionary<NSString *, NSString *> *gCopies;
+static NSString *Readable(NSString *path) { return !gCopies.count ? path : gCopies[path.stringByResolvingSymlinksInPath] ?: path; }
 static NSString *Digest(NSString *path, NSError **error) {
-    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
+    int fd = open(Readable(path).fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
     if (fd < 0) return InstallFail(error, [@"Cannot read " stringByAppendingString:path.lastPathComponent]);
     CC_SHA256_CTX ctx; CC_SHA256_Init(&ctx);
     unsigned char buffer[65536], hash[CC_SHA256_DIGEST_LENGTH];
@@ -85,7 +90,7 @@ static BOOL WritePlist(NSDictionary *value, NSString *path, NSError **error) {
 // Probe only the headers: never read a game's multi-gigabyte data files into memory.
 static BOOL IsMachO(NSString *path) {
     uint32_t magic = 0;
-    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
+    int fd = open(Readable(path).fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
     if (fd < 0) return NO;
     ssize_t n = read(fd, &magic, sizeof magic); close(fd);
     return n == 4 && (magic == MH_MAGIC_64 || magic == MH_CIGAM_64 || magic == MH_MAGIC ||
@@ -100,7 +105,7 @@ static NSString *MainExecutable(NSString *appPath, id exe) {
 }
 // sub -1 accepts any subtype (x86_64 and x86_64h alike).
 static BOOL HasSlice(NSString *path, cpu_type_t want, cpu_subtype_t wantSub) {
-    int fd = open(path.fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
+    int fd = open(Readable(path).fileSystemRepresentation, O_RDONLY | O_NOFOLLOW);
     if (fd < 0) return NO;
     uint32_t h[3] = {0};
     BOOL yes = NO;
@@ -131,7 +136,7 @@ static BOOL HasSlice(NSString *path, cpu_type_t want, cpu_subtype_t wantSub) {
 }
 static BOOL HasArm64(NSString *path) { return HasSlice(path, CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL); }
 static NSString *MonoRevision(NSString *path, NSError **error) {
-    NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:error];
+    NSData *data = [NSData dataWithContentsOfFile:Readable(path) options:NSDataReadingMappedIfSafe error:error];
     if (!data) return nil;
     const unsigned char *bytes = data.bytes;
     NSMutableSet<NSString *> *revisions = [NSMutableSet set];
@@ -176,7 +181,7 @@ static NSString *PrepareAndSign(NSString *input, NSString *unsignedPath, NSStrin
                                 BOOL mainExecutable, NSString *loaderPathShift, NSString *identifier, NSError **error) {
     if (!MakeDirectory(unsignedPath.stringByDeletingLastPathComponent, error) ||
         !MakeDirectory(output.stringByDeletingLastPathComponent, error) ||
-        ![NSFileManager.defaultManager copyItemAtPath:input toPath:unsignedPath error:error] ||
+        ![NSFileManager.defaultManager copyItemAtPath:Readable(input) toPath:unsignedPath error:error] ||
         ![ShackPrep prepareBinaryAtPath:unsignedPath outputPath:unsignedPath
             executableDirectory:executableDirectory mainExecutable:mainExecutable loaderPathShift:loaderPathShift error:error] ||
         ![ShackSigner signBinaryAtPath:unsignedPath outputPath:output identifier:identifier error:error]) return nil;
@@ -300,7 +305,7 @@ static NSString *PrepareGeneration(NSString *name, NSString *exe, NSString *sour
     }
     if (scanError) { if (error) *error = scanError; return nil; }
     if (![files containsObject:mainRelative]) return InstallFail(error, @"The main executable was not found during the bundle scan.");
-    if (!mono) mono = ShackIsDotNetApp([source stringByAppendingPathComponent:mainRelative]);   // CoreCLR on the JIT pool, as a game's own Mono
+    if (!mono) mono = ShackIsDotNetApp(Readable([source stringByAppendingPathComponent:mainRelative]));   // CoreCLR on the JIT pool, as a game's own Mono
     NSDictionary *signing = [ShackSigner signingContextWithError:error];
     NSString *hostBuild = signing ? HostBuild(error) : nil;
     if (!signing || !hostBuild) return nil;
@@ -319,7 +324,7 @@ static NSString *PrepareGeneration(NSString *name, NSString *exe, NSString *sour
             !MakeDirectory(work, error) || !MakeDirectory(unsignedRoot, error)) return nil;
         [[NSURL fileURLWithPath:root] setResourceValue:@YES forKey:NSURLIsExcludedFromBackupKey error:nil];
         if (!MakeDirectory([work stringByAppendingPathComponent:@"Contents"], error) ||
-            ![fm copyItemAtPath:infoPath toPath:[work stringByAppendingPathComponent:@"Contents/Info.plist"] error:error]) return nil;
+            ![fm copyItemAtPath:Readable(infoPath) toPath:[work stringByAppendingPathComponent:@"Contents/Info.plist"] error:error]) return nil;
         NSMutableDictionary *hashes = [NSMutableDictionary dictionary];
         NSMutableDictionary *sourceHashes = [NSMutableDictionary dictionary];
         for (NSString *relative in files) {
@@ -419,12 +424,20 @@ static NSString *TranslationOf(NSString *main) {   // the Intel architecture AAr
 
 // A game prepared where its data already is (Steam's library, the App Group's Games): its arm64 code goes into
 // root/<generation>, signed with identifier, and is reused while VerifiedCode accepts it. An Intel game's code root is its
-// own folder (it runs under AArchX). place: what names a game on the external drive, instead of its path.
-static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *place, NSString *root, NSString *identifier, NSError **error) {
+// own folder (it runs under AArchX). place: what names a game on the external drive, instead of its path; *runs: the folder
+// that one is started from (ShackMirror.h).
+static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *place, NSString *root, NSString *identifier, NSString **runs, NSError **error) {
     if (!SafeComponent(name)) return InstallFail(error, @"Invalid game name.");
     if (!RecoverAt(root, name, error)) return nil;
+    NSString *from = appPath;
+    if (place) {
+        NSDictionary *copies = nil;
+        if (!(from = ShackMirror(appPath, place, root, NO, &copies, error))) return nil;
+        gCopies = copies;
+    }
+    if (runs) *runs = from;
     NSString *infoPath = [appPath stringByAppendingPathComponent:@"Contents/Info.plist"];
-    NSString *exe = MainExecutable(appPath, [NSDictionary dictionaryWithContentsOfFile:infoPath][@"CFBundleExecutable"]);
+    NSString *exe = MainExecutable(appPath, [NSDictionary dictionaryWithContentsOfFile:Readable(infoPath)][@"CFBundleExecutable"]);
     NSString *main = [appPath stringByAppendingFormat:@"/Contents/MacOS/%@", exe];
     if (!SafeComponent(exe) || !Regular(infoPath) || !Inside(infoPath.stringByResolvingSymlinksInPath, appPath.stringByResolvingSymlinksInPath))
         return InstallFail(error, @"The game needs a valid Contents/Info.plist with a safe CFBundleExecutable filename.");
@@ -434,7 +447,7 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *pl
     if (arch) {
         NSString *summary = InstallTranslated(name, exe, appPath, appPath, root, infoPath, YES, place != nil, arch, error);
         if (summary) NSLog(@"[MacShack] %@", summary);
-        return summary ? appPath : nil;
+        return summary ? from : nil;
     }
     if (!HasArm64(main)) return InstallFail(error, @"The main executable must be an arm64, x86_64 or i386 Mach-O file.");
     NSDictionary *m = [NSDictionary dictionaryWithContentsOfFile:[root stringByAppendingPathComponent:@"current.plist"]];
@@ -442,6 +455,12 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *pl
     NSString *code = [m[@"dataPath"] isEqual:place ?: appPath] ? VerifiedCode(m, root, appPath, appPath, identifier, &stale) : nil;
     if (code) return code;
     if (stale) NSLog(@"[MacShack] %@: preparing again (%@)", name, stale.localizedDescription);
+    if (place) {     // its files may have changed without its Info.plist
+        NSDictionary *copies = nil;
+        if (!(from = ShackMirror(appPath, place, root, YES, &copies, error))) return nil;
+        gCopies = copies;
+        if (runs) *runs = from;
+    }
     NSString *summary = PrepareGeneration(name, exe, appPath, nil, root, infoPath, NO, @{@"dataPath": place ?: appPath}, identifier, error);
     if (!summary) return nil;
     NSLog(@"[MacShack] %@", summary);
@@ -525,14 +544,16 @@ static NSString *InPlaceCodeRoot(NSString *name, NSString *appPath, NSString *pl
     @synchronized(self) {
         appPath = appPath.stringByResolvingSymlinksInPath;   // one spelling for the checks: the library may sit behind a link
         NSString *name = [(steam ? @"Play.Steam." : @"Play.") stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-        return InPlaceCodeRoot(name, appPath, nil, [guests stringByAppendingPathComponent:name], identifier, error);
+        return InPlaceCodeRoot(name, appPath, nil, [guests stringByAppendingPathComponent:name], identifier, NULL, error);
     }
 }
-+ (NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam error:(NSError **)error {
++ (NSString *)playCodeRootForDriveAppPath:(NSString *)appPath place:(NSString *)place guests:(NSString *)guests identifier:(NSString *)identifier steam:(BOOL)steam runs:(NSString **)runs error:(NSError **)error {
     @synchronized(self) {
         appPath = appPath.stringByResolvingSymlinksInPath;
         NSString *name = [(steam ? @"Play.Steam." : @"Play.") stringByAppendingString:appPath.lastPathComponent.stringByDeletingPathExtension];
-        return InPlaceCodeRoot(name, appPath, place, [guests stringByAppendingPathComponent:name], identifier, error);
+        NSString *code = InPlaceCodeRoot(name, appPath, place, [guests stringByAppendingPathComponent:name], identifier, runs, error);
+        gCopies = nil;
+        return code;
     }
 }
 + (NSString *)translationForAppPath:(NSString *)appPath {

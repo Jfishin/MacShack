@@ -1,5 +1,6 @@
 #import "ShackLoader.h"
 #import "ShackInstaller.h"
+#import "ShackMirror.h"
 #import "ShackPlay.h"
 #import "ShackHome.h"
 
@@ -52,18 +53,21 @@ void ShackPlayMacRun(NSString *name, NSString *driveApp, NSString *place, void (
     }
     NSString *arch = [ShackInstaller translationForAppPath:shared];   // x86_64 or i386: AArchX in Play, nothing prepared
     NSString *guests = [group stringByAppendingPathComponent:@"Guests"], *play = ShackPlayBundleID(ShackPlayHostBundleID());
-    NSString *code = driveApp ? [ShackInstaller playCodeRootForDriveAppPath:shared place:place ?: driveApp guests:guests identifier:play steam:NO error:&error]
+    NSString *runs = shared;
+    NSString *code = driveApp ? [ShackInstaller playCodeRootForDriveAppPath:shared place:place ?: driveApp guests:guests identifier:play steam:NO runs:&runs error:&error]
                               : [ShackInstaller playCodeRootForAppPath:shared guests:guests identifier:play steam:NO error:&error];
+    NSString *unpacked = ShackMirrorReport();
+    if (unpacked) say([name stringByAppendingFormat:@": %@", unpacked]);
     if (!code) {
         refuse([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name, error.localizedDescription],
                [@"not prepared for Play: " stringByAppendingString:error.localizedDescription]);
         return;
     }
-    NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfFile:[group stringByAppendingFormat:@"/Guests/Play.%@/current.plist", name]];
+    NSDictionary *manifest = [NSDictionary dictionaryWithContentsOfFile:[group stringByAppendingFormat:@"/Guests/Play.%@/current.plist", shared.lastPathComponent.stringByDeletingPathExtension]];
     // Memory tier: `swapMB.<Name>` (the tile's Memory swap), else `swapMB`, else off (launch arguments arrive as strings).
     NSUserDefaults *defaults = NSUserDefaults.standardUserDefaults;
     id swap = [defaults objectForKey:[@"swapMB." stringByAppendingString:name]] ?: [defaults objectForKey:@"swapMB"];
-    NSMutableDictionary *launch = [@{@"app": shared, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"argsFile": sharedArgs,
+    NSMutableDictionary *launch = [@{@"app": runs, @"code": code, @"logs": [group stringByAppendingPathComponent:@"Logs"], @"argsFile": sharedArgs,
         @"translate": @(arch != nil), @"requiresJIT": @([manifest[@"requiresJIT"] boolValue] || arch),
         @"fpsCap": @(ShackGameFrameCap(name, arch != nil)), @"renderScale": @(ShackGameRenderScale(name)),
         @"swapMB": @([swap integerValue])} mutableCopy];

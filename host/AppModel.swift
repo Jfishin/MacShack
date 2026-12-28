@@ -87,6 +87,10 @@ final class AppModel {
                 self.error = why
             }
         }
+        NotificationCenter.default.addObserver(forName: Notification.Name("ShackGamePreparing"), object: nil, queue: .main) { [weak self] note in
+            let line = note.object as? String
+            MainActor.assumeIsolated { if let self, self.preparing, let line { self.preparationStatus = line } }
+        }
         NotificationCenter.default.addObserver(forName: Notification.Name("ShackGuestExited"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.gameEnded() }
         }
@@ -234,6 +238,10 @@ final class AppModel {
         }
         if !fm.fileExists(atPath: url.path) { self.games.removeAll { $0 == url } }   // now, as in archive(_:)
         Self.forgetPlayCopy(name, code: true)
+        // A game on a drive has its code, and its unpacked files, under its own name there: this one may be "Name (Drive)".
+        if let app = windowsGames[url]?.exe.map({ URL(fileURLWithPath: $0) }), app.pathExtension == "app", let group = ShackHomeGroup() {
+            try? fm.removeItem(atPath: "\(group)/Guests/Play.\(app.deletingPathExtension().lastPathComponent)")
+        }
         scan()
     }
 

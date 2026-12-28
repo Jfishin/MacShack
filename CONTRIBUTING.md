@@ -30,7 +30,8 @@ in that file's first lines.
 | Check | Command |
 |---|---|
 | Native on-device prep (unsigned, no game or key needed) | `python3 host/probe/test_native_prep.py` |
-| Transactional installer (fake signer) | `python3 host/probe/test_installer.py` |
+| Transactional installer (fake signer); a game on an external drive with files the drive can't read: unpacked here, links to the rest | `python3 host/probe/test_installer.py` |
+| Files macOS compressed, unpacked without its help, in every format (name some to compare yours, nothing beside them changes) | `clang host/probe/test_compressed.c -lcompression -o /tmp/t && /tmp/t` (expect `compressed ok`) |
 | ShackPrep's Mach-O edits and gap reports | `python3 prep/test_shackprep.py` |
 | Case-insensitive guest paths (mounts a case-sensitive APFS image) | header of `host/probe/test_case_paths.m` |
 | A whole game folder copied into Staging | `swiftc -parse-as-library host/StagedFolder.swift host/probe/test_staged_folder.swift -o /tmp/t && /tmp/t` (expect `staged folder ok`) |
@@ -196,7 +197,7 @@ yet released can be tried by copying `windows-kit/build/macshack-windows-kit-<N>
 | Steam's popen answers (lsof, ps for Steam's Stop) | `clang shims/SteamClient/SteamProcess.c host/probe/test_steam_process.c -o /tmp/t && /tmp/t` (expect `steam process ok`) |
 | The engine's own folder and executable path in Play | header of `host/probe/test_engine_bundle.m` (expect `engine bundle ok`) |
 | Madeira's engine has every symbol Play uses, calls iOS where Play stands in between, and brings the Visual C++ runtime MacShack registers; the kit's D3DMetal makes its command lists as Play expects | `sh host/probe/test_engine_symbols.sh <Madeira-0.3.23.ipa>`, and once more with `windows-kit/build/kit/d3dmetal/Madeira` for a new kit (expect `engine symbols ok`) |
-| A Windows game's default screen, a game's screen on a TV or monitor, the size a Unity game is asked for when its screen isn't the last one, launch-option settings, and the ones MacShack adds for a game on an external drive (less video memory) and one that begins with 48 GB of address space, as Unreal Engine 5.8 and later do, with the 8 GB its engine then does without (`play/PlayOptions.m`) | `clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t` (expect `play options ok`) |
+| A Windows game's default screen, a game's screen on a TV or monitor, the size a Unity game is asked for when its screen isn't the last one, launch-option settings, and the ones MacShack adds for a game on an external drive (less video memory, and still less once the drive was lost) and one that begins with 48 GB of address space, as Unreal Engine 5.8 and later do, with the 8 GB its engine then does without (`play/PlayOptions.m`) | `clang -fobjc-arc -Iplay -Ihost play/PlayOptions.m host/probe/test_play_options.m -framework Foundation -framework CoreGraphics -o /tmp/t && /tmp/t` (expect `play options ok`) |
 | Direct3D 12 command lists on Apple's D3DMetal: smaller areas of addresses than it asks for, given back whole (`play/PlayD3DMetal.m`) | header of `host/probe/test_play_d3dmetal.m`, with its stand-in and, on macOS 27 with CrossOver, with the real D3DMetal (expect `play d3dmetal ok`) |
 | Steam's Compatibility page shown, with MacShack Play's panel, and Resume in Steam's game menu, on the pinned client's script | header of `host/probe/test_steam_web.m` (expect `steam web ok`) |
 | The panel's settings as launch-option tokens | `node host/probe/test_compat_panel.js` (expect `compat panel ok`) |

@@ -24,6 +24,8 @@ A folder in the list is in **Files** on the desktop, under Locations. To play a 
 All of them show up in Local Games, where you find their settings. Good to know:
 
 - Only a game's small entry, its saves (a Windows game's C: drive too) and an Apple silicon Mac game's prepared code are kept on your device.
+- macOS stores some files of a Mac game compressed, above all in games from the App Store. iPadOS can't read those on a drive, so MacShack
+  unpacks them onto your device at the first start (Palworld: 2.4 of its 35 GB). Removing the game from Local Games deletes them again.
 - MacShack never moves, changes or deletes these games. A game may save beside its own program, as on a computer; that goes to the drive.
 - **+** still copies a `.zip`, or a game elsewhere on a drive, and says so first.
 - If a copy of a game is on your device already, the one on the drive is called “Name (Drive)”. For a Mac game, delete the copy first;
@@ -48,6 +50,6 @@ its games from its next start.
   folder's **…** menu.
 - Keep the drive plugged in while you play or update, and quit Steam before you unplug it. An update that was cut off goes on once the drive is back and
   Steam was started again.
-- iPadOS can drop a drive by itself when a big game leaves little memory free. Plug it in again and restart the game. Windows games on a
-  drive are told to use 2 GB for graphics at most (**Properties > Compatibility > Graphics memory** changes it). If it still
-  happens, lower the game's texture quality.
+- iPadOS can drop a drive by itself when a big game leaves little memory free. MacShack Play tells you: unplug the drive, plug it in
+  again and restart the game. Windows games on a drive are told to use 2 GB for graphics at most, and 1 GB once that has happened to them
+  (**Properties > Compatibility > Graphics memory** changes it). If it still happens, lower the game's texture quality.

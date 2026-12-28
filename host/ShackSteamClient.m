@@ -10,6 +10,7 @@
 #import <UIKit/UIKit.h>
 #import "ShackHooks.h"
 #import "ShackInstaller.h"
+#import "ShackMirror.h"
 #import <objc/message.h>
 #import <spawn.h>
 #import <sys/event.h>
@@ -333,8 +334,11 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     NSError *failure = nil;
     NSString *play = ShackPlayBundleID(ShackPlayHostBundleID());
     NSString *guests = [group stringByAppendingPathComponent:@"Guests"];
-    NSString *code = !group ? nil : library ? [ShackInstaller playCodeRootForDriveAppPath:app place:place guests:guests identifier:play steam:YES error:&failure]
+    NSString *runs = app;
+    NSString *code = !group ? nil : library ? [ShackInstaller playCodeRootForDriveAppPath:app place:place guests:guests identifier:play steam:YES runs:&runs error:&failure]
                                             : [ShackInstaller playCodeRootForAppPath:app guests:guests identifier:play steam:YES error:&failure];
+    NSString *unpacked = ShackMirrorReport();
+    if (unpacked) say([name stringByAppendingFormat:@": %@", unpacked]);
     if (!code) {
         ShackGameNotStarted([NSString stringWithFormat:@"%@ could not be prepared for MacShack Play: %@", name,
                              group ? failure.localizedDescription : @"MacShack has no App Group container."]);
@@ -352,6 +356,7 @@ static int startSteamGame(NSString *app, NSArray<NSString *> *arguments, NSDicti
     launch[@"env"] = env;
     launch[@"steam"] = @YES;
     launch[@"steamPid"] = @(kGamePid);
+    if (library) launch[@"app"] = runs;    // on the device, when files of it had to be unpacked there
     if (library) launch[@"asIs"] = @YES;   // the player's own folder: nothing is written into it
     say([@"Steam for the game in Play: " stringByAppendingString:ShackSteamPreparePlayFiles([NSURL fileURLWithPath:group], play)]);   // after a Steam update too
     NSString *notes = [group stringByAppendingPathComponent:@"Launch"];

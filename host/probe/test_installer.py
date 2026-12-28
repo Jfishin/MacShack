@@ -28,6 +28,7 @@ with tempfile.TemporaryDirectory(prefix="macshack-installer-") as directory:
     binary = temp / "test-installer"
     subprocess.run(["xcrun", "clang", "-fobjc-arc", "-DSHACK_INSTALLER_TEST", "-Wno-deprecated-declarations",
                     str(root / "host/ShackInstaller.m"), str(root / "host/ShackPrep.m"),
+                    str(root / "host/ShackMirror.m"),
                     str(root / "host/probe/test_installer.m"), "-framework", "Foundation", "-o", str(binary)], check=True)
     # An i386-only program (Feral's Batman is one): CLT's ld no longer links i386, so the m32 gate's ret42 stands in.
     i386 = root / "vendor/AArchX/tests/m32/bin/ret42"
