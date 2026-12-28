@@ -28,6 +28,12 @@ software: you bring your games, and your device downloads Steam from Valve.
 
 Does your game run? [See the games tried so far](docs/compat-status.md).
 
+### Guides
+
+| Set up | Play | Look up |
+|---|---|---|
+| [Building and installing](docs/building.md)<br>[Using MacShack](docs/using-macshack.md)<br>[Windows games](docs/windows-games.md)<br>[GOG, Epic and Amazon](docs/heroic.md) | [Controls](docs/controls.md)<br>[The desktop](docs/desktop.md)<br>[External drives](docs/external-drives.md)<br>[TV or monitor](docs/external-display.md) | [Games tried so far](docs/compat-status.md), with [notes](docs/compat-notes.md)<br>[How it works](docs/how-it-works.md)<br>[Debugging a game](docs/compat-playbook.md)<br>[Contributing](CONTRIBUTING.md) |
+
 ## Screenshots
 
 <p align="center">
@@ -80,11 +86,6 @@ works, with limits. You need:
 
 Follow the [build and install guide](docs/building.md). MacShack walks you through the rest on its
 [first run](docs/using-macshack.md#first-run).
-
-## More
-
-- [Contributing](CONTRIBUTING.md): the checks and the rules for changes
-- [Debugging a game](docs/compat-playbook.md) that doesn't run yet
 
 ## Credits and licenses
 
