@@ -17,7 +17,8 @@ void PlaySwitchesStart(void (^say)(NSString *line)) {
     NSDictionary<NSNotificationName, NSString *> *screen = @{UISceneWillConnectNotification: @"comes", UISceneDidDisconnectNotification: @"goes"};
     [screen enumerateKeysAndObjectsUsingBlock:^(NSNotificationName name, NSString *words, BOOL *stop) {
         [center addObserverForName:name object:nil queue:nil usingBlock:^(NSNotification *n) {
-            if ([[n.object session].role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive]) say([@"switch: the external screen " stringByAppendingString:words]);
+            if ([[n.object session].role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive])
+                say([NSString stringWithFormat:@"switch: the external screen %@ (app state %ld)", words, (long)UIApplication.sharedApplication.applicationState]);
         }];
     }];
 

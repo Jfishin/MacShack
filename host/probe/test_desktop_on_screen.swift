@@ -149,6 +149,14 @@ struct DeskOnScreenCheck: App {
         expect(lent === tv, "switched off meanwhile: the program keeps it")
         PlayDisplayStop()
         expect(display.view == nil, "and then it is iOS's")
+
+        lent = nil; calls = 0
+        PlayDisplayStart(holder) { lent = $0; calls += 1 }
+        PlayDisplayTest(tv)
+        PlayDisplayTestLost()
+        await wait(1.6)
+        expect(lent == nil && calls == 2 && PlayDisplayView() == nil, "unplugged while the app is in front, whatever iOS calls it: the picture comes back to the device \(calls)")
+        PlayDisplayStop()
         print(ok ? "desktop on screen ok" : "desktop on screen FAILED")
     }
 }

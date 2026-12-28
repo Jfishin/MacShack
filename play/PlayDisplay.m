@@ -48,6 +48,23 @@ static void leave(void) {
     UIApplication.sharedApplication.idleTimerDisabled = gIdle;
 }
 
+// In front, by the app's state or its scene on the device: the first alone was not enough while a screen went.
+static BOOL inFront(void) {
+    return UIApplication.sharedApplication.applicationState == UIApplicationStateActive || ShackDeviceScene().activationState == UISceneActivationStateForegroundActive;
+}
+static void lookAgain(double seconds) {   // still without the screen by then: it was unplugged
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(seconds * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ if (gAway && inFront()) leave(); });
+}
+static void waitForScreen(void) {
+    gAway = YES;
+    gWindow.hidden = YES;
+    lookAgain(1);   // unplugged with Play in front, a game went on without a picture anywhere (iPad, 2026-12-28)
+}
+static void lost(UIScene *scene) {
+    if (!gWindow || gAway || (gWindow.windowScene && gWindow.windowScene != scene)) return;
+    if (inFront()) leave(); else waitForScreen();
+}
+
 @interface PlayDisplaySceneDelegate : UIResponder <UIWindowSceneDelegate>
 @end
 @implementation PlayDisplaySceneDelegate
@@ -77,12 +94,6 @@ static void leave(void) {
     [gWindow layoutIfNeeded];
     gMoved(PlayDisplayView());
 }
-- (void)sceneDidDisconnect:(UIScene *)scene {
-    if (!gWindow || (gWindow.windowScene && gWindow.windowScene != scene)) return;
-    if (UIApplication.sharedApplication.applicationState == UIApplicationStateActive) { leave(); return; }   // unplugged
-    gAway = YES;
-    gWindow.hidden = YES;
-}
 @end
 
 static void give(void (^to)(UIView *)) {   // the screen stays up
@@ -105,9 +116,10 @@ void PlayDisplayStart(UIViewController *controller, void (^moved)(UIView *)) {
     static dispatch_once_t once;
     dispatch_once(&once, ^{   // back in front, the screen comes about 0.2 s later (iPad, 12-26); after 2 s it was unplugged meanwhile
         [NSNotificationCenter.defaultCenter addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
-            if (gAway) dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-                if (gAway && UIApplication.sharedApplication.applicationState == UIApplicationStateActive) leave();
-            });
+            if (gAway) lookAgain(2);
+        }];
+        [NSNotificationCenter.defaultCenter addObserverForName:UISceneDidDisconnectNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
+            if ([((UIScene *)n.object).session.role isEqualToString:UIWindowSceneSessionRoleExternalDisplayNonInteractive]) lost(n.object);
         }];
     });
 #ifdef PLAY_DISPLAY_TEST
@@ -174,4 +186,5 @@ void PlayDisplayTest(UIView *view) {
     gWindow = view.window;
     if (gMoved) gMoved(view);
 }
+void PlayDisplayTestLost(void) { waitForScreen(); }
 #endif
