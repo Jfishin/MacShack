@@ -150,8 +150,9 @@ static void endPlay(void) {
 // Back to MacShack; this process ends when iOS moves it to the background (sceneDidEnterBackground:), or now when it
 // is there already (MacShack in front for Steam's Stop: no background event will come). A timer would not do: a
 // backgrounded app is suspended within moments.
+static BOOL driveMessageUp(void);
 static void backToMacShack(void) {   // any queue, once
-    if (atomic_exchange(&g_finished, true)) return;
+    if (driveMessageUp() || atomic_exchange(&g_finished, true)) return;   // the message's button comes here again
     if (atomic_load(&g_background)) endPlay();
     NSURL *macshack = [NSURL URLWithString:[ShackPlayMacShackScheme(g_macshack) stringByAppendingString:@"://play-done"]];
     dispatch_async(dispatch_get_main_queue(), ^{
@@ -632,32 +633,59 @@ static void (^watchSetup(NSString *setupPath, NSArray<NSDictionary *> *steps, NS
     };
 }
 
-// iPadOS can close the drive under a big game (ShackPlayDriveOptions), which then hangs or quits without a word: told here. The
-// next start of a Windows game (`compat`, its folder on the device) asks for less.
+// iPadOS can close the drive under a big game (ShackPlayDriveOptions), which then hangs, or quits a second later: told here, and
+// Play waits for the player's tap before it goes back. The next start of a Windows game (its folder on the device) asks for less.
+static NSString *g_drivePath, *g_driveCompat;      // set once, before the game runs
+static _Atomic int g_driveMessage;                 // 0: none, 1: up, 2: read
+static _Atomic bool g_driveBack;                   // the game is over: the button goes back
+static BOOL driveGone(void) {
+    struct stat info;
+    return g_drivePath && stat(g_drivePath.fileSystemRepresentation, &info);
+}
+static void driveMessageRead(void) {
+    atomic_store(&g_driveMessage, 2);
+    if (atomic_load(&g_driveBack)) backToMacShack();
+}
+static void tellDriveGone(int why) {   // any queue, once
+    int none = 0;
+    if (!atomic_compare_exchange_strong(&g_driveMessage, &none, 1)) return;
+    BOOL less = ShackPlayDriveDropped(g_driveCompat);
+    note(@"external drive: gone while the game runs (%s), %llu MB left for the game%@", strerror(why), (unsigned long long)os_proc_available_memory() >> 20,
+         less ? @"; less graphics memory from its next start" : @"");
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSString *words = [@"Its connection was lost. iPadOS also closes a drive by itself when a big game leaves too little memory. The game can't go on without it.\n\n"
+                           "Unplug the drive, plug it in again and start the game." stringByAppendingString:less ? @" It then gets less graphics memory, unless you chose an amount yourself." : @""];
+        UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The external drive is gone" message:words preferredStyle:UIAlertControllerStyleAlert];
+        [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) {
+            if (!atomic_load(&g_driveBack)) { if (g_quit) g_quit(); else atomic_store(&g_driveBack, true); }      // it still hangs there
+            driveMessageRead();
+        }]];
+        UIViewController *over = g_view.window.rootViewController;
+        while (over.presentedViewController) over = over.presentedViewController;
+        if (over) [over presentViewController:alert animated:YES completion:nil];
+        else driveMessageRead();
+    });
+}
+static BOOL driveMessageUp(void) {
+    if (atomic_load(&g_background) || atomic_load(&g_finished)) return NO;     // nobody would see it
+    atomic_store(&g_driveBack, true);
+    if (driveGone()) tellDriveGone(errno);                                     // the game was quicker than the look below
+    return atomic_load(&g_driveMessage) == 1;
+}
 static void watchDrive(NSString *path, NSString *compat) {   // g_queue
     static dispatch_source_t timer;
     static int away;
+    g_driveCompat = compat;
+    g_drivePath = path;
     timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     dispatch_source_set_timer(timer, dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), 2 * NSEC_PER_SEC, NSEC_PER_SEC / 4);
     dispatch_source_set_event_handler(timer, ^{
-        struct stat info;
-        away = stat(path.fileSystemRepresentation, &info) ? away + 1 : 0;
+        BOOL gone = driveGone();
         int why = errno;
-        if (away < 2) return;
+        away = gone ? away + 1 : 0;
+        if (away < 2 || atomic_load(&g_background)) return;                     // shown once Play is in front
         dispatch_source_cancel(timer);
-        BOOL less = ShackPlayDriveDropped(compat);
-        note(@"external drive: gone while the game runs (%s), %llu MB left for the game%@", strerror(why), (unsigned long long)os_proc_available_memory() >> 20,
-             less ? @"; less graphics memory from its next start" : @"");
-        dispatch_async(dispatch_get_main_queue(), ^{
-            NSString *words = [@"Its connection was lost. iPadOS also closes a drive by itself when a big game leaves too little memory. The game can't go on without it.\n\n"
-                               "Unplug the drive, plug it in again and start the game." stringByAppendingString:less ? @" It then gets less graphics memory, unless you chose an amount yourself." : @""];
-            UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"The external drive is gone" message:words preferredStyle:UIAlertControllerStyleAlert];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Not Now" style:UIAlertActionStyleCancel handler:nil]];
-            [alert addAction:[UIAlertAction actionWithTitle:@"Quit Game" style:UIAlertActionStyleDefault handler:^(UIAlertAction *a) { if (g_quit) g_quit(); else backToMacShack(); }]];
-            UIViewController *over = g_view.window.rootViewController;
-            while (over.presentedViewController) over = over.presentedViewController;
-            [over presentViewController:alert animated:YES completion:nil];
-        });
+        tellDriveGone(why);
     });
     dispatch_resume(timer);
 }
@@ -1305,7 +1333,8 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     atomic_store(&g_background, true);
     // Left in the middle of choosing the drive's folder: suspended, Play would keep MacShack waiting.
     if (!g_finished && [g_mode isEqualToString:@"drive"]) { dispatch_sync(g_queue, ^{ reportExit(ECANCELED); }); endPlay(); }
-    if (!g_finished && !g_noStart) return;   // noStart: the player leaves the message; suspended, Play would miss the next start
+    // The player leaves a message, and the game is over: suspended, Play would miss the next start.
+    if (!g_finished && !g_noStart && !(g_driveBack && g_driveMessage == 1)) return;
     endPlay();
 }
 - (void)sceneWillEnterForeground:(UIScene *)scene {
