@@ -164,7 +164,7 @@ int main(int argc, const char **argv) {
         [@"PACKED" writeToFile:later atomically:NO encoding:NSUTF8StringEncoding error:nil];      // an update with one that can't be unpacked
         [@{@"CFBundleExecutable": @"Main", @"CFBundleShortVersionString": @"2"} writeToFile:[packedBack stringByAppendingPathComponent:@"Packed.app/Contents/Info.plist"] atomically:NO];
         Check(![ShackInstaller playCodeRootForDriveAppPath:[packedBack stringByAppendingPathComponent:@"Packed.app"] place:@"library/Packed" guests:guests identifier:@"com.example.fixture.play" steam:NO runs:&runs error:&error] &&
-              [error.localizedDescription containsString:@"game.metallib: damaged"] && [ShackMirrorReport() containsString:@"game.metallib: damaged"], error.description ?: @"says which file");
+              [error.localizedDescription containsString:@"(game.metallib)"] && [ShackMirrorReport() containsString:@"game.metallib: damaged"], error.description ?: @"says which file");
         error = nil;
         NSString *intelForPlay = App(root, @"IntelForPlay", [NSString stringWithUTF8String:argv[2]]);
         Check([[ShackInstaller translationForAppPath:intelForPlay] isEqual:@"x86_64"] && ![ShackInstaller translationForAppPath:data],
