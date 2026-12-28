@@ -60,8 +60,9 @@ static NSString *Digest(NSString *path, NSError **error) {
     unsigned char buffer[65536], hash[CC_SHA256_DIGEST_LENGTH];
     ssize_t count;
     while ((count = read(fd, buffer, sizeof buffer)) > 0) CC_SHA256_Update(&ctx, buffer, (CC_LONG)count);
+    int failure = errno;
     close(fd);
-    if (count < 0) return InstallFail(error, @"Could not read a file completely.");
+    if (count < 0) return InstallFail(error, [NSString stringWithFormat:@"%@ could not be read completely (%s).", path.lastPathComponent, strerror(failure)]);
     CC_SHA256_Final(hash, &ctx);
     NSMutableString *result = [NSMutableString string];
     for (unsigned i = 0; i < sizeof hash; i++) [result appendFormat:@"%02x", hash[i]];
