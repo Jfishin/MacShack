@@ -90,6 +90,10 @@ int main(void) {
     CHECK(ShackPlayPoolMB(896, 1024) == 896 && ShackPlayPoolMB(896, 928) == 896 && ShackPlayPoolMB(896, 912) == 880);
     CHECK(ShackPlayPoolMB(896, 640) == 608);   // room for MOTORSLICE Demo's 601
     CHECK(ShackPlayPoolMB(512, 1024) == 512 && ShackPlayPoolMB(512, 544) == 512 && ShackPlayPoolMB(896, 0) == 896);
+    // Beside a program at 0x140000000: Onimusha's 587 MB, Advent NEON's few
+    CHECK(ShackPlayPoolFitsBeside(0x119000000, 1024u << 20, 0x140000000, 0x249f0000) && ShackPlayPoolFitsBeside(0x11d000000, 1024u << 20, 0x140000000, 0x249f0000));
+    CHECK(!ShackPlayPoolFitsBeside(0x129000000, 1024u << 20, 0x140000000, 0x249f0000) && ShackPlayPoolFitsBeside(0x129000000, 1024u << 20, 0x140000000, 16u << 20));
+    CHECK(!ShackPlayPoolFitsBeside(0, 0, 0x140000000, 16u << 20) && !ShackPlayPoolFitsBeside(0x131000000, 640u << 20, 0x140000000, 16u << 20));
     CHECK(ShackPlayPoolIsShort(0) && ShackPlayPoolIsShort(640) && ShackPlayPoolIsShort(832) && !ShackPlayPoolIsShort(928) && !ShackPlayPoolIsShort(1024));
 
     // A game on an external drive is told of less video memory, unless its options name a size.

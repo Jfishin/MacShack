@@ -60,5 +60,7 @@ size_t ShackPlayPoolMB(size_t wanted, size_t held);
 // Less than the whole 896 MB: Elta Demo filled the 800 it got, and Windows' network DLLs did not load (iPad, 12-27). Play is
 // then worth a second start, which finds another layout.
 BOOL ShackPlayPoolIsShort(size_t held);
+// Whether the space held leaves 512 MB for the pool beside a program that loads only at `image`.
+BOOL ShackPlayPoolFitsBeside(uintptr_t held, size_t heldSize, uintptr_t image, size_t imageSize);
 
 NS_ASSUME_NONNULL_END

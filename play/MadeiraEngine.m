@@ -172,9 +172,20 @@ void MadeiraEngineHoldPoolSpace(void) {
     }
 }
 
+static BOOL isFree(vm_address_t from, vm_address_t to) {
+    vm_address_t at = from;
+    if (from >= to) return YES;
+    if (vm_allocate(mach_task_self(), &at, to - from, VM_FLAGS_FIXED) != KERN_SUCCESS) return NO;
+    vm_deallocate(mach_task_self(), at, to - from);
+    return YES;
+}
+
 BOOL MadeiraEnginePoolSpaceIsShort(NSString *exe) {
     vm_address_t image; vm_size_t size;
-    return ShackPlayPoolIsShort(gHeldSize >> 20) && !FixedImageRange(exe, &image, &size);
+    if (!FixedImageRange(exe, &image, &size)) return ShackPlayPoolIsShort(gHeldSize >> 20);
+    // Its own range: what is outside the held space must be free too (Onimusha: Way of the Sword takes 587 MB from 0x140000000).
+    vm_address_t end = image + size, heldEnd = gHeld + gHeldSize;
+    return !ShackPlayPoolFitsBeside(gHeld, gHeldSize, image, size) || !isFree(image, MIN(end, gHeld)) || !isFree(MAX(image, heldEnd), end);
 }
 
 void MadeiraEngineReleasePoolSpace(void) {   // the fence page stays: it is one page
@@ -186,7 +197,10 @@ void MadeiraEngineReleasePoolSpace(void) {   // the fence page stays: it is one 
 static NSString *preparePool(size_t mb, vm_address_t image, vm_size_t imageSize) {
     for (int i = 0; i < 32; i++) {   // kept for the process's life, as Madeira does
         vm_address_t a = 0;
-        if (vm_allocate(mach_task_self(), &a, 16u << 20, VM_FLAGS_ANYWHERE) != KERN_SUCCESS || a + (16u << 20) >= 0x119000000) break;
+        if (vm_allocate(mach_task_self(), &a, 16u << 20, VM_FLAGS_ANYWHERE) != KERN_SUCCESS) break;
+        // No room left below: this one lies past the held space, in the way of a big fixed-base image (Onimusha: at 0x159000000).
+        if (a >= 0x119000000) vm_deallocate(mach_task_self(), a, 16u << 20);
+        if (a + (16u << 20) >= 0x119000000) break;
     }
     NSString *held = gHeld ? [NSString stringWithFormat:@"held %lu MB at 0x%lx from launch%s%s", (unsigned long)(gHeldSize >> 20), (unsigned long)gHeld, gInTheWay[0] ? "; in the way:" : "", gInTheWay]
                            : [NSString stringWithFormat:@"nothing held from launch: no 544 MB hole then; in the way:%s", gInTheWay];
