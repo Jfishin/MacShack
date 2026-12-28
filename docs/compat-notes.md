@@ -135,6 +135,7 @@ differ now, so retest those from Big Picture.
 | Rubinite | Unity | Works (9-27) | |
 | Valheim | Unity, Mono | Plays (10-08) | From Big Picture it has Valve's Steam |
 | Dave the Diver | Unity 6, IL2CPP | Plays (10-08) | |
+| Fort Solis | Unreal Engine 5, native arm64 (Steam) | Plays (12-27, iPad Pro M5): 10-16 fps in the game at 3200x2400, 31-48 at 1600x1200, steady at 30 with the frame cap | Lower its resolution: at 3200x2400 Metal held up to 8.3 GB and 2.3 GB of memory was left; at 1600x1200 about 5.5 GB and 5 GB left |
 | Palworld | Unreal 5, native arm64 (Mac App Store) | Plays from an external drive, 37-55 fps, steady with the frame cap at 40 (iPad Pro M5, 12-27) | macOS stores its files compressed, which iPadOS cannot read from a drive: one command on a Mac first ([external drives](external-drives.md#games-from-the-app-store)). At the default 2x it drew 1280x720 in the corner of the screen, so it starts at 1x unless you pick a **Resolution** |
 | Stray | Unreal 4.27 | Plays (10-08), about 60 fps with audio | Needs project-folder detection and case-insensitive dlopen |
 | Mina the Hollower | SDL2 | Played (9-26); on a 2560x1440 monitor from Big Picture, 60 fps in its intro (12-26, iPad Pro M5) | Falls back to local saves without Steam |
