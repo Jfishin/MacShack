@@ -34,6 +34,9 @@ then MacShack Play stopped about 16 s in on Madeira 0.2.0; not retried on 0.3.4,
 Amazon's SDK variables are set for the game (`play/PlaySetup.h`; not yet tried with a game that uses them); Afterimage does
 not use the SDK.
 
+Alan Wake (from Heroic, 32-bit, Direct3D 9; 12-27, iPad Pro M5, Madeira 0.3.23): plays at 60 fps with **Direct3D 9** on
+Native (32-bit games) in its settings. On Madeira 0.3.4 only Wine's Direct3D 9 drew it, at about 40 fps.
+
 Megabonk (11-29, iPad Pro M5): plays with a controller, the on-screen one, or a hardware keyboard and mouse; mouse look
 needs the iPad on Full Screen Apps.
 
@@ -61,6 +64,12 @@ Mr Records Demo (Steam, Unity IL2CPP; 12-25, iPad Pro M5): plays, about 60 fps.
 The menus of IL2CPP Unity games (Megabonk, Go Mecha Ball, SHINOBI) ran down on their own after a key press until 11-29;
 fixed in Play (`patchDenormalFlush`, `play/MadeiraEngine.m`; test program `prep/probes/fzprobe.c`). Go Mecha Ball's menus take W and S but not the arrow keys, which reach every Windows input
 path as they do on a PC: likely the game's own key map.
+
+NINJA GAIDEN 3: Razor's Edge (Steam, NINJA GAIDEN: Master Collection, 64-bit, Direct3D 9; 12-27, iPad Pro M5, Madeira
+0.3.23): plays at 60 fps with a controller or the on-screen one. It needs the D3DMetal engine of Windows kit 4,
+**Controller as DirectInput** on and the launch option `MADEIRA_EXTRA_MODULES=1`; it was played with **Direct3D 9** on
+Native. Its Windows Media movies stopped at the first picture (fixed in the kit's engine, not yet in Madeira's own), and it
+found no controller, as it looks for Windows' mark of an Xbox controller; MacShack now adds that with the setting.
 
 over the hill (12-27, iPad Pro M5, iPadOS 27.2, Unity IL2CPP, Direct3D 12): plays on the D3DMetal engine at 60 fps, and is the
 first game seen with **DLSS through MetalFX**. With the setting on, the game lists DLSS in its own graphics menu; Metal's HUD
