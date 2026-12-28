@@ -24,9 +24,9 @@ Epic's sign-in code as the Epic launcher gives it; Brotato (Epic, Mac) plays (be
 Unity) asks once for Epic's permission page: Epic's own library opens it in Safari, the game keeps running behind it, and
 after Allow it carries on, so a game's web page needs no browser inside MacShack. Teenage Mutant Ninja Turtles:
 Shredder's Revenge (Epic, Windows) quits after about 16 s with no frame; Heroic's known fixes say it needs winetricks
-packages (d3dcompiler_47, vcrun2017, dotnet46), which MacShack has no way to install yet. KILL KNIGHT (Epic, Windows) downloads
-(its download needs more memory than most: MacShack allows up to 1 GiB on Heroic's retry) and boots to its splash
-screen, then shows only flat colour on both engines.
+packages (d3dcompiler_47, vcrun2017, dotnet46), which MacShack has no way to install yet. KILL KNIGHT (Epic, Windows) plays
+on the D3DMetal engine (12-28, Madeira 0.3.23); on DXMT it froze as it started. On 12-13 it showed only flat colour on both. Its
+download needs more memory than most: MacShack allows up to 1 GiB on Heroic's retry.
 
 Amazon, from Heroic (12-13, iPad Pro M5): sign-in works and the library shows; installs show Heroic's
 progress. Afterimage (Amazon, Windows 64-bit) installs and plays. Twinkle Star Sprites (Amazon, Windows 32-bit) installs,
@@ -44,7 +44,8 @@ On Madeira 0.3.4 (12-24, iPad Pro M5), started and left at the title screen or m
 Big Breakaway (120), Spark 2, Waltz and Jam demo, Volvy's Adventure, ANIMAL WELL and Decline's Drops (60 where measured),
 Go Mecha Ball (its 40 fps limit), Queen's Domain demo; SHINOBI reached its loading animation in 4 minutes. MINDWAVE demo
 drew on its second start; the first lost its fixed address (0x140000000) to something else in the process. Marvel Cosmic
-Invasion ends at once: it is a .NET Framework game and the engine has no Wine Mono. 32-bit games run too:
+Invasion ends at once: it is a .NET Framework game and needs Wine Mono, which Madeira's own app can download (0.3.23) and MacShack
+does not yet. 32-bit games run too:
 Have a Nice Death (Unity) and Voidigo (GameMaker) play, logged on to Steam. Both had failed at `SteamAPI_Init`, as Valve's
 32-bit `steamclient.dll` lacked `tier0_s.dll` and `vstdlib_s.dll`: they get the kit's own (`windows-kit/lsteamclient`).
 

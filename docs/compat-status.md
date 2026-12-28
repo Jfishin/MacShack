@@ -31,7 +31,7 @@ Pepper Grinder · Shovel Knight · Titan Souls
 
 Advent NEON · Afterimage · Alan Wake · Alex Kidd in Miracle World DX · ANIMAL WELL · Busy 4D · Cavern of Dreams · Corn Kids 64 ·
 Death's Door · Decline's Drops · Furi · Go Mecha Ball · Goobies 2 · Have a Nice Death · HoloCure · Hyperballin Alpha ·
-Kami Quest · Lunistice · Megabonk · Midnight Fight Express · MOTORSLICE · Mr Records Demo · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
+Kami Quest · KILL KNIGHT (D3DMetal engine) · Lunistice · Megabonk · Midnight Fight Express · MOTORSLICE · Mr Records Demo · Nano Apostle · Neon White · NINJA GAIDEN 3: Razor's Edge ·
 Ninja Gaiden: Ragebound · over the hill · Penny's Big Breakaway · Pizzapocalypse 2 · Queen's Domain · Ravenswatch ·
 Remnant: From the Ashes · SHINOBI: Art of Vengeance · Spark 2 · Thymesia · Toree 3D · Victory Heat Rally · Voidigo ·
 Volvy's Adventure Reslimed · Waltz and Jam (demo) · Yellow Taxi Goes Vroom
@@ -46,7 +46,7 @@ They start but are not right yet; the [notes](compat-notes.md) say what was seen
 ## Games that don't run yet
 
 - Mac: CrossCode · Moonstone Island · Muck · Sly Cooper (Mac port)
-- Windows: KILL KNIGHT · Marvel Cosmic Invasion · Teenage Mutant Ninja Turtles: Shredder's Revenge
+- Windows: Marvel Cosmic Invasion · Teenage Mutant Ninja Turtles: Shredder's Revenge
 - Kinds of Windows programs that can't run: [the list](windows-games.md#your-own-windows-games)
 
 ## Open across games
