@@ -30,8 +30,7 @@ in that file's first lines.
 | Check | Command |
 |---|---|
 | Native on-device prep (unsigned, no game or key needed) | `python3 host/probe/test_native_prep.py` |
-| Transactional installer (fake signer); a game on an external drive with files the drive can't read: unpacked here, links to the rest | `python3 host/probe/test_installer.py` |
-| Files macOS compressed, unpacked without its help, in every format (name some to compare yours, nothing beside them changes) | `clang host/probe/test_compressed.c -lcompression -o /tmp/t && /tmp/t` (expect `compressed ok`) |
+| Transactional installer (fake signer); a game on a drive with a file the drive can't read | `python3 host/probe/test_installer.py` |
 | ShackPrep's Mach-O edits and gap reports | `python3 prep/test_shackprep.py` |
 | Case-insensitive guest paths (mounts a case-sensitive APFS image) | header of `host/probe/test_case_paths.m` |
 | A whole game folder copied into Staging | `swiftc -parse-as-library host/StagedFolder.swift host/probe/test_staged_folder.swift -o /tmp/t && /tmp/t` (expect `staged folder ok`) |

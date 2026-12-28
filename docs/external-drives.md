@@ -24,12 +24,21 @@ A folder in the list is in **Files** on the desktop, under Locations. To play a 
 All of them show up in Local Games, where you find their settings. Good to know:
 
 - Only a game's small entry, its saves (a Windows game's C: drive too) and an Apple silicon Mac game's prepared code are kept on your device.
-- macOS stores some files of a Mac game compressed, above all in games from the App Store. iPadOS can't read those on a drive, so MacShack
-  unpacks them onto your device at the first start (Palworld: 2.4 of its 35 GB). Removing the game from Local Games deletes them again.
 - MacShack never moves, changes or deletes these games. A game may save beside its own program, as on a computer; that goes to the drive.
+- A Mac game from the App Store needs one step on your Mac first: see [Games from the App Store](#games-from-the-app-store).
 - **+** still copies a `.zip`, or a game elsewhere on a drive, and says so first.
 - If a copy of a game is on your device already, the one on the drive is called “Name (Drive)”. For a Mac game, delete the copy first;
   its saves stay.
+
+## Games from the App Store
+
+macOS stores some files of these games compressed, and iPadOS can't read all of them from a drive. MacShack says so before it starts one
+(Palworld). On your Mac, put the game on the drive, then run this in Terminal with the game's own path. It stores those files as ordinary
+ones; what is in them stays the same. Palworld needs 2.4 GB more room for it. An update of the game can need it again.
+
+```sh
+find "/Volumes/MyDrive/Games/Palworld.app" -type f -flags +compressed -exec sh -c 'cp -p "$1" "$1.unpacked" && mv -f "$1.unpacked" "$1"' _ {} \;
+```
 
 ## A Steam library
 
