@@ -120,6 +120,18 @@ final class FakeMouse: NSObject { @objc dynamic var handler: ScreenMouse.Moved? 
         let lost = move(); around(); around(); let both = move()
         ScreenMouse.stop(); let after = move()
         if first != ["ours"] || lost != ["theirs 1.0 2.0"] || both != ["theirs 1.0 2.0", "ours"] || after != lost { failed = true; print("FAILED: the mouse's handlers \(first) \(both) \(after)") }
+        // Without a TV or monitor: locked while the Mac game has the mouse off its cursor, and only then.
+        var detached = false, told = 0
+        let real = (ScreenMouse.locked, ScreenMouse.mice)
+        ScreenMouse.locked = { false }; ScreenMouse.mice = { true }; ScreenMouse.refused = { told += 1 }
+        ScreenMouse.watch(w, Listener(), takes: { detached })
+        let idle = ScreenMouse.wanted
+        detached = true; wait(0.6); let asked = ScreenMouse.wanted; ScreenMouse.moved(1, 0); let unlocked = said
+        ScreenMouse.locked = { true }; said = []; ScreenMouse.moved(1, 0); let moved = said
+        ScreenMouse.locked = { false }; wait(1.6); let once = told
+        detached = false; ScreenMouse.look()
+        if idle || !asked || !unlocked.isEmpty || moved != ["right"] || once != 1 || ScreenMouse.wanted { failed = true; print("FAILED: a Mac game's camera look \(idle) \(asked) \(unlocked) \(moved) \(once)") }
+        (ScreenMouse.locked, ScreenMouse.mice) = real; said = []
         // A tap on the controls' window must not take the hardware keyboard from Steam's.
         w.makeKeyAndVisible()
         let over = ControlsWindow(frame: w.bounds)

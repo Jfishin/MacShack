@@ -31,6 +31,7 @@ void ShackPlayRemoteKey(NSInteger hidUsage, BOOL down);
 
 // One line for Documents/Logs/play-input.txt (what the program was told: keys, pointer, pads).
 void ShackPlayInputNote(NSString *line);
+void ShackPlayInputLockRefused(UIView *over);
 // Whether the player is on keyboard and mouse (the last input was a key or the mouse) or on touch (a finger on the
 // picture): posted as ShackPlayHardwareInputChanged when it changes. Main thread.
 extern NSNotificationName const ShackPlayHardwareInputChanged;

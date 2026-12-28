@@ -29,43 +29,64 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
 // and after iOS dropped a camera look's lock its places kept the arrow at the top until the app switcher and back (iPad, 12-26; perhaps
 // it had left for the other screen, as arranged in Settings). So it stays locked, which hides it and gives it no edges, and the raw movement moves MacShack's own.
 // Not locked (iOS may refuse), everything is as without this: the pointer's place on the device is the arrow's.
+// Without a TV or monitor it is locked while a Mac game has taken the mouse off its cursor (camera look: Control's pointer ran over the
+// picture, iPad, 12-27). The game then hears the movement from here; its clicks and scrolls still come from UIKit.
 @objc final class ScreenMouse: NSObject {
     @MainActor private static weak var controls: ScreenControls?
     @MainActor private static var input: ScreenInput?, timer: Timer?, patched: Set<ObjectIdentifier> = [], down: Set<Int> = []
     @MainActor static var wanted = false
     @MainActor @objc static var log: (String) -> Void = { NSLog("[MacShack] %@", $0) }
-    @MainActor static var locked = { controls?.window?.windowScene?.pointerLockState?.isLocked == true }   // a check sets its own
+    @MainActor static var locked = { scene?.pointerLockState?.isLocked == true }   // a check sets its own
+    @MainActor private static var scene: UIWindowScene? { controls?.window?.windowScene ?? game?.windowScene }
+    @MainActor private static weak var game: UIWindow?   // over a Mac game, on the device
+    @MainActor private static var takes: () -> Bool = { false }, unlocked = 0
+    @MainActor @objc static var refused: () -> Void = {}   // iOS has not locked the pointer 1 s after the game took it; once a run
     @MainActor @objc static var captured: Bool { wanted && locked() }
     // GCMouse has said something about scrolling: UIKit's scrolls would be the same ones again.
     @MainActor @objc private(set) static var scrolls = false
 
     @MainActor static func use(_ c: ScreenControls, _ i: ScreenInput) {
+        stop()   // the game's movement was heard without its buttons
         controls = c; input = i
+        start()
+    }
+    @MainActor static func watch(_ over: UIWindow, _ i: ScreenInput, takes: @escaping () -> Bool) {
+        game = over; Self.takes = takes
+        if controls == nil { input = i }
+        start()
+    }
+    @MainActor private static func start() {
         timer = timer ?? Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { _ in MainActor.assumeIsolated { look() } }
         look()
     }
     @MainActor static func leave(_ c: ScreenControls) {
         guard controls === c || controls == nil else { return }
+        stop()   // before the input goes: nothing stays held
         controls = nil
         look()
+        if game != nil { return }   // the same game, back on the device
         input = nil
         timer?.invalidate(); timer = nil
     }
     // Not over a menu on the device, which the pointer is for.
-    @MainActor private static func look() {
+    @MainActor static func look() {
         let w = controls?.window
-        let want = w != nil && controls?.isHidden == false && w?.rootViewController?.presentedViewController == nil && !TouchControlsView.isEditing && !GCMouse.mice().isEmpty
-            && UIApplication.shared.applicationState == .active
+        let its = w != nil ? controls?.isHidden == false && w?.rootViewController?.presentedViewController == nil : takes()
+        let want = its && !TouchControlsView.isEditing && mice() && UIApplication.shared.applicationState == .active
         if want != wanted {
             wanted = want
             if !want { stop() }
-            ask(w?.windowScene)
+            ask(scene)
             log("mouse on the screen: \(want ? "asked for" : "given up")")
-        } else if want, !captured { ask(w?.windowScene) }   // a window may have another controller by now
+        } else if want, !captured {
+            ask(scene)   // a window may have another controller by now
+            if w == nil { unlocked += 1; if unlocked == 4 { refused() } }
+        }
         if want { listen() }
         if captured != was { was = captured; log("mouse on the screen: \(was ? "captured" : "not captured")") }
     }
     @MainActor private static var was = false
+    @MainActor static var mice = { !GCMouse.mice().isEmpty }   // a check sets its own
 
     @MainActor private static func ask(_ scene: UIWindowScene?) {
         for root in scene?.windows.compactMap(\.rootViewController) ?? [] { patch(type(of: root)); root.setNeedsUpdateOfPrefersPointerLocked() }
@@ -96,6 +117,7 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
                 let old = old.map { unsafeBitCast($0, to: Moved.self) }
                 return { a, x, y in old?(a, x, y); onMain { moved(Double(x), Double(-y)) } } as Moved
             }
+            if controls == nil { continue }
             for (n, b) in [m.leftButton, m.rightButton].enumerated() {
                 guard let b else { continue }
                 hook(b, "pressedChangedHandler") { old in
@@ -141,8 +163,8 @@ extension ScreenInput { func takeKeys() {}; func mouseScrolls() {}; var hearsMou
     // Slow is exact, fast goes further, as on a Mac. `across`: the screen's points to one of the device's.
     static func gain(_ step: Double, across: Double) -> Double { across * min(0.7 + step / 12, 2.2) }
     @MainActor @objc(movedX:y:) static func moved(_ dx: Double, _ dy: Double) {   // +y is down
-        guard captured, let input, let controls else { return }
-        let step = hypot(dx, dy), k = gain(step, across: (PlayDisplayView()?.bounds.width ?? 1920) / max(controls.bounds.width, 1))
+        guard captured, let input else { return }
+        let step = hypot(dx, dy), k = gain(step, across: controls.map { (PlayDisplayView()?.bounds.width ?? 1920) / max($0.bounds.width, 1) } ?? 1)
         count(step, 0)
         input.move(dx * k, dy * k)
     }
@@ -202,6 +224,7 @@ struct AppKitInput: ScreenInput {
     func key(_ hid: Int, _ character: String, _ down: Bool) { send(3, Double(hid), down ? 1 : 0, character.utf16.first ?? 0) }
     func mouseScrolls() { send(4, 0, 0) }
     func takeKeys() { Self.find("ShackAppKitTakeKeys", (@convention(c) () -> Void).self)?() }
+    static func mouseDetached() -> Bool { find("ShackAppKitMouseDetached", (@convention(c) () -> ObjCBool).self)?().boolValue ?? false }
     // Where the pointer is, from fingers and a real trackpad alike.
     static func drawPointer() {
         find("ShackAppKitSetPointed", (@convention(c) (@convention(c) (CGPoint) -> Void) -> Void).self)? { p in MainActor.assumeIsolated { ScreenPointer.move(to: p) } }

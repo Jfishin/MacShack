@@ -1,5 +1,7 @@
 #import "ShackAppKit.h"
 static NSPoint gMouse;
+static _Atomic BOOL gDetached;   // CGAssociateMouseAndMouseCursorPosition(false), from any thread
+__attribute__((visibility("default"))) BOOL ShackAppKitMouseDetached(void) { return gDetached; }
 static NSUInteger gButtons; static NSEventModifierFlags gModifiers; static NSInteger gEventCounter;   // main thread writes
 static NSMutableArray<NSArray *> *gLocalMonitors;   // @[@(mask), handler]; main thread only
 
@@ -22,6 +24,11 @@ SHACK_SAFETY_NET
 }
 + (NSPoint)mouseLocation { return gMouse; }
 + (void)shack_setMouseLocation:(NSPoint)p { gMouse = p; }
++ (BOOL)shack_mouseDetached { return gDetached; }
++ (void)shack_setMouseDetached:(BOOL)d {
+    if (gDetached != d) NSLog(@"[ShackAppKit] the game %@", d ? @"takes the mouse off its cursor" : @"gives the mouse its cursor back");
+    gDetached = d;
+}
 + (NSUInteger)pressedMouseButtons { return gButtons; }
 + (void)shack_setPressedMouseButtons:(NSUInteger)b { gButtons = b; }
 + (NSEventModifierFlags)modifierFlags { return gModifiers; }

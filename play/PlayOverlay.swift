@@ -209,6 +209,7 @@ private struct PlayScreenSplash: View {
         w.addSubview(w.pad)
         w.trackPad()
         window = w
+        ScreenMouse.watch(w, AppKitInput(), takes: { !model.showPanel && AppKitInput.mouseDetached() })
         model.updatePads()
         for name in [Notification.Name.GCControllerDidConnect, .GCControllerDidDisconnect, PadLayouts.didChange] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { _ in MainActor.assumeIsolated { model.updatePads() } }

@@ -182,6 +182,21 @@ static void attachMouse(GCMouse *mouse) {
     };
 }
 
+// The player is told why the pointer stays: only the app switcher or a setting of iPadOS helps.
+void ShackPlayInputLockRefused(UIView *over) {
+    UILabel *note = [UILabel new];
+    note.text = @"  Mouse look needs Full Screen Apps (Settings > Multitasking & Gestures). For now: the app switcher and back.  ";
+    note.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+    note.textColor = UIColor.whiteColor;
+    note.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75];
+    note.layer.cornerRadius = 10;
+    note.clipsToBounds = YES;
+    [note sizeToFit];
+    note.center = CGPointMake(CGRectGetMidX(over.bounds), 60);
+    [over addSubview:note];
+    [UIView animateWithDuration:0.5 delay:8 options:0 animations:^{ note.alpha = 0; } completion:^(BOOL done) { [note removeFromSuperview]; }];
+}
+
 @interface ShackPlayPointer : NSObject
 @end
 @implementation ShackPlayPointer
@@ -215,17 +230,7 @@ static void attachMouse(GCMouse *mouse) {
         if (told || ++waits < 4) return;
         told = YES;
         ShackPlayInputNote(@"pointer not locked 1 s after asking: the iPad is likely on Windowed Apps");
-        UILabel *note = [UILabel new];
-        note.text = @"  Mouse look needs Full Screen Apps (Settings > Multitasking & Gestures). For now: the app switcher and back.  ";
-        note.font = [UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
-        note.textColor = UIColor.whiteColor;
-        note.backgroundColor = [UIColor colorWithWhite:0 alpha:0.75];
-        note.layer.cornerRadius = 10;
-        note.clipsToBounds = YES;
-        [note sizeToFit];
-        note.center = CGPointMake(CGRectGetMidX(gView.bounds), 60);
-        [gView addSubview:note];
-        [UIView animateWithDuration:0.5 delay:8 options:0 animations:^{ note.alpha = 0; } completion:^(BOOL done) { [note removeFromSuperview]; }];
+        ShackPlayInputLockRefused(gView);
         return;
     }
     gLocked = lock;

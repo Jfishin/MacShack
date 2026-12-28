@@ -113,9 +113,9 @@ void CGDisplayModeRelease(CGDisplayModeRef mode) { if (mode) CFRelease(mode); }
 CGError CGDisplayRegisterReconfigurationCallback(CGDisplayReconfigurationCallBack cb, void *userInfo) { return kCGErrorSuccess; }
 CGError CGDisplayRemoveReconfigurationCallback(CGDisplayReconfigurationCallBack cb, void *userInfo) { return kCGErrorSuccess; }
 
-// ponytail: touch screen, no pointer to hide.
-CGError CGDisplayHideCursor(CGDirectDisplayID display) { return kCGErrorSuccess; }
-CGError CGDisplayShowCursor(CGDirectDisplayID display) { return kCGErrorSuccess; }
+// Counted with NSCursor's, for the pointer drawn on a TV or monitor.
+CGError CGDisplayHideCursor(CGDirectDisplayID display) { ((void (*)(id, SEL))objc_msgSend)((id)NSClassFromString(@"NSCursor"), NSSelectorFromString(@"hide")); return kCGErrorSuccess; }
+CGError CGDisplayShowCursor(CGDirectDisplayID display) { ((void (*)(id, SEL))objc_msgSend)((id)NSClassFromString(@"NSCursor"), NSSelectorFromString(@"unhide")); return kCGErrorSuccess; }
 boolean_t CGCursorIsVisible(void) { return 1; }
 // A warp moves the pointer, as on a Mac: mouse-look code warps to the window's middle every frame and reads the position
 // back for the difference (Batman: Arkham Asylum, through HIGetMousePosition), so a warp that went nowhere spins the
@@ -125,7 +125,11 @@ CGError CGWarpMouseCursorPosition(CGPoint p) {
     ((void (*)(id, SEL, CGPoint))objc_msgSend)((id)NSClassFromString(@"NSEvent"), NSSelectorFromString(@"shack_setMouseLocation:"), bottomLeft);
     return kCGErrorSuccess;
 }
-CGError CGAssociateMouseAndMouseCursorPosition(boolean_t connected) { return kCGErrorSuccess; }
+// Taken off its cursor, the mouse only says how far it moved (camera look): the iPad's pointer is locked for it (play/ScreenControls.swift).
+CGError CGAssociateMouseAndMouseCursorPosition(boolean_t connected) {
+    ((void (*)(id, SEL, BOOL))objc_msgSend)((id)NSClassFromString(@"NSEvent"), NSSelectorFromString(@"shack_setMouseDetached:"), !connected);
+    return kCGErrorSuccess;
+}
 
 // ponytail: no display fades; the reservation is a token that does nothing.
 CGError CGAcquireDisplayFadeReservation(CGDisplayReservationInterval seconds, CGDisplayFadeReservationToken *token) {

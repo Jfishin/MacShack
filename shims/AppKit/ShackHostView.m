@@ -284,6 +284,16 @@ static NSEventModifierFlags ModifierFlagForKeyCode(unsigned short k) {
     CGSize area = _guestCanvas ? _virtualSize : self.bounds.size;
     CGFloat scale = _guestCanvas ? _guestCanvas.transform.a ?: 1 : 1;
     double dx = x / scale, dy = y / scale;
+    if (what == 0 && NSEvent.shack_mouseDetached) {
+        NSUInteger held = NSEvent.pressedMouseButtons;   // a click on the device itself comes as a touch, not here
+        NSEvent *e = [NSEvent new];
+        e.type = held & 1 ? NSEventTypeLeftMouseDragged : held & 2 ? NSEventTypeRightMouseDragged : NSEventTypeMouseMoved;
+        e.window = self.nsWindow; e.windowNumber = self.nsWindow.windowNumber; e.timestamp = NSProcessInfo.processInfo.systemUptime;
+        e.modifierFlags = NSEvent.modifierFlags; e.buttonNumber = e.type == NSEventTypeRightMouseDragged; e.clickCount = 0;
+        e.locationInWindow = NSEvent.mouseLocation; e.deltaX = dx; e.deltaY = dy;
+        [NSApp shack_deliver:e];
+        return;
+    }
     CGPoint at = what == 0 ? CGPointMake(gRemote.x + dx, gRemote.y + dy) : gRemote;
     at = CGPointMake(fmin(fmax(at.x, 0), area.width - 1), fmin(fmax(at.y, 0), area.height - 1));
     NSPoint w = NSMakePoint(at.x, area.height - at.y);

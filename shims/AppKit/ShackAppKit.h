@@ -57,9 +57,10 @@ static inline void ShackMainSync(dispatch_block_t b) { if (NSThread.isMainThread
 @property (nonatomic) unsigned short keyCode; @property (nonatomic, copy) NSString *characters; @property (nonatomic, copy) NSString *charactersIgnoringModifiers; @property (nonatomic) BOOL isARepeat;
 @property (nonatomic) CGFloat deltaX, deltaY, scrollingDeltaX, scrollingDeltaY; @property (nonatomic) NSInteger buttonNumber, clickCount;
 @property (nonatomic) short subtype; @property (nonatomic) NSInteger data1, data2; @property (nonatomic, readonly) NSInteger eventNumber;
-+ (void)shack_setPressedMouseButtons:(NSUInteger)b; + (void)shack_setModifierFlags:(NSEventModifierFlags)m; + (NSEventModifierFlags)modifierFlags;
++ (NSUInteger)pressedMouseButtons; + (void)shack_setPressedMouseButtons:(NSUInteger)b; + (void)shack_setModifierFlags:(NSEventModifierFlags)m; + (NSEventModifierFlags)modifierFlags;
 + (NSPoint)mouseLocation;
 + (void)shack_setMouseLocation:(NSPoint)p;
++ (BOOL)shack_mouseDetached; + (void)shack_setMouseDetached:(BOOL)d;   // the cursor stays where it is, the game hears only the movement
 + (id)addLocalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(NSEvent *(^)(NSEvent *))h;
 + (id)addGlobalMonitorForEventsMatchingMask:(NSEventMask)mask handler:(void (^)(NSEvent *))h;
 + (void)removeMonitor:(id)m;

@@ -1196,6 +1196,10 @@ static void start(UIOpenURLContext *context) {   // main queue: one program per 
     started = YES;
     g_home.hidden = YES;
     ScreenMouse.log = ^(NSString *line) { ShackPlayInputNote(line); };
+    ScreenMouse.refused = ^{
+        ShackPlayInputNote(@"pointer not locked 1 s after asking: the iPad is likely on Windowed Apps");
+        ShackPlayInputLockRefused(PlayOverlay.controller.view);
+    };
     ShackPlayInputNote([@"switch: Play starts: " stringByAppendingString:mode]);
     PlaySwitchesStart(^(NSString *line) { ShackPlayInputNote(line); });   // that file outlives the run, as the report does not
     NSMutableDictionary<NSString *, NSString *> *query = [NSMutableDictionary dictionary];
