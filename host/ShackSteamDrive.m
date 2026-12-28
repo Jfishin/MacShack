@@ -660,6 +660,24 @@ static int g_openat(int d, const char *p, int f, ...) {
     if (writes(f) && refusedAt(d, p)) { say([NSString stringWithFormat:@"openat refused: %s", p]); errno = EROFS; return -1; }
     return n_openat(d, p, f, m);
 }
+// Before a download Steam asks for each file's space (F_PREALLOCATE). iPadOS's driver for APFS drives then reads the drive's whole map of
+// free space, 4 KB at a time (iPad, 2026-12-27, 2 TB: 6.5 min for a 7 GB game that downloads in 75 s, 4.5 min for a 51 MB update).
+// Refused, Steam goes on for that download with ftruncate alone ("preallocation failed for …, retrying without").
+static int (*n_fcntl)(int, int, ...);
+static int g_fcntl(int fd, int cmd, ...) {
+    va_list ap; va_start(ap, cmd); void *arg = va_arg(ap, void *); va_end(ap);
+    if (cmd == F_PREALLOCATE && !gOurs) {
+        char path[PATH_MAX];
+        Roots *roots = atomic_load(&gRoots);
+        if (!n_fcntl(fd, F_GETPATH, path)) for (int i = 0; i < atomic_load(&gRootCount); i++) {
+            if (!after(!strncmp(path, "/private/", 9) ? path + 8 : path, roots[i].drive)) continue;
+            say([NSString stringWithFormat:@"space for its files isn't set aside first: %s", strrchr(path, '/') + 1]);
+            errno = ENOTSUP;
+            return -1;
+        }
+    }
+    return n_fcntl(fd, cmd, arg);
+}
 static FILE *g_fopen(const char *p, const char *m) { return m && strpbrk(m, "wa+x") && refuses("fopen", p) ? NULL : n_fopen(p, m); }
 // A game's folder in common or downloading, where Steam may write: on the drive, here is the link to it.
 static ShackSteamDriveLibrary *itsFolder(const char *path, NSString **kind, NSString **name) {
@@ -851,7 +869,7 @@ static int g_lstat(const char *p, struct stat *b) {
 
 #define HOOK(name) {#name, g_##name, (void **)&n_##name}
 static struct rebinding kGuards[] = {
-    HOOK(open), {"open$NOCANCEL", g_open, NULL}, HOOK(openat), HOOK(fopen), {"fopen$DARWIN_EXTSN", g_fopen, NULL}, HOOK(mkdir), HOOK(mkstemp), HOOK(mkfifo), HOOK(unlink), HOOK(rmdir), HOOK(remove),
+    HOOK(open), {"open$NOCANCEL", g_open, NULL}, HOOK(openat), HOOK(fcntl), HOOK(fopen), {"fopen$DARWIN_EXTSN", g_fopen, NULL}, HOOK(mkdir), HOOK(mkstemp), HOOK(mkfifo), HOOK(unlink), HOOK(rmdir), HOOK(remove),
     HOOK(rename), HOOK(symlink), HOOK(link), HOOK(copyfile), HOOK(chmod), HOOK(lchmod), HOOK(chown), HOOK(utime), HOOK(utimes), HOOK(removexattr), HOOK(setxattr),
     HOOK(stat), HOOK(lstat), HOOK(statfs),
 };

@@ -119,6 +119,18 @@ static void writing(void) {
     says(160, 1030, 7, 77);
     CHECK(!mkdir(at(@"downloading/160/sub"), 0755));
     file(at(@"downloading/160/sub/a.exe"));
+    // Steam's request to set the space aside is refused there only, and it goes on with ftruncate alone; other calls pass through
+    fstore_t space_ = {F_ALLOCATEALL, F_PEOFPOSMODE, 0, 1 << 20, 0};
+    struct stat its;
+    int there = open(at(@"downloading/160/sub/big"), O_RDWR | O_CREAT, 0644), here = open([root stringByAppendingPathComponent:@"big"].fileSystemRepresentation, O_RDWR | O_CREAT, 0644);
+    CHECK(there >= 0 && here >= 0);
+    errno = 0;
+    CHECK(fcntl(there, F_PREALLOCATE, &space_) == -1 && errno == ENOTSUP, @"%s", strerror(errno));
+    CHECK(!ftruncate(there, 1 << 20) && !fstat(there, &its) && its.st_size == 1 << 20);
+    CHECK(!fcntl(here, F_PREALLOCATE, &space_) && space_.fst_bytesalloc >= 1 << 20, @"%s", strerror(errno));
+    CHECK(!fcntl(there, F_SETFD, FD_CLOEXEC) && fcntl(there, F_GETFD) == FD_CLOEXEC);
+    close(there); close(here);
+    CHECK(!unlink(at(@"downloading/160/sub/big")) && [read_(log.path) containsString:@"isn't set aside first: big"]);
     CHECK(soon(^{ return [read_(theirs(160)) containsString:@"\"1030\""]; }), @"%@", read_(theirs(160)));
     CHECK([read_(theirs(160)) containsString:@"\"AutoUpdateBehavior\"\t\t\"0\""], @"the computer's own wish stays");
     // MacShack ends here; at its next start Steam goes on
