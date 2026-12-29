@@ -21,9 +21,16 @@ Hold the Dynamic Island. On an iPad, hold the middle of the screen's left or rig
 
 ## Steam's menu
 
-For a game started from Steam, the on-screen controller's **STEAM** button, a controller's Guide button or **Steam menu** in the
-in-game menu opens Steam's page for the running game, with Resume, Controller Settings and Exit Game. Steam's overlay
-inside the game isn't available.
+In a game started from Steam, any of these opens Steam's page for the running game, with Resume, Controller Settings and Exit
+Game:
+
+- **On the screen:** the **STEAM** button, or **Steam menu** in the in-game menu.
+- **Controller:** press **View and Menu** together (Create and Options on a PlayStation controller) and let go. The Guide button
+  works too where iOS doesn't keep it for its own Game Mode screen.
+- **Keyboard:** press **Shift + Tab** and let go, as on a computer.
+
+The same buttons and keys go back to the game, which also gets the two presses itself. Steam's overlay inside the game isn't
+available.
 
 ## Control layouts
 

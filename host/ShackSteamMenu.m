@@ -55,8 +55,8 @@ void ShackSteamMenuInstall(void) {
     [center addObserverForName:UIApplicationWillEnterForegroundNotification object:nil queue:nil usingBlock:^(NSNotification *n) {
         BOOL game = ShackSteamClientGameRunning(), again = ShackPlayStartsAgain();
         cover(again);
-        // Guide is Steam's only while its menu is up for a game; else it stays iOS's.
-        ShackGuideWatch(game ? ^{ if (ShackSteamClientGameRunning()) ShackPlayShow(); } : nil);
+        // Guide (and its combos) is Steam's only while its menu is up for a game; else it stays iOS's.
+        ShackGuideWatch(game ? ^(NSString *what) { if (ShackSteamClientGameRunning()) ShackPlayShow(); } : nil);
         if (!game || again) return;
         ShackAppKitPerform(^{ NSLog(@"[MacShack] back from the game: %@ %@", kMenu, ShackAppKitOpenURL(kMenu) ? @"handed to Steam" : @"not taken: Steam has no URL handler"); });
     }];
