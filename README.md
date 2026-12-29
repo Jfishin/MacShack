@@ -42,22 +42,38 @@ Does your game run? [See the games tried so far](docs/compat-status.md).
   <br><em>The desktop, with pinned games</em>
 </p>
 
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/open-mac-game.webp" width="100%" alt="Mina the Hollower opened from its icon on MacShack's desktop on an iPad, up to its title screen"></td>
+    <td width="50%"><img src="docs/images/open-windows-game.webp" width="100%" alt="over the hill opened from its icon on MacShack's desktop on an iPad, up to its main menu"></td>
+  </tr>
+  <tr>
+    <td align="center">A Mac game: Mina the Hollower</td>
+    <td align="center">A Windows game: over the hill</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/images/open-steam.webp" width="100%" alt="Steam Big Picture opened from MacShack's desktop: the home screen, then a Windows game's MacShack Play settings"></td>
+    <td width="50%"><img src="docs/images/open-heroic.webp" width="100%" alt="Heroic Games Launcher opened from MacShack's desktop: the library, a game's page and its MacShack Play settings"></td>
+  </tr>
+  <tr>
+    <td align="center">Steam Big Picture</td>
+    <td align="center">Heroic Games Launcher</td>
+  </tr>
+</table>
+
+<p align="center"><em>All four opened from the desktop on an iPad Pro (M5). Loading is sped up.</em></p>
+
 <p align="center">
   <img src="docs/images/over-the-hill.jpg" width="820"
        alt="The Windows game over the hill on an iPad Pro at 60 frames per second, with Apple's Metal HUD showing MetalFX at work">
   <br><em>over the hill, a Windows game, at 60 fps on an iPad Pro (M5). Its DLSS runs on Apple's MetalFX.</em>
 </p>
 
-<table>
-  <tr>
-    <td width="50%"><img src="docs/images/first-screen.jpg" width="100%" alt="MacShack's classic screen on an iPad: Steam Big Picture, Heroic Games Launcher, Local Games and Settings"></td>
-    <td width="50%"><img src="docs/images/big-picture.jpg" width="100%" alt="Steam Big Picture running inside MacShack on an iPad"></td>
-  </tr>
-  <tr>
-    <td align="center">Classic screen</td>
-    <td align="center">Steam Big Picture</td>
-  </tr>
-</table>
+<p align="center">
+  <img src="docs/images/monitor.jpg" width="640"
+       alt="The Mac game Mina the Hollower on a monitor at 60 frames per second, with the iPad below it showing the on-screen controller">
+  <br><em>Mina the Hollower on a monitor, with the iPad as its controller</em>
+</p>
 
 ## How it works
 
