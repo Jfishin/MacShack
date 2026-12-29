@@ -65,6 +65,8 @@ void ShackPlayApplyOptions(NSString *tokens, NSMutableDictionary *request, NSStr
             else if ([value isEqualToString:@"wine"]) set("MADEIRA_FASTSYNC", "0");   // its per-game "Fast synchronization" off
         } else if ([name isEqualToString:@"MACSHACK_BIGRESERVE"]) {
             if ([value isEqualToString:@"1"]) [config addObject:@"oversize-reserve = 1"];
+        } else if ([name isEqualToString:@"MACSHACK_VULKAN"]) {
+            if ([value isEqualToString:@"1"]) [config addObject:@"vulkan = moltenvk"];
         } else if ([name isEqualToString:@"MACSHACK_VRAM"]) {
             if (value.intValue >= 512 && value.intValue <= 8192) [config addObject:[NSString stringWithFormat:@"vram-mb = %d", value.intValue]];
         } else if ([name isEqualToString:@"MACSHACK_BIGBLOCK"]) {

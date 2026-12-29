@@ -43,10 +43,13 @@ enum WindowsKit {
 
     // From Madeira's app: its engine and the files it reads beside it (gl: desktop OpenGL through Zink, d3d9 on wined3d;
     // compat: LuaJIT for LÖVE games; fonts, openal, soundfont: since 0.3; fonts-zh: by 0.3.23, for the launch option
-    // MADEIRA_GAME_LOCALE=zh-CN). Not: vulkan, opencl and x86_64-opengl (opt-in in madeira.cfg), its Linux engine,
+    // MADEIRA_GAME_LOCALE=zh-CN). Of vulkan, Wine's own two: without winevulkan.dll its vulkan-1.dll finds no function, and a game
+    // that asked for one calls address 0 (Tiny Fortress, Godot 4, 2026-12-29; play/MadeiraEngine.m, MADEIRA_VULKAN_OFF_ICD).
+    // Not: the rest of vulkan (DXVK, vkd3d-proton), opencl and x86_64-opengl (opt-in in madeira.cfg), its Linux engine,
     // Madeira's own app, extensions and frameworks.
     static let engineItems = ["Madeira", "default.metallib", "aarch64-windows", "arm64ec-windows", "i386-windows", "gl", "compat",
                               "fonts-arial", "fonts-ja", "fonts-zh", "openal", "soundfont",
+                              "vulkan/arm64ec-windows/winevulkan.dll", "vulkan/arm64ec-windows/vulkan-1.dll",
                               "nls", "d3d12", "prefix-template.tar.gz", "cacert.pem", "legal", "licenses"]
 
     // Who made each piece: shown before anything downloads (WindowsGamesView).
@@ -76,9 +79,10 @@ enum WindowsKit {
     ]
 
     // Windows/setup.json, written last (WindowsSetup): its presence is "set up" (ShackWindowsGamesSetUp).
-    struct Stamp: Codable, Equatable { var madeira: String; var kit: Int; var sha256: [String: String] }
+    // `layout` goes up when layOut takes other files from the same downloads (2: Vulkan's): that is an update, too.
+    struct Stamp: Codable, Equatable { var madeira: String; var kit: Int; var sha256: [String: String]; var layout: Int? }
     static var stamp: Stamp {
-        Stamp(madeira: madeiraVersion, kit: kitVersion, sha256: Dictionary(uniqueKeysWithValues: downloads.map { ($0.file, $0.sha256) }))
+        Stamp(madeira: madeiraVersion, kit: kitVersion, sha256: Dictionary(uniqueKeysWithValues: downloads.map { ($0.file, $0.sha256) }), layout: 2)
     }
 
     struct Failure: LocalizedError {
@@ -103,7 +107,9 @@ enum WindowsKit {
         let ipa = root.appendingPathComponent("ipa"), app = ipa.appendingPathComponent("Payload/Madeira.app")
         try unpack(madeira, into: ipa)
         for item in engineItems where fm.fileExists(atPath: app.appendingPathComponent(item).path) {
-            try fm.moveItem(at: app.appendingPathComponent(item), to: engine.appendingPathComponent(item))
+            let to = engine.appendingPathComponent(item)
+            try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try fm.moveItem(at: app.appendingPathComponent(item), to: to)
         }
         try fm.removeItem(at: ipa)
         // The engine: Madeira's app executable as a library, its code and data unchanged.

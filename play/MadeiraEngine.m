@@ -596,6 +596,9 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("MADEIRA_IOS_CALLBACK_FPCR", "1", 0);   // see patchDenormalFlush
     setenv("MADEIRA_EC_WOW_NTDLL", "1", 0);   // a 32-bit game under the 64-bit launcher gets its own aarch64 ntdll
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
+    // Vulkan is off (a game's MACSHACK_VULKAN=1 turns it on): who asks hears "no driver" and draws another way, as Godot 4
+    // does with Direct3D 12, instead of calling a function that isn't there.
+    setenv("MADEIRA_VULKAN_OFF_ICD", "1", 0);
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     // Plain windows are for who asks (Local Games: MADEIRA_GAME_WINDOWS=1 in its options), and only with all it takes here.
     setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && plainFrames && g_listWindows && g_swapchainOf &&

@@ -170,6 +170,10 @@ int main(void) {
     CHECK([gEnv[@"DXMT_ENABLE_NVEXT"] isEqual:@"1"] && [gEnv[@"DXMT_WSI_MONITOR_IDENTITY"] isEqual:@"1"] && [gEnv[@"DXMT_WSI_MODE_TABLE"] isEqual:@"1"]);
     CHECK([gEnv[@"DXMT_METALFX_SPATIAL_SWAPCHAIN"] isEqual:@"1"]);
 
+    apply(@"MACSHACK_VULKAN=1", config);
+    CHECK([[NSString stringWithContentsOfFile:config encoding:NSUTF8StringEncoding error:nil] isEqual:@"vulkan = moltenvk\n"]);
+    CHECK(apply(@"MACSHACK_VULKAN=0", config) && !gEnv.count && ![NSFileManager.defaultManager fileExistsAtPath:config]);
+
     apply(@"MACSHACK_SYNC=wine", config);   // the settings went back: last run's file goes
     CHECK([gEnv isEqual:@{@"MADEIRA_FASTSYNC": @"0"}] && ![NSFileManager.defaultManager fileExistsAtPath:config]);
 

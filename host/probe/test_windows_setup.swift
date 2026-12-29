@@ -114,6 +114,14 @@ import Foundation
               "BCD's line as its license words it (LICENSE-BCD.md, 4b)")
         check(WindowsKit.credits.count == 6 && WindowsKit.credits.allSatisfy { $0.link.scheme == "https" }, "six credits, each with a link")
         check(WindowsKit.stamp.sha256.count == WindowsKit.downloads.count, "the stamp names every download")
+        for dir in [engine, d3dm] {   // both engines answer a game that asks for Vulkan
+            let vulkan = (try? fm.contentsOfDirectory(atPath: dir.appendingPathComponent("vulkan/arm64ec-windows").path))?.sorted()
+            check(vulkan == ["vulkan-1.dll", "winevulkan.dll"], "\(dir.lastPathComponent) has Wine's two Vulkan files only")
+            check(bytes(dir.appendingPathComponent(WindowsKit.engineLibrary)).range(of: Data("MADEIRA_VULKAN_OFF_ICD".utf8)) != nil, "\(dir.lastPathComponent) knows the switch")
+        }
+        let old = try! JSONDecoder().decode(WindowsKit.Stamp.self, from: Data(#"{"madeira":"0.3.23","kit":4,"sha256":{}}"#.utf8))
+        var same = WindowsKit.stamp; same.layout = nil
+        check(old.layout == nil && same != WindowsKit.stamp, "a setup from before layout 2 is offered the update")
         try? fm.removeItem(at: root.deletingLastPathComponent())
         try? fm.removeItem(at: other)
         print("windows setup ok")

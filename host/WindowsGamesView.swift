@@ -78,7 +78,9 @@ struct WindowsGamesSections: View {
                 if stamp == nil || removing || stamp != WindowsKit.stamp {
                     switch setup.state {
                     case .idle:
-                        Button(stamp == nil ? "Set up Windows games" : "Update to Madeira \(WindowsKit.madeiraVersion), kit \(WindowsKit.kitVersion)") {
+                        Button(stamp == nil ? "Set up Windows games" : 
+                               stamp?.madeira == WindowsKit.madeiraVersion && stamp?.kit == WindowsKit.kitVersion ? "Update Windows games" :
+                               "Update to Madeira \(WindowsKit.madeiraVersion), kit \(WindowsKit.kitVersion)") {
                             setup.start()
                         }.disabled(!WindowsSetup.playInstalled || stamp != nil && app.steamRunning)
                         if !WindowsSetup.playInstalled {

@@ -31,6 +31,7 @@ void ShackPlayRememberScreen(NSString *screen, NSString *folder);
 // madsync|wine, MACSHACK_BIGRESERVE=1, MACSHACK_NVIDIA=1 and MACSHACK_OLDNVIDIA=1 become what Madeira's app sets for the same switches: lines
 // in a per-game madeira.cfg at `configPath` (named in MADEIRA_CFG_GAME; removed when there are none) and environment.
 // MACSHACK_BIGBLOCK=1 (0: never) keeps 48 GB of address space free in one piece for the game (ShackPlayOptionsFor).
+// MACSHACK_VULKAN=1 gives the game Vulkan (Madeira's, on MoltenVK; 64-bit games), which is off otherwise.
 // MACSHACK_VRAM=512...8192: the MB of video memory the game is told it may use (Madeira's vram-mb; 3251 on a 16 GB iPad).
 // D3DM_ENABLE_METALFX=1 counts only on the D3DMetal engine (MACSHACK_ENGINE, set before).
 // Every other token is the engine's own variable, handed to `set` as it is. A value MacShack does not know is ignored.
