@@ -596,9 +596,12 @@ NSString *MadeiraEngineRun(NSDictionary *request, CAMetalLayer *layer) {
     setenv("MADEIRA_IOS_CALLBACK_FPCR", "1", 0);   // see patchDenormalFlush
     setenv("MADEIRA_EC_WOW_NTDLL", "1", 0);   // a 32-bit game under the 64-bit launcher gets its own aarch64 ntdll
     setenv("DXMT_CENSUS_THROTTLE", "1", 0);
-    // Vulkan is off (a game's MACSHACK_VULKAN=1 turns it on): who asks hears "no driver" and draws another way, as Godot 4
-    // does with Direct3D 12, instead of calling a function that isn't there.
-    setenv("MADEIRA_VULKAN_OFF_ICD", "1", 0);
+    // Vulkan is off (a game's MACSHACK_VULKAN=1 turns it on). A Godot 4 game that asks hears "no driver" and draws another way,
+    // with Direct3D 12 or OpenGL, instead of calling a function that isn't there. Only Godot's: with it, over the hill, whose DLSS
+    // plugin links to Vulkan, had errors in its own tables on each of three starts and closed on two, and none without (iPad, 12-29).
+    BOOL godot = ShackPlayIsGodot(request[@"gameExe"]);
+    setenv("MADEIRA_VULKAN_OFF_ICD", godot ? "1" : "0", 0);
+    if (godot) [o appendString:@"engine: made with Godot: it hears that there is no Vulkan driver\n"];
     setenv("MTL_HUD_INSIGHTS_ENABLED", "0", 0);
     // Plain windows are for who asks (Local Games: MADEIRA_GAME_WINDOWS=1 in its options), and only with all it takes here.
     setenv("MADEIRA_GAME_WINDOWS", "0", !(g_plainWindowsHost && g_gameClientRect && plainFrames && g_listWindows && g_swapchainOf &&

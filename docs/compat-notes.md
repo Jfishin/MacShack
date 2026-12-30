@@ -79,7 +79,7 @@ NINJA GAIDEN 3: Razor's Edge (Steam, NINJA GAIDEN: Master Collection, 64-bit, Di
 Native. Its Windows Media movies stopped at the first picture (fixed in the kit's engine, not yet in Madeira's own), and it
 found no controller, as it looks for Windows' mark of an Xbox controller; MacShack now adds that with the setting.
 
-over the hill (12-27, iPad Pro M5, iPadOS 27.2, Unity IL2CPP, Direct3D 12): plays on the D3DMetal engine at 60 fps, and is the
+over the hill (12-27, iPad Pro M5, iPadOS 27.2, Unity IL2CPP, Direct3D 11): plays on the D3DMetal engine at 60 fps, and is the
 first game seen with **DLSS through MetalFX**. With the setting on, the game lists DLSS in its own graphics menu; Metal's HUD
 then shows MetalFX's temporal scaler drawing 1112x832 from 556x416, 15.3 ms of GPU time a frame and 10.3 GB of memory for the
 game, 2.6 GB short of the limit. If DLSS is missing there, update the Windows files in MacShack's Settings (Steam closed).

@@ -242,6 +242,20 @@ int main(void) {
     CHECK(tokens(@"Garden.exe", nil) == nil);
     [NSFileManager.defaultManager removeItemAtPath:gFolder error:nil];
 
+    // Godot's section, in the header of its programs only; the word further on is anybody's
+    NSString *godot = [NSTemporaryDirectory() stringByAppendingPathComponent:NSUUID.UUID.UUIDString];
+    NSMutableData *program = [NSMutableData dataWithLength:8192];
+    CHECK([program writeToFile:godot atomically:NO] && !ShackPlayIsGodot(godot));
+    [program replaceBytesInRange:NSMakeRange(6000, 3) withBytes:"pck"];
+    CHECK([program writeToFile:godot atomically:NO] && !ShackPlayIsGodot(godot));
+    [program replaceBytesInRange:NSMakeRange(0x2d8, 5) withBytes:"pck.x"];
+    CHECK([program writeToFile:godot atomically:NO] && !ShackPlayIsGodot(godot));
+    [program replaceBytesInRange:NSMakeRange(0x2d8, 5) withBytes:"pck\0\0"];
+    CHECK([program writeToFile:godot atomically:NO] && ShackPlayIsGodot(godot));
+    [bit8(@"MZ") writeToFile:godot atomically:NO];
+    CHECK(!ShackPlayIsGodot(godot) && !ShackPlayIsGodot(nil) && !ShackPlayIsGodot(@"/no such file"));
+    [NSFileManager.defaultManager removeItemAtPath:godot error:nil];
+
     apply(@"MACSHACK_BIGBLOCK=1", config);   // before the emulator's own area, which then is 4 GB instead of 16
     CHECK([[NSString stringWithContentsOfFile:config encoding:NSUTF8StringEncoding error:nil] isEqual:@"jumbo-mb = 49152\njumbo-first = 1\narena-mb = 4096\n"]);
     CHECK([gEnv isEqual:(@{@"MADEIRA_CAGE_RELEASE": @"1", @"MADEIRA_CFG_GAME": config})]);

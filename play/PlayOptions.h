@@ -44,6 +44,9 @@ void ShackPlayApplyOptions(NSString *_Nullable tokens, NSMutableDictionary *requ
 // is the game's data folder (pfx in it), which remembers that. `say` gets a line for Play's report when there is something to say.
 NSString *_Nullable ShackPlayOptionsFor(NSString *exe, NSString *_Nullable options, NSString *folder, NSString *_Nullable log, void (^say)(NSString *line));
 
+// Whether the program was made with Godot: its header names a section "pck", which every Windows program Godot exports has.
+BOOL ShackPlayIsGodot(NSString *_Nullable exe);
+
 // `options` of a game on an external drive: 2048 MB of video memory, unless they name another size. iPadOS reads the drive
 // through a small process of its own (UVFSService), ends that when memory runs low, and the drive is gone until it is plugged in
 // again (iPad, 12-26 and 12-27, with Elta at 7 GB, 3.2 of them graphics). A game on the device has no such process to lose.

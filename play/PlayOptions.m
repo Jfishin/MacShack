@@ -149,6 +149,11 @@ static BOOL WasRefusedBigBlock(NSString *folder, NSString *log) {
     return NO;
 }
 
+BOOL ShackPlayIsGodot(NSString *exe) {
+    NSData *head = exe ? [[NSFileHandle fileHandleForReadingAtPath:exe] readDataUpToLength:4096 error:nil] : nil;
+    return head && [head rangeOfData:[NSData dataWithBytes:"pck\0\0\0\0" length:8] options:0 range:NSMakeRange(0, head.length)].length != 0;
+}
+
 NSString *ShackPlayOptionsFor(NSString *exe, NSString *options, NSString *folder, NSString *log, void (^say)(NSString *)) {
     if ([options containsString:@"MACSHACK_BIGBLOCK="]) return options;
     // <Project>/Binaries/Win64/<Project>-Win64-Shipping.exe, or Unreal's small start program beside <Project>.
