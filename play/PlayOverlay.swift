@@ -246,7 +246,7 @@ private struct PlayScreenSplash: View {
         place(s, on: screen, scale: max(1, screen.bounds.height / 600))
     }
     // `scale`: a TV or monitor is read from further away: laid out as on a screen 600 points high, and drawn as sharp as this one is.
-    @MainActor fileprivate static func place(_ s: UIViewController, on screen: UIView, scale k: CGFloat) {
+    @MainActor static func place(_ s: UIViewController, on screen: UIView, scale k: CGFloat) {
         s.traitOverrides.displayScale = screen.traitCollection.displayScale * k
         s.view.transform = CGAffineTransform(scaleX: k, y: k)
         s.view.bounds.size = CGSize(width: screen.bounds.width / k, height: screen.bounds.height / k)

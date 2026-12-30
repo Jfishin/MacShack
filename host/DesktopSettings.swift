@@ -39,7 +39,7 @@ struct DesktopSettings: View, Equatable {
 
     @ViewBuilder private func detail(_ p: SettingsPane) -> some View {
         switch p {
-        case .steam: PaneForm { SteamBigPictureSection(); SteamClientSection(setUpSteam: setUpSteam) }
+        case .steam: PaneForm { SteamBigPictureSection(); AchievementSection(group: WindowsSetup.group); SteamClientSection(setUpSteam: setUpSteam) }
         case .games: PaneForm { GameDefaultsSection(); ControllerLayoutSection(); PointerSettings(); ExternalDriveSection(); AdvancedSection() }
         case .windows: PaneForm { WindowsGamesSections() }
         case .desktop: PaneForm { DesktopDockPane() }

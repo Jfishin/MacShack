@@ -18,6 +18,15 @@ NSData *_Nullable ShackSteamWebPatch(NSData *script, NSString *panel, NSString *
 // though it has none of Steam's overlay windows, and the page's link does not open it twice. nil as above.
 NSData *_Nullable ShackSteamWebPatchGameMenu(NSData *script, NSString *_Nullable *_Nullable why);
 
+// `script` with Steam's achievement events written to its console, for ShackSteamWebFollowAchievements. nil as above.
+NSData *_Nullable ShackSteamWebPatchAchievements(NSData *script, NSString *_Nullable *_Nullable why);
+// From now on: what that says in Steam's logs/webhelper_js.txt (`steamLog`), appended to `ours` and handed to `said`, on a
+// queue of its own.
+void ShackSteamWebFollowAchievements(NSString *steamLog, NSString *ours, void (^_Nullable said)(NSString *line));
+// One such line, when it is Steam's toast and the player wants those in a game: left in `folder` as a file for MacShack Play's
+// card (play/AchievementCards.swift), named by its time, and `notice` posted.
+BOOL ShackSteamWebLeaveCard(NSString *line, NSURL *folder, NSString *notice);
+
 // What only MacShack knows, for the panel: {"sizes": [{"data": "WxH", "label": ...}], "hz": the panel's maximum rate}.
 // The sizes are this screen's shape (ShackPlayScreenAt): lighter, sharper, native.
 NSString *ShackSteamWebFacts(CGSize screenPoints, CGFloat scale, NSInteger hz);

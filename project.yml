@@ -296,6 +296,8 @@ targets:
       - path: play/ScreenControls.swift   # the device's controls meanwhile
       - path: play/ScreenPointer.swift
       - path: play/ControlsEditor.swift
+      - path: play/AchievementCards.swift   # Settings show the card (AchievementSettings.swift)
+      - path: play/AchievementCardView.swift
       - path: host/steam-compat-panel.js   # Properties > Compatibility's panel, put into Steam's script (ShackSteamWeb.m)
         buildPhase: resources
       - path: vendor/zsign/src
