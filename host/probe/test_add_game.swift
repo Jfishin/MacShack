@@ -628,6 +628,8 @@ struct LogView: View {
 @MainActor var screenOn = Set<String>()
 @MainActor func ShackKeepScreenOn(_ on: Bool, _ who: String) { if on { screenOn.insert(who) } else { screenOn.remove(who) } }
 @_cdecl("ShackHooksSetOpenAnswer") func hooks(_ answer: OpaquePointer?) {}
+@_cdecl("ShackPlayCardsWanted") func cards() -> NSURL? { nil }   // ShackSteamWeb.m asks: no game is out in Play
+@_cdecl("ShackPlayHostBundleID") func hostID() -> NSString { "" }
 func offMain<T>(_ work: @escaping () -> T) async -> T { await Task.detached { work() }.value }       // as in SteamSetup.swift
 
 // MARK: the screens
