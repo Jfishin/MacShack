@@ -12,6 +12,7 @@ struct SettingsView: View {
         NavigationStack {
             Form {
                 SteamBigPictureSection()
+                AchievementSection(group: WindowsSetup.group)
                 SteamClientSection(setUpSteam: setUpSteam)
                 WindowsGamesLinkSection(open: windowsGames)
                 GameDefaultsSection()

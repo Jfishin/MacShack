@@ -55,10 +55,57 @@ struct AchievementCard: Equatable {
         return files.compactMap { file in
             defer { try? fm.removeItem(at: file) }
             guard let ms = Double(file.lastPathComponent.prefix(13)), let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize, size < 1 << 16 else { return nil }
-            let at = Date(timeIntervalSince1970: ms / 1000)
+            let at = Date(timeIntervalSince1970: (ms + 1) / 1000)   // its name has whole milliseconds: the end of that one
             guard at >= since, now.timeIntervalSince(at) < 30, let json = try? Data(contentsOf: file), let card = AchievementCard(json) else { return nil }
             return app == 0 || card.app == app ? card : nil
         }
+    }
+}
+
+// Where the card sits and how it looks: MacShack's Settings (host/AchievementSettings.swift) keep it in the App Group, Play reads
+// it for each card. What is missing or unknown there is as MacShack has it.
+struct AchievementLook: Codable, Hashable {
+    enum Place: String, Codable, CaseIterable { case topLeft, topRight, bottomLeft, bottomRight }
+    enum Style: String, Codable, CaseIterable { case standard, glass, blue }
+    var place = Place.topRight, style = Style.standard
+
+    init() {}
+    init(from decoder: Decoder) throws {
+        let kept = try decoder.container(keyedBy: CodingKeys.self)
+        place = (try? kept.decode(Place.self, forKey: .place)) ?? place
+        style = (try? kept.decode(Style.self, forKey: .style)) ?? style
+    }
+    private static func file(_ group: URL) -> URL { group.appendingPathComponent("achievement-card.json") }
+    static func read(_ group: URL?) -> AchievementLook {
+        group.flatMap { try? Data(contentsOf: file($0)) }.flatMap { try? JSONDecoder().decode(Self.self, from: $0) } ?? AchievementLook()
+    }
+    func write(_ group: URL?) {
+        guard let group else { return }
+        try? JSONEncoder().encode(self).write(to: Self.file(group), options: .atomic)
+    }
+}
+
+extension AchievementLook.Place {
+    static let card = CGSize(width: 330, height: 80), margin = 16.0
+    var isLeft: Bool { self == .topLeft || self == .bottomLeft }
+    var isTop: Bool { self == .topLeft || self == .topRight }
+
+    // How far from its corner of `area` the card goes to be clear of `controls`, the on-screen pad's. At the top nowhere. At the
+    // bottom the first free place: inward along the edge (an iPad has one between the d-pad and the right stick), up its own side,
+    // then anywhere from the top down, so that the middle of the game comes last. None: the top corner of its side.
+    func moved(in area: CGRect, clearOf controls: [CGRect]) -> CGSize {
+        guard !isTop else { return .zero }
+        let inside = area.insetBy(dx: Self.margin, dy: Self.margin), far = max(0, inside.width - Self.card.width), high = max(0, inside.height - Self.card.height)
+        let corner = CGRect(origin: CGPoint(x: isLeft ? inside.minX : inside.maxX - Self.card.width, y: inside.maxY - Self.card.height), size: Self.card)
+        let ins = stride(from: 0, through: far, by: 4).map { isLeft ? $0 : -$0 }, ups = stride(from: 0, through: high, by: 4).map { -$0 }
+        func free(_ x: Double, _ y: Double) -> Bool {
+            let its = corner.offsetBy(dx: x, dy: y).insetBy(dx: -4, dy: -4)
+            return !controls.contains { $0.intersects(its) }
+        }
+        if let x = ins.first(where: { free($0, 0) }) { return CGSize(width: x, height: 0) }
+        if let y = ups.first(where: { free(0, $0) }) { return CGSize(width: 0, height: y) }
+        for y in ups.reversed() { if let x = ins.first(where: { free($0, y) }) { return CGSize(width: x, height: y) } }
+        return CGSize(width: 0, height: -high)
     }
 }
 
