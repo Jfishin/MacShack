@@ -1,6 +1,10 @@
 #import "ShackSteamWeb.h"
 #import "ShackPlay.h"
 #import <unistd.h>
+#import <fcntl.h>
+#import <notify.h>
+#import <stdatomic.h>
+#import <sys/stat.h>
 #if TARGET_OS_IOS
 #import "ShackHooks.h"
 #import <UIKit/UIKit.h>
@@ -53,25 +57,29 @@ static const WebGate kMenuGates[] = {
 };
 static NSString *const kMenuMarker = @"open/apprunningcontrols";
 
-// What Steam says when an achievement unlocks or moves on, for Documents/Logs/achievements.log: subscribed where Steam's
-// page subscribes for its own toasts. `event` is the running game's notice, `notification` the one Steam's toast and
-// unlock sound come from. console.log, not console.error: Steam reports each console.error to Valve. ASCII, in pieces
-// ("+]": more follows): the log they go through cuts nothing seen so far, but its longest line has 532 characters.
+// What Steam says when an achievement unlocks or moves on, for Documents/Logs/achievements.log and MacShack Play's card:
+// subscribed where Steam's page subscribes for its own toasts. `event` is the running game's notice, only logged;
+// `notification` the one Steam's toast and unlock sound come from, and the card, if the player lets Steam show such toasts
+// in a game (`show`: the switches Steam's ProcessNotification asks). console.log, not console.error: Steam reports each
+// console.error to Valve. ASCII, in pieces ("+]": more follows): the log they go through cuts nothing seen so far, but its
+// longest line has 532 characters.
 #define ACHIEVEMENT_TAG "[MacShack achievement"
 #define ACHIEVEMENT_SCRIPT \
-    "/*MacShack*/((type,proto,mode)=>{" \
+    "/*MacShack*/((type,proto,mode,show)=>{" \
     "const say=t=>{t=t.replace(/[^ -~]/g,c=>\"\\\\u\"+c.charCodeAt(0).toString(16).padStart(4,\"0\"));" \
     "for(;t.length>300;t=t.slice(300))console.log(\"" ACHIEVEMENT_TAG "+]\"+t.slice(0,300));console.log(\"" ACHIEVEMENT_TAG "]\"+t)}," \
     "tell=(what,f)=>{try{const r=f();r&&say(what+\" \"+JSON.stringify(r))}catch(e){say(what+\" not read: \"+e)}}," \
     "on=(what,f)=>{try{f();say(\"subscribed to \"+what)}catch(e){say(\"NOT subscribed to \"+what+\": \"+e)}};" \
     "on(\"events\",()=>SteamClient.GameSessions.RegisterForAchievementNotification(e=>tell(\"event\",()=>({ui:mode(),...e}))));" \
     "on(\"notifications\",()=>SteamClient.Notifications.RegisterForNotifications((id,t,data)=>tell(\"notification\"," \
-    "()=>t==type&&{ui:mode(),...proto.deserializeBinary(data).toObject()})))" \
-    "})(u.uM.ok,u.R8,()=>v.oy.MainInstanceUIMode)/*MacShack*/,"
+    "()=>t==type&&{ui:mode(),show:show(w.rV.clientSettings),...proto.deserializeBinary(data).toObject()})))" \
+    "})(u.uM.ok,u.R8,()=>v.oy.MainInstanceUIMode," \
+    "s=>!!s.achievement_notification_toast&&!s.disable_all_toasts&&!s.disable_toasts_in_game)/*MacShack*/,"
 static const WebGate kAchievementGates[] = {
     // u.uM.ok and u.R8 above are this entry's: the achievement notification's number and its message
     {"achievement notification", "[u.uM.ok]:{proto:u.R8,fnTray:de,showToast:Ce(\"achievement_notification_toast\")",
      "[u.uM.ok]:{proto:u.R8,fnTray:de,showToast:Ce(\"achievement_notification_toast\")", 1},
+    {"notification settings", "function Ce(e){return()=>w.rV.clientSettings[e]}", "function Ce(e){return()=>w.rV.clientSettings[e]}", 1},
     {"notification subscription", "Init(){SteamClient.Notifications.RegisterForNotifications(this.OnNotification),",
      "Init(){" ACHIEVEMENT_SCRIPT "SteamClient.Notifications.RegisterForNotifications(this.OnNotification),", 1},
 };
@@ -163,15 +171,13 @@ static void achievementNote(NSString *line) {   // one line, appended, with the 
 
 // Steam's page has no way to write a file; its console.log lines go to Steam's logs/webhelper_js.txt at once, which also has
 // the player's name in it and lies where devicectl can't reach. Ours are copied out of it, without anyone's Steam id.
-void ShackSteamWebFollowAchievements(NSString *steamLog, NSString *ours) {
+void ShackSteamWebFollowAchievements(NSString *steamLog, NSString *ours, void (^said)(NSString *line)) {
     gAchievementLog = ours;
-    static dispatch_source_t timer;
+    dispatch_queue_t queue = dispatch_queue_create("macshack.achievements", dispatch_queue_attr_make_with_qos_class(NULL, QOS_CLASS_UTILITY, 0));
     __block unsigned long long at = [NSFileManager.defaultManager attributesOfItemAtPath:steamLog error:nil].fileSize;
     NSMutableString *begun = [NSMutableString string];   // an event's pieces so far
     NSRegularExpression *who = [NSRegularExpression regularExpressionWithPattern:@"7656119[0-9]{10}|(?<=userdata/)[0-9]+" options:0 error:nil];
-    timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
-    dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC, NSEC_PER_SEC / 4);
-    dispatch_source_set_event_handler(timer, ^{
+    void (^look)(void) = ^{
         unsigned long long size = [NSFileManager.defaultManager attributesOfItemAtPath:steamLog error:nil].fileSize;
         if (size < at) at = 0;   // Steam started it again
         if (size == at) return;
@@ -189,11 +195,49 @@ void ShackSteamWebFollowAchievements(NSString *steamLog, NSString *ours) {
             if (!more && ![rest hasPrefix:@"]"]) continue;
             [begun appendString:[[rest substringFromIndex:more ? 2 : 1] stringByTrimmingCharactersInSet:[NSCharacterSet characterSetWithCharactersInString:@"\r"]]];
             if (more) continue;
-            achievementNote([who stringByReplacingMatchesInString:begun options:0 range:NSMakeRange(0, begun.length) withTemplate:@"<id>"]);
+            NSString *whole = [who stringByReplacingMatchesInString:begun options:0 range:NSMakeRange(0, begun.length) withTemplate:@"<id>"];
             begun.string = @"";
+            achievementNote(whole);
+            if (said) said(whole);
         }
+    };
+    // As soon as Steam writes, so the card comes with the sound; and once a second for a log that is new or started again.
+    static dispatch_source_t timer;
+    __block dispatch_source_t watch;
+    __block ino_t watched = 0;
+    timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, queue);
+    dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, NSEC_PER_SEC, NSEC_PER_SEC / 4);
+    dispatch_source_set_event_handler(timer, ^{
+        struct stat st;
+        if (stat(steamLog.fileSystemRepresentation, &st) == 0 && st.st_ino != watched) {
+            if (watch) dispatch_source_cancel(watch);
+            watch = nil;
+            int fd = open(steamLog.fileSystemRepresentation, O_EVTONLY);
+            if (fd >= 0) {
+                watched = st.st_ino;
+                watch = dispatch_source_create(DISPATCH_SOURCE_TYPE_VNODE, (uintptr_t)fd, DISPATCH_VNODE_WRITE | DISPATCH_VNODE_EXTEND, queue);
+                dispatch_source_set_event_handler(watch, look);
+                dispatch_source_set_cancel_handler(watch, ^{ close(fd); });
+                dispatch_resume(watch);
+            }
+        }
+        look();
     });
     dispatch_resume(timer);
+}
+
+BOOL ShackSteamWebLeaveCard(NSString *line, NSURL *folder, NSString *notice) {
+    static NSString *const kind = @"notification ";
+    if (![line hasPrefix:kind]) return NO;
+    NSData *json = [[line substringFromIndex:kind.length] dataUsingEncoding:NSUTF8StringEncoding];
+    NSDictionary *said = [NSJSONSerialization JSONObjectWithData:json options:0 error:nil];
+    if (![said isKindOfClass:NSDictionary.class] || ![said[@"show"] isEqual:@YES]) return NO;
+    static _Atomic unsigned count;   // two in one millisecond keep their order
+    NSString *name = [NSString stringWithFormat:@"%013lld-%06u.json", (long long)(NSDate.date.timeIntervalSince1970 * 1000), atomic_fetch_add(&count, 1)];
+    [NSFileManager.defaultManager createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:nil];
+    if (![json writeToURL:[folder URLByAppendingPathComponent:name] atomically:YES]) return NO;
+    notify_post(notice.UTF8String);
+    return YES;
 }
 
 static BOOL gOn;
@@ -243,7 +287,10 @@ void ShackSteamWebInstall(BOOL steamPlay) {
     ShackHooksSetOpenAnswer(ShackSteamWebOpen);
     NSString *documents = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES)[0];
     ShackSteamWebFollowAchievements([NSHomeDirectory() stringByAppendingPathComponent:@"Library/Application Support/Steam/logs/webhelper_js.txt"],
-                                    [documents stringByAppendingPathComponent:@"Logs/achievements.log"]);
+                                    [documents stringByAppendingPathComponent:@"Logs/achievements.log"], ^(NSString *line) {
+        NSURL *folder = ShackPlayCardsWanted();
+        if (folder && ShackSteamWebLeaveCard(line, folder, ShackPlayCardNotice(ShackPlayHostBundleID()))) achievementNote(@"card for MacShack Play");
+    });
     achievementNote(@"Steam starts");
     if (!steamPlay) return;
     NSString *path = [NSBundle.mainBundle pathForResource:@"steam-compat-panel" ofType:@"js"];

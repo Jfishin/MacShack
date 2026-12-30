@@ -73,6 +73,9 @@ static inline NSString *ShackPlayBundleID(NSString *macshackBundleID) {
     return [ShackPlayScheme(macshackBundleID) stringByAppendingString:ShackPlayTeamSuffix(macshackBundleID)];
 }
 static inline NSString *ShackPlayGroup(NSString *macshackBundleID) { return [@"group." stringByAppendingString:macshackBundleID]; }
+// Steam's achievements for Play's card: a file each in this folder of the App Group, then this Darwin notification.
+static inline NSURL *ShackPlayCards(NSURL *group) { return [group URLByAppendingPathComponent:@"Achievements" isDirectory:YES]; }
+static inline NSString *ShackPlayCardNotice(NSString *macshackBundleID) { return [ShackPlayGroup(macshackBundleID) stringByAppendingString:@".achievement"]; }
 static inline NSString *ShackPlayService(NSString *macshackBundleID) { return [ShackPlayGroup(macshackBundleID) stringByAppendingString:@".play"]; }
 
 #if TARGET_OS_IPHONE
@@ -112,6 +115,8 @@ BOOL ShackPlayBusy(void);
 BOOL ShackPlayStartsAgain(void);
 // A program is out and its Play has not asked for JIT yet, which it does once it has the address space it needs.
 BOOL ShackPlayMayStartAgain(void);
+// ShackPlayCards while a program is out and MacShack behind it; in front, Steam shows its own toast. Any thread.
+NSURL *_Nullable ShackPlayCardsWanted(void);
 // Steam's Stop: the program's next ping tells MacShack Play to quit.
 void ShackPlayRequestQuit(void);
 // The program that is out, in front again. Not while the link that starts it is still on its way: once another one has taken

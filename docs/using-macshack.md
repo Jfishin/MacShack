@@ -55,6 +55,15 @@ SHACK_FPS=40 SHACK_SCALE=1.5 SHACK_RES=1280x720 MTL_HUD_ENABLED=1
 That is the frame cap (0 = uncapped), the render scale, the resolution and the Metal HUD (most games that draw with OpenGL
 don't show it). Leave out `%command%`: Steam on a Mac runs a launch option before `%command%` as the program.
 
+## Achievements
+
+When Steam says that an achievement unlocked or moved on, MacShack Play shows a card over the game for five seconds, on the TV or
+monitor if one has the picture. It follows Steam's own notification settings: switched off there, no card. A game started from a
+[desktop pin](desktop.md) shows none.
+
+To see one without unlocking anything, add `MACSHACK_ACHIEVEMENT_TEST=1` to a Windows game's launch options or
+`SHACK_ACHIEVEMENT_TEST=1` to a Mac game's. Fifteen seconds after the start come two made-up cards; Steam hears nothing of them.
+
 ## More
 
 - [Controls and the in-game menu](controls.md)

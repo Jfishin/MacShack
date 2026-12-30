@@ -91,11 +91,16 @@ static void stopSilence(void) {   // it may be suspended again, once nothing nee
     if (!g_running && !g_held && !(g_steam && g_behind)) ShackSilenceStop();
 }
 
+static void dropCards(void) {   // one game's achievements are not the next one's
+    if (g_group) [NSFileManager.defaultManager removeItemAtURL:ShackPlayCards(g_group) error:NULL];
+}
+
 // The program's end, reported once: Play's own Exited, or Play's process gone without one (-1).
 static void finish(int status) {
     if (!g_running) return;
     g_running = NO;
     note(@"MacShack Play's program ended (%d)", status);
+    dropCards();
     stopSilence();
     if (g_ended) g_ended(status);
     g_ended = nil;
@@ -209,6 +214,9 @@ void ShackGameNotStarted(NSString *why) {
 }
 
 BOOL ShackPlayBusy(void) { return g_running; }
+NSURL *ShackPlayCardsWanted(void) {
+    return g_running && atomic_load(&g_state) == UIApplicationStateBackground && g_group ? ShackPlayCards(g_group) : nil;
+}
 BOOL ShackPlayStartsAgain(void) { return g_running && g_between; }
 BOOL ShackPlayMayStartAgain(void) { return g_running && !g_settled; }
 
@@ -352,6 +360,7 @@ void ShackPlayStart(NSString *mode, NSDictionary<NSString *, NSString *> *query,
             if (ended) ended(EAGAIN);
             return;
         }
+        dropCards();   // MacShack itself ended during the last one
         g_mode = mode;
         g_running = YES;
         if (g_group) [NSFileManager.defaultManager removeItemAtURL:[g_group URLByAppendingPathComponent:@"Launch/fpsCap.txt"] error:NULL];

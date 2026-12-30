@@ -357,6 +357,18 @@ static void jitFailed(NSString *why) {
                                            : @"JIT didn't start. Keep the device unlocked and LocalDevVPN connected, then start the game again.", 126);
 }
 
+// Steam's achievements over the game (AchievementOverlay.swift). `app`: the game's Steam app id, if it has one.
+static void showAchievements(NSString *app) {   // g_queue, after the hello
+    if (!g_group) return;
+    dispatch_async(dispatch_get_main_queue(), ^{
+        [AchievementOverlay startWithFolder:ShackPlayCards(g_group) notice:ShackPlayCardNotice(g_macshack) app:app.integerValue
+                                       over:PlayOverlay.controller.view ?: g_view say:^(NSString *line) { note(@"%@", line); }];
+    });
+}
+static void testAchievements(void) {   // once the game has had a moment to draw
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 15 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{ [AchievementOverlay test]; });
+}
+
 // Steam's Stop (ShackPlayQuit) and, until the JIT pool is ready, a failed JIT start (ShackPlayJITFailed) reach Play
 // through ping replies.
 static void (^g_quit)(void);   // ends the game that runs
@@ -795,6 +807,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         backToMacShack();
     }); }
     if (query[@"steam"].length) { note(@"%@", steamForWine()); startSteamMenu(); }
+    if (met) showAchievements(query[@"appid"]);
     if (query[@"winedebug"].length) setenv("WINEDEBUG", query[@"winedebug"].UTF8String, 1);   // Wine's debug channels, for a diagnosis
     note(@"%@", ShackVAReport());
     NSString *install = query[@"install"], *compat = query[@"compat"];
@@ -950,11 +963,13 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
     if (result) [NSFileManager.defaultManager removeItemAtPath:result error:NULL];
     watchGPUTrace(layer);
     void (^recordSetup)(void) = setup ? watchSetup(query[@"setup"], setup, request[@"prefix"]) : nil;
+    BOOL testCard = [[options componentsSeparatedByString:@" "] containsObject:@"MACSHACK_ACHIEVEMENT_TEST=1"];
     request[@"poolReady"] = ^BOOL {
         atomic_store(&g_jitReady, true);
         if (atomic_load(&g_finished) || atomic_load(&g_noStart)) return NO;   // stopped, or JIT failed, while waiting
         say(nil);
         dispatch_async(dispatch_get_main_queue(), ^{ [WindowsSplash endAfter:60]; });   // whatever the program does by then
+        if (testCard) testAchievements();
         return YES;
     };
     NSString *report = MadeiraEngineRun(request, layer);
@@ -1111,6 +1126,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         g_steamIPC = kr == KERN_SUCCESS ? reply.port.name : MACH_PORT_NULL;
         note(@"Steam's launch environment: %lu variables; ipcserver port %@", (unsigned long)env.count, MACH_PORT_VALID(g_steamIPC) ? @"from MacShack" : @"NONE");
     }
+    if (met) showAchievements(env[@"SteamAppId"]);
     [NSNotificationCenter.defaultCenter addObserverForName:@"ShackGuestExited" object:nil queue:nil usingBlock:^(NSNotification *n) {
         int code = [n.userInfo[@"code"] intValue];
         dispatch_async(g_queue, ^{ note(@"the game ended (%d)", code); note(@"%@", ShackHomePrefsSync()); reportExit(code); backToMacShack(); });
@@ -1149,6 +1165,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     ShackWatchStart([ready[@"watch"] boolValue]);
     atomic_store(&g_gameStarted, true);
     dispatch_async(dispatch_get_main_queue(), ^{ [PlayOverlay gameStarted]; });
+    if (getenv("SHACK_ACHIEVEMENT_TEST") && !strcmp(getenv("SHACK_ACHIEVEMENT_TEST"), "1")) testAchievements();
     if (translate) {   // AArchX runs the game's x86 main on a thread of its own (ShackTranslated.m); its end posts ShackGuestExited
         NSError *e = nil;
         if (!ShackStartTranslated(ready[@"exePath"], ready[@"args"], &e)) { note(@"not started: %@", e.localizedDescription); reportExit(126); backToMacShack(); }
