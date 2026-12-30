@@ -1,10 +1,12 @@
 // OpenGL.framework as a Mac game looks it up, which iOS does not have: +[NSBundle bundleWithPath:], dlopen of that bundle's
 // executablePath, dlsym of the CGL functions. Godot 4's Compatibility renderer (Dome Keeper) starts this way and quits with
 // "Could not initialize native OpenGL." when one step fails. The apps' own hooks (host/ShackHooks.m) and GL shims, in the
-// iOS Simulator, with OpenGL off, on ShackGL and on metalgldrv's adapter (its driver only says yes here: -DDRIVER):
+// iOS Simulator, with OpenGL off, on ShackGL and on metalgldrv's adapter (its driver only says yes here: -DDRIVER). And its
+// pads: a game that waits to be told of them (-DGUEST) hears of one already connected once it has drawn, with OpenGL too.
 //   sim() { xcrun --sdk iphonesimulator clang -target arm64-apple-ios26.0-simulator -w -fobjc-arc "$@"; }
 //   sim -dynamiclib shims/OpenGL/ShackOpenGL.c -o /tmp/libShackOpenGL.dylib &&
 //   sim -dynamiclib -DDRIVER host/probe/test_gl_framework.m -o /tmp/libmetalgldrv.dylib &&
+//   mkdir -p /tmp/Guests && sim -dynamiclib -DGUEST host/probe/test_gl_framework.m -framework Foundation -framework GameController -o /tmp/Guests/libGame.dylib &&
 //   sim -Ihost shims/AppKit/*.m shims/AppKit/ShackASTC.c host/ShackHooks.m host/ShackPrep.m host/ShackSwap.c \
 //     host/ShackTrapJIT.c host/vendor/fishhook.c host/probe/test_gl_framework.m -framework UIKit -framework GameController \
 //     -framework IOKit -framework OpenGLES -framework ImageIO -framework CoreGraphics -framework QuartzCore \
@@ -16,8 +18,14 @@
 int metalgldrv_is_supported(void) { return 1; }
 void *eglGetDisplay(void *native) { return (void *)1; }
 unsigned eglInitialize(void *display, int *major, int *minor) { return 1; }
+#elif defined(GUEST)   // the hooks know a game's code by its folder, Guests
+#import <GameController/GameController.h>
+void subscribe(id observer) {   // Godot 4.3, platform/macos/joypad_macos.mm: startObserving
+    [NSNotificationCenter.defaultCenter addObserver:observer selector:@selector(controllerWasConnected:) name:GCControllerDidConnectNotification object:nil];
+}
 #else
 #import <Foundation/Foundation.h>
+#import <GameController/GameController.h>
 #import <Metal/Metal.h>
 #import <dlfcn.h>
 #import <objc/runtime.h>
@@ -79,6 +87,33 @@ static void on(BOOL drv) {
     check(dlclose(library) == 0, "dlclose");
 }
 
+void ShackGLPresented(void);   // ShackGL.m: a picture of the game's is on the screen
+@implementation GCController (Connected)
++ (NSArray *)one_controllers { return @[@"a pad"]; }
+@end
+@interface Joypads : NSObject @property int told; @end
+@implementation Joypads
+- (void)controllerWasConnected:(NSNotification *)n { self.told += [n.object isEqual:@"a pad"]; }
+@end
+static void pads(void) {
+    method_exchangeImplementations(class_getClassMethod(GCController.class, @selector(controllers)), class_getClassMethod(GCController.class, @selector(one_controllers)));
+    Joypads *game = [Joypads new], *later = [Joypads new];
+    void (*subscribe)(id) = dlsym(dlopen("@rpath/Guests/libGame.dylib", RTLD_NOW), "subscribe");
+    check(subscribe != NULL, "libGame");
+    if (!subscribe) return;
+    void (^wait)(void) = ^{ [NSRunLoop.currentRunLoop runUntilDate:[NSDate dateWithTimeIntervalSinceNow:0.2]]; };
+    subscribe(game);
+    wait();
+    check(game.told == 0, "told of its pad before it has drawn (Cyberpunk 2077 crashes)");
+    ShackGLPresented();
+    ShackGLPresented();
+    wait();
+    check(game.told == 1, "a game that draws with OpenGL is not told once of the pad that was there (Dome Keeper)");
+    subscribe(later);
+    wait();
+    check(later.told == 1 && game.told == 1, "one that subscribes later");
+}
+
 int main(int argc, char **argv) {
     @autoreleasepool {
         method_exchangeImplementations(class_getClassMethod(NSBundle.class, @selector(bundleWithPath:)), class_getClassMethod(NSBundle.class, @selector(iPad_bundleWithPath:)));
@@ -98,6 +133,7 @@ int main(int argc, char **argv) {
         check(game && theirs && [NSBundle bundleWithPath:app] == game && [NSBundle bundleWithPath:own] == theirs && !theirs.executablePath, "every other path: the system's bundle");
         check(![NSBundle bundleWithPath:[kOpenGL stringByAppendingString:@"/Versions/A/Resources/GLEngine.bundle"]], "nor a bundle inside the framework");
         check(![NSBundle bundleWithPath:(id)nil], "no path");
+        pads();
         [NSFileManager.defaultManager removeItemAtPath:dir error:NULL];
         if (!failures) puts("gl framework ok");
         ShackQuickExit(failures != 0);   // exit() is hooked now: the end of a game, not of the process

@@ -243,7 +243,7 @@ void ShackHooksAdoptMainThread(void) {
 // On macOS GameController announces every pad (mouse, keyboard) after the game has subscribed. Here they connected to
 // the app before the game ran, and a game that builds its pad list only from GCControllerDidConnectNotification
 // (Cyberpunk 2077: it never asks +controllers) saw none. A guest subscribing to a connect notification is told about
-// each device already connected, once it has drawn its first Metal frame (a Mac game hears of its pads only after it has
+// each device already connected, once it has drawn its first frame, Metal or OpenGL (a Mac game hears of its pads only after it has
 // started; Cyberpunk's handler writes to its input system and crashed when told 40 ms in), on the subscribing thread's
 // run loop (the game's main thread, which is not UIKit's here).
 // ponytail: a game that also lists +controllers hears of those pads twice (SDL ignores a pad it already has).
@@ -773,7 +773,7 @@ void ShackHooksInstall(NSString *bundlePath, NSString *execPath, NSString *codeP
         method_exchangeImplementations(class_getInstanceMethod(NSFileManager.class, @selector(containerURLForSecurityApplicationGroupIdentifier:)),
                                        class_getInstanceMethod(NSFileManager.class, @selector(shack_containerURLForSecurityApplicationGroupIdentifier:)));
         gAfterGameFrame = [NSMutableArray array];
-        [NSNotificationCenter.defaultCenter addObserverForName:@"ShackLayerFirstFrame" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
+        [NSNotificationCenter.defaultCenter addObserverForName:@"ShackGameFirstFrame" object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *n) {
             gDrew = YES;
             for (dispatch_block_t go in gAfterGameFrame) go();
             [gAfterGameFrame removeAllObjects];
