@@ -51,6 +51,11 @@ Have a Nice Death (Unity) and Voidigo (GameMaker) play, logged on to Steam. Both
 
 On Madeira 0.3.23 (12-27, iPad Pro M5), played and working: over the hill, MOTORSLICE, Have a Nice Death and Go Mecha Ball.
 
+Tiny Fortress (Steam, Godot 4; 12-29, iPad Pro M5): plays, without launch options. It closed at once before: it asks for
+Vulkan, and MacShack's setup had left out `winevulkan.dll`, which Wine's `vulkan-1.dll` needs. Now it hears that there is no
+Vulkan driver, tries Direct3D 12, which the DXMT engine refuses it ("No support for Typed UAV Load Additional Formats"), and
+goes to OpenGL by itself: about 58 frames a second over 11 minutes. The D3DMetal engine is not tried with it.
+
 Hyperballin Alpha rc0305 (itch.io, Unreal Engine 5.8, from Local Games; 12-25, iPad Pro M5, D3DMetal engine): plays. It was
 the first game here with Unreal 5.8's memory allocator, which begins with a 48 GB block of addresses. Without that block the
 screen stayed black; with it, but with 8 GB of addresses kept for a web browser, the game crashed after 86 s (both in
