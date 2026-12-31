@@ -62,7 +62,7 @@ private struct AchievementPreview: View {
     }
 }
 
-// Something as bright, dark and busy as a game's picture, for the card to be read over.
+// Bright and dark as a game's picture can be, for the card to be read over.
 struct MadeUpGame: View {
     var body: some View {
         Canvas { c, size in
@@ -82,11 +82,6 @@ struct MadeUpGame: View {
                 }
                 hills.addLine(to: CGPoint(x: w, y: h))
                 c.fill(hills, with: .color(color))
-            }
-            for i in 0..<9 {   // platforms and coins
-                let x = w * (0.04 + Double(i) * 0.115), y = h * (0.62 + Double((i * 5) % 4) * 0.09)
-                c.fill(Path(roundedRect: CGRect(x: x, y: y, width: 16 * u, height: 5 * u), cornerRadius: u), with: .color(i % 2 == 0 ? .orange : .mint))
-                for n in 0..<3 { dot(x + (3 + Double(n) * 5) * u, y - 4 * u, 1.6 * u, .yellow) }
             }
         }
     }
