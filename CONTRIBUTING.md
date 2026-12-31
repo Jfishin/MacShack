@@ -31,6 +31,7 @@ in that file's first lines.
 |---|---|
 | Native on-device prep (unsigned, no game or key needed) | `python3 host/probe/test_native_prep.py` |
 | Transactional installer (fake signer); a game on a drive with a file the drive can't read | `python3 host/probe/test_installer.py` |
+| RSA signatures checked through macOS's Security transforms: right ones pass, changed ones do not | header of `host/probe/test_sec_transform.m` |
 | ShackPrep's Mach-O edits and gap reports | `python3 prep/test_shackprep.py` |
 | Case-insensitive guest paths (mounts a case-sensitive APFS image) | header of `host/probe/test_case_paths.m` |
 | A whole game folder copied into Staging | `swiftc -parse-as-library host/StagedFolder.swift host/probe/test_staged_folder.swift -o /tmp/t && /tmp/t` (expect `staged folder ok`) |
