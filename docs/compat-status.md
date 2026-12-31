@@ -18,7 +18,7 @@ Crimson Desert is not yet retested from Big Picture (Valve's Steam).
 **Apple silicon, needs JIT**
 
 Big Hops Together · Cast n Chill · Cosmic Call · Cult of the Lamb · Death Must Die · DREDGE · Dungeon Munchies 2 ·
-Feed the Deep · Fountains · Haste · Hollow Knight · Hollow Knight: Silksong · Last Moon · OKKO The Exiled ·
+Feed the Deep · Fountains · Haste · Hollow Knight · Hollow Knight: Silksong · Last Moon · Maniac · OKKO The Exiled ·
 Parking Garage Rally Circuit · Rubinite · Slots & Daggers · SNO · Soulstone Survivors · Super Money Ring (demo) ·
 Terraria · Truckful · TUNIC · Valheim · Vampire Crawlers · Voxatron
 
