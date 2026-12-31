@@ -7,9 +7,10 @@ struct AchievementSection: View {
     @State private var look = AchievementLook()
     var body: some View {
         Section {
-            AchievementPreview(look: look).id(look)   // a new one slides in
-            Picker("Position", selection: $look.place) { ForEach(AchievementLook.Place.allCases, id: \.self) { Text($0.name).tag($0) } }
+            AchievementPreview(look: look).id([look.place.rawValue, look.style.rawValue])   // a new one slides in
             Picker("Style", selection: $look.style) { ForEach(AchievementLook.Style.allCases, id: \.self) { Text($0.name).tag($0) } }
+            if look.style == .glass { LabeledContent("Dimming") { Slider(value: $look.dim, in: AchievementLook.dims).frame(maxWidth: 240) } }
+            Picker("Position", selection: $look.place) { ForEach(AchievementLook.Place.allCases, id: \.self) { Text($0.name).tag($0) } }
             Toggle("Show over touch controls", isOn: $look.overControls)
         } header: { Text("Achievements") } footer: {
             Text("The card over a game when Steam reports an achievement. Off, touch controls are drawn on top of it; they work either way. To turn the cards off, turn off achievement notifications in Steam's own settings. Games started from a desktop pin show none.")
@@ -41,6 +42,7 @@ extension AchievementLook.Style {
 
 private struct AchievementPreview: View {
     let look: AchievementLook
+    @Environment(\.verticalSizeClass) private var height
     @State private var state = AchievementCardState()
     private static let sample = AchievementCard(Data(#"{"name": "Over the Hills", "description": "Reach the last island before sunset.", "achieved": true}"#.utf8))!
     var body: some View {
@@ -52,7 +54,7 @@ private struct AchievementPreview: View {
         }
         .background { MadeUpGame() }
         .aspectRatio(2, contentMode: .fit)
-        .frame(maxWidth: 360)   // an iPhone on its side shows both pickers with it
+        .frame(maxWidth: height == .compact ? 300 : 360)   // an iPhone on its side shows the style and its dimming with it
         .clipShape(.rect(cornerRadius: 10))
         .frame(maxWidth: .infinity)
         .padding(.vertical, 4)

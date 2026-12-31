@@ -69,6 +69,8 @@ struct AchievementLook: Codable, Hashable {
     enum Style: String, Codable, CaseIterable { case standard, glass, blue }
     var place = Place.topRight, style = Style.standard
     var overControls = true   // drawn over the on-screen controls, else under them
+    var dim = 0.45            // the glass: how dark, within `dims`
+    static let dims = 0.0...0.9
 
     init() {}
     init(from decoder: Decoder) throws {
@@ -76,6 +78,7 @@ struct AchievementLook: Codable, Hashable {
         place = (try? kept.decode(Place.self, forKey: .place)) ?? place
         style = (try? kept.decode(Style.self, forKey: .style)) ?? style
         overControls = (try? kept.decode(Bool.self, forKey: .overControls)) ?? overControls
+        dim = min(max((try? kept.decode(Double.self, forKey: .dim)) ?? dim, Self.dims.lowerBound), Self.dims.upperBound)
     }
     private static func file(_ group: URL) -> URL { group.appendingPathComponent("achievement-card.json") }
     static func read(_ group: URL?) -> AchievementLook {

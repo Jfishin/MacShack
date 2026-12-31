@@ -62,8 +62,9 @@ monitor if one has the picture. It follows Steam's own notification settings: sw
 [desktop pin](desktop.md) shows none.
 
 **Settings > Achievements** (on the desktop: **Settings > Steam**) has the card's corner and its style: Default, Liquid Glass or Dark
-Blue. A change counts from the next card, also in a game that runs. Liquid Glass is solid with iOS's Reduce Transparency on. **Show
-over touch controls** says whether the card or the on-screen controls are on top where they meet. The controls work either way.
+Blue. A change counts from the next card, also in a game that runs. Liquid Glass has a **Dimming**
+slider: clearer to the left, easier to read to the right. It is solid with iOS's Reduce Transparency on. **Show over touch controls**
+says whether the card or the on-screen controls are on top where they meet. The controls work either way.
 
 To see one without unlocking anything, add `MACSHACK_ACHIEVEMENT_TEST=1` to a Windows game's launch options or
 `SHACK_ACHIEVEMENT_TEST=1` to a Mac game's. Fifteen seconds after the start come two made-up cards; Steam hears nothing of them.

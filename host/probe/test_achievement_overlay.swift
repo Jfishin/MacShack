@@ -36,6 +36,7 @@ private let shared = URL.temporaryDirectory.appendingPathComponent("Group")   //
 @MainActor private func keep(_ place: AchievementLook.Place, _ style: AchievementLook.Style, over: Bool = true) {
     var look = AchievementLook()
     look.place = place; look.style = style; look.overControls = over
+    if let dim = UserDefaults.standard.string(forKey: "dim").flatMap(Double.init) { look.dim = dim }   // -dim 0.2, for a picture
     look.write(shared)
 }
 @MainActor private func showOnly(_ style: String) async {

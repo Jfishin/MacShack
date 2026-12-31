@@ -132,7 +132,7 @@ final class StandIn: URLProtocol {
         check(AchievementLook.read(nil) == AchievementLook() && AchievementLook.read(group) == AchievementLook(), "nothing kept")
         for place in AchievementLook.Place.allCases { for style in AchievementLook.Style.allCases {
             var one = AchievementLook()
-            one.place = place; one.style = style; one.overControls = style != .glass
+            one.place = place; one.style = style; one.overControls = style != .glass; one.dim = 0.2
             one.write(group)
             check(AchievementLook.read(group) == one, "\(place) \(style)")
         } }
@@ -140,6 +140,8 @@ final class StandIn: URLProtocol {
         check(look(#"{"place":"middle","style":"glass"}"#) == "topRight glass" && look(#"{"place":"bottomLeft","style":"neon","size":3}"#) == "bottomLeft standard", "unknown")
         check(look(#"{"place":7,"style":null}"#) == "topRight standard" && look(#"{"style":"blue"}"#) == "topRight blue", "odd")
         check(look(#"{"overControls":false}"#) == "topRight standard under" && look(#"{"overControls":"no"}"#) == "topRight standard", "under the controls")
+        func dim(_ json: String) -> Double { _ = look(json); return AchievementLook.read(group).dim }
+        check([#"{}"#, #"{"dim":"x"}"#, #"{"dim":0}"#, #"{"dim":0.3}"#, #"{"dim":7}"#, #"{"dim":-1}"#].map(dim) == [0.45, 0.45, 0, 0.3, 0.9, 0], "how dark the glass is")
         try? fm.removeItem(at: group)
         print(failed ? "achievement cards FAILED" : "achievement cards ok")
         exit(failed ? 1 : 0)
