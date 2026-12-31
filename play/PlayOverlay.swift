@@ -4,7 +4,7 @@ import UIKit
 
 // MacShack Play's island menu over a Mac game, as MacShack's (host/GameOverlay.swift): a button over the Dynamic
 // Island's spot opens a Liquid Glass panel (Keyboard, Controller, Quit); the on-screen controller shows while no
-// physical pad is connected, and the frame cap (kept for the game by MacShack when it ends). ponytail: resolution stays
+// physical pad is connected or when asked for (ControlsWish.swift), and the frame cap (kept for the game by MacShack when it ends). ponytail: resolution stays
 // in MacShack's game tile: it needs a restart anyway.
 @Observable
 @MainActor
@@ -13,8 +13,7 @@ final class PlayOverlayModel {
     var showPanel = false
     var cap = 0
     var quitting = false
-    var controllerWanted = !UserDefaults.standard.bool(forKey: "touchControlsHidden")
-    var physicalPad = false
+    var controls = ControlsWish(setting: !UserDefaults.standard.bool(forKey: "touchControlsHidden"))
     private var padSeen = false
     var islandLeft = true
     var size = CGSize.zero
@@ -29,7 +28,7 @@ final class PlayOverlayModel {
     }
     var onScreen = false    // a TV or monitor has the picture: the device's ScreenControls instead
     var screenComing = false   // MacShack had one: nothing on the device until it is here too
-    var controllerShown: Bool { controllerWanted && !physicalPad && !showPanel && splashApp == nil && !onScreen }
+    var controllerShown: Bool { controls.on && !showPanel && splashApp == nil && !onScreen }
     var splashHere: Bool { splashApp != nil && !onScreen && !screenComing }   // with a TV or monitor it is there (screenChanged)
 
     func openPanel() { cap = Int(PlayFrameCap()); showPanel = true; NSLog("[MacShack Play] island menu: cap %d, choices %@", cap, capChoices.description) }
@@ -48,22 +47,18 @@ final class PlayOverlayModel {
             PlayOverlay.screenChanged(PlayDisplayView())
         }
     }
-    func pickedLayout() {
-        if !controllerWanted { controllerWanted = true; UserDefaults.standard.set(false, forKey: "touchControlsHidden") }
-        showPanel = false
-        updatePads()
-    }
-    func toggleController() {
-        controllerWanted.toggle()
-        UserDefaults.standard.set(!controllerWanted, forKey: "touchControlsHidden")
+    func pickedLayout() { showControls(true) }
+    func showControls(_ on: Bool) {
+        controls.set(on)
+        UserDefaults.standard.set(!controls.setting, forKey: "touchControlsHidden")
         showPanel = false
         updatePads()
     }
     func updatePads() {
-        physicalPad = GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" }
+        controls.pads(real: GCController.controllers().contains { $0.extendedGamepad != nil && String(describing: type(of: $0)) != "ShackTouchPadController" })
         // With keys instead the game gets no pad; one that it had already stays, at rest (ScreenControls.padPlugged).
-        if controllerWanted, !physicalPad, !TouchControlsView.isKeys { padSeen = true }
-        ShackTouchPadSetConnected((controllerWanted && !physicalPad && padSeen) || ScreenControls.padPlugged)
+        if controls.on, !TouchControlsView.isKeys { padSeen = true }
+        ShackTouchPadSetConnected((controls.on && padSeen) || ScreenControls.padPlugged)
     }
 }
 
@@ -128,8 +123,8 @@ struct PlayOverlayView: View {
                             HStack(spacing: 12) {
                                 Button { model.showPanel = false; PlayToggleKeyboard() } label: { Label("Keyboard", systemImage: "keyboard") }
                                     .buttonStyle(.glass)
-                                Button { model.toggleController() } label: {
-                                    Label(model.controllerWanted ? "Hide Controls" : "Controls", systemImage: "gamecontroller")
+                                Button { model.showControls(!model.controls.on) } label: {
+                                    Label(model.controls.on ? "Hide Controls" : "Controls", systemImage: "gamecontroller")
                                 }.buttonStyle(.glass)
                                 Button(role: .destructive) { model.quit() } label: { Label("Quit", systemImage: "xmark.circle") }
                                     .buttonStyle(.glassProminent)
