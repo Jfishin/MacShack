@@ -130,6 +130,7 @@ static BOOL HasSlice(NSString *path, cpu_type_t want, cpu_subtype_t wantSub) {
     close(fd); return yes;
 }
 static BOOL HasArm64(NSString *path) { return HasSlice(path, CPU_TYPE_ARM64, CPU_SUBTYPE_ARM64_ALL); }
+// The Unity Mono commit named in the library ("explicit/<8 hex digits>"); "" when it names none (Unity up to 2020) or several.
 static NSString *MonoRevision(NSString *path, NSError **error) {
     NSData *data = [NSData dataWithContentsOfFile:path options:NSDataReadingMappedIfSafe error:error];
     if (!data) return nil;
@@ -145,8 +146,7 @@ static NSString *MonoRevision(NSString *path, NSError **error) {
         }
         if (valid) [revisions addObject:[NSString stringWithUTF8String:revision]];
     }
-    if (revisions.count != 1) return InstallFail(error, @"Cannot identify one exact Unity Mono revision (expected explicit/<8 hex digits>).");
-    return revisions.anyObject;
+    return revisions.count == 1 ? revisions.anyObject : @"";
 }
 static NSString *HostBuild(NSError **error) {
 #ifdef SHACK_INSTALLER_TEST
@@ -289,7 +289,7 @@ static NSString *PrepareGeneration(NSString *name, NSString *exe, NSString *sour
             NSString *replacement = [HostFrameworks() stringByAppendingFormat:@"/MonoRuntimes/%@/libmonobdwgc-2.0.dylib", revision];
             // A revision without a rebuilt runtime keeps the game's own Mono: ShackTrapJIT.c replays its code stores
             // (compiling is slower, the generated code is the same).
-            if (Regular(replacement)) {
+            if (revision.length && Regular(replacement)) {
                 if (![MonoRevision(replacement, error) isEqual:revision])
                     return InstallFail(error, @"The bundled Mono replacement has a different revision from the game. Import stopped.");
                 replacements[relative] = replacement;

@@ -234,11 +234,12 @@ int main(int argc, const char **argv) {
               error.description ?: @"Unity game prepared for Play");
         NSDictionary *playMono = [NSDictionary dictionaryWithContentsOfFile:[guests stringByAppendingPathComponent:@"Play.Steam.SteamMono/current.plist"]];
         Check([playMono[@"requiresJIT"] boolValue], @"Play's record of a Unity game says it needs JIT");
-        // A Mono whose revision cannot be read is still refused, with the reason.
+        // Unity up to 2020 names no revision in its Mono (Maniac): nothing to look up, so the game keeps its own too.
         NSString *anonymous = App(root, @"AnonymousMono", fixture);
         [fm copyItemAtPath:fixture toPath:[anonymous stringByAppendingPathComponent:@"Contents/MacOS/libmonobdwgc-2.0.dylib"] error:nil];
-        Check(![ShackInstaller installAppAtPath:anonymous error:&error] && [fm fileExistsAtPath:anonymous] &&
-              [error.localizedDescription containsString:@"Unity Mono revision"], @"unidentifiable Mono revision explained");
+        Check([ShackInstaller installAppAtPath:anonymous error:&error] != nil, error.description);
+        Check([ShackInstaller requiresJITAtAppPath:[root stringByAppendingPathComponent:@"Documents/Games/AnonymousMono.app"]],
+              @"a Mono without a revision keeps the game's own and requires JIT");
         // Valve's Steam API is prepared and signed like any library; it does not make the game need JIT.
         NSString *steamGame = App(root, @"SteamGame", fixture);
         [fm copyItemAtPath:fixture toPath:[steamGame stringByAppendingPathComponent:@"Contents/MacOS/libsteam_api.dylib"] error:nil];

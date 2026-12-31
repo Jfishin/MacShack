@@ -621,6 +621,16 @@ static int shack_dladdr(const void *a, Dl_info *info) {
 
 extern void *dlopen_from(const char *path, int mode, void *addressInCaller);   // libdyld SPI, exported on iOS
 static void *(*o_dlopen)(const char *, int);
+// Coherent's Gameface (cohtml) draws a game's menus with V8, which compiles their JavaScript; that code could not run
+// here. V8's own switch for such systems, set before the plug-in starts it, has it interpreted (Maniac; Control's
+// Coherent GT is a WebKit with a switch of its own, ShackGameLaunch.m).
+static void interpretGameface(void *library, const char *path) {
+    static _Atomic int said;
+    void (*setFlags)(const char *) = strcasestr(path, "cohtml") ? dlsym(library, "_ZN2v82V818SetFlagsFromStringEPKc") : NULL;
+    if (!setFlags || said++) return;
+    setFlags("--jitless");
+    fprintf(stderr, "[MacShack] Gameface: its JavaScript is interpreted\n");
+}
 void *ShackDlopen(const char *p, int mode, void *caller) {
     size_t n0 = p ? strlen(p) : 0;
     if (gGLBundle && n0 >= 23 && !strcmp(p + n0 - 23, "OpenGL.framework/OpenGL")) return GL_HANDLE;
@@ -661,6 +671,7 @@ void *ShackDlopen(const char *p, int mode, void *caller) {
         p = alt;
     }
     if (!(h = o_dlopen(p, mode)) && p == alt) fprintf(stderr, "[MacShack] dlopen of the prepared code failed: %s\n", dlerror() ?: "no reason given");
+    if (h && p) interpretGameface(h, p);
     if (h || !shim) return h;
     if ((h = o_dlopen(shim.fileSystemRepresentation, mode))) fprintf(stderr, "[MacShack] dlopen %s from the game -> %s\n", p, shim.lastPathComponent.UTF8String);
     return h;
