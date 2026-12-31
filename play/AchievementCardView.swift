@@ -10,7 +10,7 @@ struct AchievementCardView: View {
     @Environment(\.accessibilityReduceTransparency) private var opaque
 
     private static let shape = RoundedRectangle(cornerRadius: 16)
-    private var quiet: AnyShapeStyle { look.style == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(0.85)) }
+    private var quiet: AnyShapeStyle { look.style == .standard ? AnyShapeStyle(.secondary) : AnyShapeStyle(.white.opacity(look.style == .glass ? 1 : 0.85)) }
     private var corner: Alignment { Alignment(horizontal: look.place.isLeft ? .leading : .trailing, vertical: look.place.isTop ? .top : .bottom) }
 
     var body: some View {
@@ -49,10 +49,10 @@ struct AchievementCardView: View {
         .clipShape(Self.shape)   // stacked accents reach out of their line
     }
 
-    // Only the glass reads the game's picture back. It is dimmed, for white words over a white game.
+    // Only the glass reads the game's picture back. It is the clear kind, dimmed, and its words have a shadow: white over a white game.
     @ViewBuilder private func back(_ words: some View) -> some View {
         switch look.style {
-        case .glass where !opaque: words.glassEffect(.regular.tint(.black.opacity(0.45)), in: Self.shape)
+        case .glass where !opaque: words.shadow(color: .black.opacity(0.6), radius: 3).glassEffect(.clear.tint(.black.opacity(0.45)), in: Self.shape)
         case .blue:
             words.background(LinearGradient(colors: [Color(red: 0.13, green: 0.27, blue: 0.42), Color(red: 0.06, green: 0.11, blue: 0.19)],
                                             startPoint: .topLeading, endPoint: .bottomTrailing), in: Self.shape)
