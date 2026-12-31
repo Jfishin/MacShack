@@ -29,6 +29,11 @@ void *IOHIDValueGetElement(void *);
 CFTypeID IOHIDElementGetTypeID(void);
 uint32_t IOHIDElementGetType(void *);
 CFArrayRef IOHIDElementGetChildren(void *);
+void *IOHIDElementGetParent(void *);
+uint32_t IOHIDElementGetCookie(void *);
+uint32_t IOHIDElementGetUsagePage(void *);
+uint32_t IOHIDElementGetUsage(void *);
+uint32_t IOHIDElementGetCollectionType(void *);
 int IOServiceGetMatchingServices(uint32_t, CFDictionaryRef, uint32_t *);
 uint32_t IOIteratorNext(uint32_t);
 int IORegistryEntryGetRegistryEntryID(uint32_t, uint64_t *);
@@ -248,7 +253,21 @@ int main(void) { @autoreleasepool {
 
     CFArrayRef els = IOHIDDeviceCopyMatchingElements(dev, NULL, 0);
     void *app = (void *)CFArrayGetValueAtIndex(els, 0);
-    assert(IOHIDElementGetType(app) == 513 && CFArrayGetCount(IOHIDElementGetChildren(app)) == CFArrayGetCount(els) - 1);
+    assert(IOHIDElementGetType(app) == 513 && IOHIDElementGetUsage(app) == 5 && IOHIDElementGetCollectionType(app) == 1);
+    // The tree is the report descriptor's, as on the real pad: each stick in a Pointer collection of its own, the triggers
+    // beside them. Rewired numbers its axes by collection: with one flat list it found no right stick and no triggers (Maniac).
+    CFArrayRef kids = IOHIDElementGetChildren(app); CFIndex below = CFArrayGetCount(kids);
+    for (int i = 0; i < 2; i++) {
+        void *stick = (void *)CFArrayGetValueAtIndex(kids, i); CFArrayRef axes = IOHIDElementGetChildren(stick);
+        assert(IOHIDElementGetType(stick) == 513 && IOHIDElementGetUsagePage(stick) == 1 && IOHIDElementGetUsage(stick) == 1);
+        assert(IOHIDElementGetCollectionType(stick) == 0 && IOHIDElementGetParent(stick) == app && CFArrayGetCount(axes) == 2);
+        assert(CFArrayGetValueAtIndex(axes, 0) == element(dev, 1, i ? 0x32 : 0x30) && CFArrayGetValueAtIndex(axes, 1) == element(dev, 1, i ? 0x35 : 0x31));
+        assert(IOHIDElementGetParent((void *)CFArrayGetValueAtIndex(axes, 0)) == stick); below += 2;
+    }
+    assert(CFArrayGetValueAtIndex(kids, 2) == element(dev, 2, 0xC5) && CFArrayGetValueAtIndex(kids, 3) == element(dev, 2, 0xC4));   // LT, RT
+    assert(below == CFArrayGetCount(els) - 1);
+    NSMutableSet *cookies = [NSMutableSet set]; for (id e in (__bridge NSArray *)els) [cookies addObject:@(IOHIDElementGetCookie((__bridge void *)e))];
+    assert((CFIndex)cookies.count == CFArrayGetCount(els));
     assert(CFGetTypeID(app) == IOHIDElementGetTypeID() && IOHIDElementGetTypeID() != 0);   // matches the real IOKit type id
     CFRelease(els);
     ShackHIDTestRemovePads(); spin();

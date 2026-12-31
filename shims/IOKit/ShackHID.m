@@ -252,10 +252,17 @@ static SHDevice *NewDevice(GCController *gc, uint32_t index) {
     if (gPad == kPad360) for (size_t i = 0; i < sizeof kSpecs360 / sizeof *kSpecs360; i++) [specs addObject:[NSValue valueWithPointer:&kSpecs360[i]]];
     else for (uint32_t i = 0; i < NSPECS; i++) if (gPad != kPad2016 || kSpecs[i].page != 0x0C) [specs addObject:[NSValue valueWithPointer:&kSpecs[i]]];
     if (gPad == kPad2016) for (size_t i = 0; i < sizeof kSpecs2016 / sizeof *kSpecs2016; i++) [specs addObject:[NSValue valueWithPointer:&kSpecs2016[i]]];
+    // The report descriptor's tree: the Xbox pads' sticks are each a Pointer collection of two axes, the rest is the pad's.
+    SHElement *stick = nil;
     for (NSValue *v in specs) {
-        const Spec *s = v.pointerValue;
-        SHElement *e = [SHElement new]; e->spec = s; e->type = s->type; e->cookie = (uint32_t)all.count + 1; e->device = d; e->parent = app;
-        [kids addObject:e]; [all addObject:e];
+        const Spec *s = v.pointerValue; BOOL grouped = gPad != kPad360 && s->page == 1 && s->type == kTypeMisc && s->usage != 0x39;
+        if (grouped && (!stick || stick->children.count == 2)) {
+            stick = [SHElement new]; stick->type = kTypeCollection; stick->cookie = (uint32_t)all.count + 1; stick->device = d; stick->parent = app;
+            [kids addObject:stick]; [all addObject:stick];
+        }
+        SHElement *e = [SHElement new]; e->spec = s; e->type = s->type; e->cookie = (uint32_t)all.count + 1; e->device = d; e->parent = grouped ? stick : app;
+        if (grouped) stick->children = [stick->children ?: @[] arrayByAddingObject:e]; else [kids addObject:e];
+        [all addObject:e];
     }
     app->children = kids; d->elements = all;
     return d;
@@ -663,11 +670,12 @@ IOReturn IOHIDDeviceClose(void *dev, uint32_t options) {   // a closed device re
 Boolean IOHIDDeviceConformsTo(void *dev, uint32_t page, uint32_t usage) { return page == 1 && usage == 5; }
 CFTypeRef IOHIDDeviceGetProperty(void *dev, CFStringRef key) { TRACE("DeviceGetProperty %s", Str(key)); return (__bridge CFTypeRef)LOCKED(OBJ(SHDevice, dev)->props[(__bridge NSString *)key]); }
 Boolean IOHIDDeviceSetProperty(void *dev, CFStringRef key, CFTypeRef v) { [gLock lock]; OBJ(SHDevice, dev)->props[(__bridge NSString *)key] = (__bridge id)v; [gLock unlock]; return true; }
+uint32_t IOHIDElementGetUsage(void *e);
 CFArrayRef IOHIDDeviceCopyMatchingElements(void *dev, CFDictionaryRef matching, uint32_t options) {
     TRACE("CopyMatchingElements %s", matching ? [[(__bridge NSDictionary *)matching description] stringByReplacingOccurrencesOfString:@"\n" withString:@" "].UTF8String : "all");
     NSDictionary *m = (__bridge NSDictionary *)matching; NSMutableArray *out = [NSMutableArray array];
     for (SHElement *e in OBJ(SHDevice, dev)->elements) {
-        uint32_t page = e->spec ? e->spec->page : 1, usage = e->spec ? e->spec->usage : 5;
+        uint32_t page = e->spec ? e->spec->page : 1, usage = IOHIDElementGetUsage((__bridge void *)e);
         if (m[@"UsagePage"] && [m[@"UsagePage"] unsignedIntValue] != page) continue;
         if (m[@"Usage"] && [m[@"Usage"] unsignedIntValue] != usage) continue;
         if (m[@"Type"] && [m[@"Type"] unsignedIntValue] != e->type) continue;
@@ -723,9 +731,9 @@ void IOHIDDeviceUnscheduleFromRunLoop(void *dev, CFRunLoopRef rl, CFStringRef mo
 CFTypeID IOHIDElementGetTypeID(void) { return RealTypeID("IOHIDElementGetTypeID"); }
 uint32_t IOHIDElementGetCookie(void *e) { return E(e)->cookie; }
 uint32_t IOHIDElementGetType(void *e) { return E(e)->type; }
-uint32_t IOHIDElementGetCollectionType(void *e) { return E(e)->type == kTypeCollection ? 1 /* application */ : 0; }
+uint32_t IOHIDElementGetCollectionType(void *e) { return E(e)->type == kTypeCollection && !E(e)->parent; }   // 1 application (the pad), 0 physical (a stick)
 uint32_t IOHIDElementGetUsagePage(void *e) { return E(e)->spec ? E(e)->spec->page : 1; }
-uint32_t IOHIDElementGetUsage(void *e) { return E(e)->spec ? E(e)->spec->usage : 5; }
+uint32_t IOHIDElementGetUsage(void *e) { return E(e)->spec ? E(e)->spec->usage : E(e)->parent ? 1 /* Pointer */ : 5 /* Gamepad */; }
 Boolean IOHIDElementIsVirtual(void *e) { return false; }
 Boolean IOHIDElementIsRelative(void *e) { return false; }
 Boolean IOHIDElementIsWrapping(void *e) { return false; }
