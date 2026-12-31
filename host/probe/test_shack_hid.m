@@ -61,6 +61,13 @@ static void *element(void *dev, int page, int usage) {
     assert(a && CFArrayGetCount(a) == 1); void *e = (void *)CFArrayGetValueAtIndex(a, 0); CFRelease(a); return e;
 }
 
+void ShackHIDTestUnityQueue(void *);
+static CFIndex lastOf(void *q, void *e) {   // empties the queue: the element's last value, -1 for none
+    CFIndex last = -1;
+    for (void *v; (v = IOHIDQueueCopyNextValueWithTimeout(q, 0)); CFRelease(v)) if (IOHIDValueGetElement(v) == e) last = IOHIDValueGetIntegerValue(v);
+    return last;
+}
+
 // SHACK_HID_PAD=xbox360: the wired Xbox 360 pad as the Mac's 360Controller driver shows it (045e:028e), which older Feral
 // games (Batman: Arkham Asylum) know and the Xbox One pads not: HID buttons 1-15 in the driver's order with the D-pad as
 // buttons 12-15, signed 16-bit sticks (y grows downward), 8-bit triggers on Z and Rz. Batman reads it through the
@@ -240,6 +247,19 @@ int main(void) { @autoreleasepool {
     // release and reads empty. MallocScribble=1 makes a freed object fail loudly.
     void *gone = IOHIDQueueCreate(NULL, dev, 8, 0); IOHIDQueueStart(gone); IOHIDQueueStop(gone); CFRelease(gone);
     assert(IOHIDQueueGetDepth(gone) == 8 && IOHIDQueueCopyNextValueWithTimeout(gone, 0) == NULL);
+
+    // Unity's own joystick beside Rewired's queue: the triggers stay in the middle (0 to Unity), the sticks go through;
+    // on its own it gets the triggers as they are (Maniac: a released RT pushed the menus' Horizontal axis for good)
+    void *rt = element(dev, 2, 0xC5), *unity = IOHIDQueueCreate(NULL, dev, 50, 0), *rewired = IOHIDQueueCreate(NULL, dev, 10, 0);
+    ShackHIDTestUnityQueue(unity); IOHIDQueueStop(q);
+    IOHIDQueueAddElement(unity, rt); IOHIDQueueAddElement(unity, xElem); IOHIDQueueAddElement(rewired, rt); IOHIDQueueStart(unity);
+    ShackHIDTestSet(dev, 0, 0, 1, NO, NO, 0); spin();
+    assert(lastOf(unity, rt) == 1023);
+    IOHIDQueueStart(rewired); assert(lastOf(unity, rt) == 512 && lastOf(rewired, rt) == 1023);
+    ShackHIDTestSet(dev, 1, 0, 0, NO, NO, 0); spin();
+    qv = IOHIDQueueCopyNextValueWithTimeout(unity, 0); assert(qv && IOHIDValueGetElement(qv) == xElem && IOHIDValueGetIntegerValue(qv) == 65535); CFRelease(qv);
+    assert(IOHIDQueueCopyNextValueWithTimeout(unity, 0) == NULL && lastOf(rewired, rt) == 0);
+    IOHIDQueueStop(unity); IOHIDQueueStop(rewired); ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin();
 
     // A report queued for an older registration is dropped: SDL's HIDAPI re-registers (or closes) and frees that buffer
     uint8_t stale[18]; memset(stale, 0xAA, sizeof stale);

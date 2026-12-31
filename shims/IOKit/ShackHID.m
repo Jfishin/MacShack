@@ -169,7 +169,7 @@ typedef struct {
 @end
 @implementation SHManager TYPEID("IOHIDManagerGetTypeID") @end
 
-@interface SHQueue : NSObject { @public SHDevice *device; NSHashTable *elements; NSMutableArray *pending; CFIndex depth; BOOL started;
+@interface SHQueue : NSObject { @public SHDevice *device; NSHashTable *elements; NSMutableArray *pending; CFIndex depth; BOOL started, unity;
     CallbackCB availCB; void *availCtx; CFRunLoopRef rl; CFStringRef mode; }
 @end
 @implementation SHQueue TYPEID("IOHIDQueueGetTypeID") @end
@@ -335,6 +335,16 @@ static void DropSuperseded(SHQueue *q, SHValue *next) {
     [q->pending removeObjectAtIndex:0];
 }
 
+// Unity's own joystick beside Rewired on the same pad. Unity reads a trigger as -1 at rest and +1 pressed, and games
+// that take their buttons and sticks from Rewired leave Unity's default menu axes in place: Maniac's "Horizontal" is
+// also the pad's sixth axis, for the D-pad on Windows and RT here, so its menus moved by themselves (12-30). While
+// Rewired reads the pad, Unity's own queue keeps the triggers in the middle, 0 to Unity, as on a Mac before their first
+// press. Narrow on purpose: without Rewired, Unity's -1...1 is what the game was made for.
+// ponytail: UnityPlayer.dylib's queue only (Unity 2019 on, Apple Silicon); older or Intel players keep the raw triggers.
+static BOOL IsTrigger(SHElement *e) { return e->spec && e->spec->page == 2; }
+static BOOL ReadBesideUnity(SHDevice *d) { for (SHQueue *q in gQueues) if (q->device == d && q->started && !q->unity) return YES; return NO; }
+static BOOL FromUnity(const void *caller) { Dl_info i; return dladdr(caller, &i) && i.dli_fname && strstr(i.dli_fname, "/UnityPlayer.dylib"); }
+
 // A new report: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
 static void Deliver(SHDevice *d, const uint8_t *next) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
@@ -365,6 +375,7 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
         }
         for (SHQueue *q in gQueues) {
             if (q->device != d || !q->started || ![q->elements containsObject:e]) continue;
+            if (q->unity && IsTrigger(e) && ReadBesideUnity(d)) continue;
             if ((CFIndex)q->pending.count >= q->depth) DropSuperseded(q, v);
             [q->pending addObject:v];
             BTRACE(e->spec, v->integer, "queued in %p (%lu pending)", q, (unsigned long)q->pending.count);
@@ -797,7 +808,7 @@ double IOHIDValueGetScaledValue(void *v, uint32_t type) {
 CFTypeID IOHIDQueueGetTypeID(void) { return RealTypeID("IOHIDQueueGetTypeID"); }
 void *IOHIDQueueCreate(CFAllocatorRef a, void *dev, CFIndex depth, uint32_t options) {
     Start(); TRACE("QueueCreate for %p depth %ld", dev, (long)depth);
-    SHQueue *q = [SHQueue new]; q->device = OBJ(SHDevice, dev); q->depth = MAX(depth, 1);
+    SHQueue *q = [SHQueue new]; q->device = OBJ(SHDevice, dev); q->depth = MAX(depth, 1); q->unity = FromUnity(__builtin_return_address(0));
     q->elements = [NSHashTable hashTableWithOptions:NSPointerFunctionsObjectPointerPersonality]; q->pending = [NSMutableArray array];
     [gLock lock]; [gQueues addObject:q]; [gLock unlock];
     return (void *)CFBridgingRetain(q);
@@ -814,7 +825,10 @@ Boolean IOHIDQueueContainsElement(void *q, void *e) { return LOCKED([Q(q)->eleme
 void IOHIDQueueStart(void *q) {
     SHQueue *x = Q(q); [gLock lock];
     if (!x->started) for (SHElement *e in x->device->elements) if (e->spec && [x->elements containsObject:e]) [x->pending addObject:CurrentValue(e)];
-    x->started = YES; [gLock unlock];
+    x->started = YES;
+    if (ReadBesideUnity(x->device)) for (SHQueue *u in gQueues) if (u->unity && u->device == x->device)
+        for (SHElement *e in u->device->elements) if (IsTrigger(e) && [u->elements containsObject:e]) [u->pending addObject:NewValue(e, (e->spec->min + e->spec->max + 1) / 2, GuestTime())];
+    [gLock unlock];
 }
 void IOHIDQueueStop(void *q) { [gLock lock]; Q(q)->started = NO; [gLock unlock]; }
 // ponytail: never blocks for `timeout`; every caller seen polls once per frame.
@@ -842,6 +856,7 @@ void ShackHIDPrewarm(void) {
 void ShackHIDTestPoll(void) { Poll(); }
 // Test hooks (host/probe/test_shack_hid.m): a pad without GameController, and a way to move its sticks and buttons.
 void *ShackHIDTestAddPad(void) { Start(); [gLock lock]; SHDevice *d = NewDevice(nil, 99); [gDevices addObject:d]; for (SHManager *m in gManagers) Announce(m); NotifyWatchers(d, NO); PollWhilePads(); [gLock unlock]; return (__bridge void *)d; }
+void ShackHIDTestUnityQueue(void *q) { Q(q)->unity = YES; }
 void ShackHIDTestRemovePads(void) { Detach(nil); }   // every test pad (they have no GCController)
 void ShackHIDTestSet(void *dev, float lx, float ly, float lt, BOOL up, BOOL right, uint32_t buttons) {
     PadInput in = { lx, ly, 0, 0, lt, 0, up, NO, NO, right, buttons }; uint8_t r[REPORT_LEN]; Encode(&in, r);
