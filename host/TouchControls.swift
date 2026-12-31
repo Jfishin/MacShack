@@ -259,10 +259,8 @@ final class TouchControlsView: UIView {
     private static let live = NSHashTable<TouchControlsView>.weakObjects()
     private static func showSteam() { again() }
     static func again() { for v in live.allObjects { v.setNeedsLayout() } }
-    // Each control on the device's screen now, for what must not cover them (play/AchievementOverlay.swift).
-    static var shownControls: [CGRect] {
-        live.allObjects.filter { $0.window != nil && !$0.isHidden && $0.alpha > 0 }.flatMap { v in v.subviews.filter { !$0.isHidden }.map { v.convert($0.frame, to: nil) } }
-    }
+    // The game's, while the player sees it (play/AchievementOverlay.swift).
+    static var shown: TouchControlsView? { live.allObjects.first { $0.window != nil && !$0.isHidden && $0.alpha > 0 && $0.draft == nil } }
     // The editor is over the game (LayoutEditor): its own controls are seen there.
     static var isEditing = false { didSet { for v in live.allObjects where v.draft == nil { v.alpha = isEditing ? 0 : 1; if isEditing { v.letGo() } }; NotificationCenter.default.post(name: editing, object: isEditing) } }
     static let editing = Notification.Name("LayoutEditorShown")     // PlayInput.m: the keyboard is the editor's meanwhile

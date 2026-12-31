@@ -10,8 +10,9 @@ struct AchievementSection: View {
             AchievementPreview(look: look).id(look)   // a new one slides in
             Picker("Position", selection: $look.place) { ForEach(AchievementLook.Place.allCases, id: \.self) { Text($0.name).tag($0) } }
             Picker("Style", selection: $look.style) { ForEach(AchievementLook.Style.allCases, id: \.self) { Text($0.name).tag($0) } }
+            Toggle("Show over touch controls", isOn: $look.overControls)
         } header: { Text("Achievements") } footer: {
-            Text("The card over a game when Steam reports an achievement. To turn the cards off, turn off achievement notifications in Steam's own settings. Games started from a desktop pin show none.")
+            Text("The card over a game when Steam reports an achievement. Off, touch controls are drawn on top of it; they work either way. To turn the cards off, turn off achievement notifications in Steam's own settings. Games started from a desktop pin show none.")
         }
         .onAppear { look = .read(group) }
         .onChange(of: look) { if look != .read(group) { look.write(group) } }

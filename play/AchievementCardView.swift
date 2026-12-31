@@ -5,7 +5,7 @@ import SwiftUI
 // The card itself, in the corner that `look` names: over a game (AchievementOverlay) and in MacShack's Settings.
 struct AchievementCardView: View {
     let card: AchievementCard, picture: CGImage?, look: AchievementLook
-    var moved = CGSize.zero   // from its corner, clear of the on-screen pad
+    var moved = CGSize.zero   // from the safe area's corner into the screen's
     let state: AchievementCardState
     @Environment(\.accessibilityReduceTransparency) private var opaque
 

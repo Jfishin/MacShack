@@ -68,12 +68,14 @@ struct AchievementLook: Codable, Hashable {
     enum Place: String, Codable, CaseIterable { case topLeft, topRight, bottomLeft, bottomRight }
     enum Style: String, Codable, CaseIterable { case standard, glass, blue }
     var place = Place.topRight, style = Style.standard
+    var overControls = true   // drawn over the on-screen controls, else under them
 
     init() {}
     init(from decoder: Decoder) throws {
         let kept = try decoder.container(keyedBy: CodingKeys.self)
         place = (try? kept.decode(Place.self, forKey: .place)) ?? place
         style = (try? kept.decode(Style.self, forKey: .style)) ?? style
+        overControls = (try? kept.decode(Bool.self, forKey: .overControls)) ?? overControls
     }
     private static func file(_ group: URL) -> URL { group.appendingPathComponent("achievement-card.json") }
     static func read(_ group: URL?) -> AchievementLook {
@@ -89,24 +91,6 @@ extension AchievementLook.Place {
     static let card = CGSize(width: 330, height: 80), margin = 16.0
     var isLeft: Bool { self == .topLeft || self == .bottomLeft }
     var isTop: Bool { self == .topLeft || self == .topRight }
-
-    // How far from its corner of `area` the card goes to be clear of `controls`, the on-screen pad's. At the top nowhere. At the
-    // bottom the first free place: inward along the edge (an iPad has one between the d-pad and the right stick), up its own side,
-    // then anywhere from the top down, so that the middle of the game comes last. None: the top corner of its side.
-    func moved(in area: CGRect, clearOf controls: [CGRect]) -> CGSize {
-        guard !isTop else { return .zero }
-        let inside = area.insetBy(dx: Self.margin, dy: Self.margin), far = max(0, inside.width - Self.card.width), high = max(0, inside.height - Self.card.height)
-        let corner = CGRect(origin: CGPoint(x: isLeft ? inside.minX : inside.maxX - Self.card.width, y: inside.maxY - Self.card.height), size: Self.card)
-        let ins = stride(from: 0, through: far, by: 4).map { isLeft ? $0 : -$0 }, ups = stride(from: 0, through: high, by: 4).map { -$0 }
-        func free(_ x: Double, _ y: Double) -> Bool {
-            let its = corner.offsetBy(dx: x, dy: y).insetBy(dx: -4, dy: -4)
-            return !controls.contains { $0.intersects(its) }
-        }
-        if let x = ins.first(where: { free($0, 0) }) { return CGSize(width: x, height: 0) }
-        if let y = ups.first(where: { free(0, $0) }) { return CGSize(width: 0, height: y) }
-        for y in ups.reversed() { if let x = ins.first(where: { free($0, y) }) { return CGSize(width: x, height: y) } }
-        return CGSize(width: 0, height: -high)
-    }
 }
 
 // One picture: no redirects, 1 MB at most, and not a moment longer than asked. nil: the card shows a trophy.

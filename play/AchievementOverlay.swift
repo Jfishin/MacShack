@@ -36,11 +36,17 @@ import notify
     static func show(_ card: AchievementCard, _ picture: CGImage?, over device: UIView, seconds: Double = 5) async {
         let screen = PlayDisplayView(), state = AchievementCardState(), look = AchievementLook.read(folder?.deletingLastPathComponent())   // the App Group
         guard let view = screen ?? device.window else { return }
-        let moved = screen == nil ? look.place.moved(in: view.bounds.inset(by: view.safeAreaInsets), clearOf: TouchControlsView.shownControls) : .zero
+        let moved = screen == nil ? look.place.intoCorner(view.safeAreaInsets) : .zero
         let host = UIHostingController(rootView: AchievementCardView(card: card, picture: picture, look: look, moved: moved, state: state))
         host.view.isUserInteractionEnabled = false
         PlayOverlay.place(host, on: view, scale: screen == nil ? 1 : max(1, view.bounds.height / 600))
-        if screen == nil { host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight] }
+        if screen == nil {
+            host.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            if !look.overControls, let pad = TouchControlsView.shown, pad.window == view, let game = pad.superview {   // both fill the screen
+                host.view.layer.zPosition = 0
+                game.insertSubview(host.view, belowSubview: pad)
+            }
+        }
         try? await Task.sleep(for: .seconds(0.05))   // drawn once, so that it slides in
         state.up = true
         try? await Task.sleep(for: .seconds(seconds))
@@ -63,5 +69,15 @@ import notify
             try? JSONSerialization.data(withJSONObject: one).write(to: folder.appendingPathComponent(name), options: .atomic)
         }
         look?()
+    }
+}
+
+extension AchievementLook.Place {
+    // Out of the safe area: an iPhone on its side keeps 62 points free at both sides for the island, which is in the middle of
+    // one and not at a corner. There 24 points from the side, as the screen's corners are round, else the margin; the margin
+    // from the bottom.
+    func intoCorner(_ safe: UIEdgeInsets) -> CGSize {
+        let side = max(0, (isLeft ? safe.left : safe.right) - 8)
+        return CGSize(width: isLeft ? -side : side, height: isTop ? 0 : safe.bottom)
     }
 }

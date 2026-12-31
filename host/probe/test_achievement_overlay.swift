@@ -1,7 +1,6 @@
-// The achievement card over a game (play/AchievementOverlay.swift) in the iOS simulator (a booted one, 50 s): a file that MacShack
+// The achievement card over a game (play/AchievementOverlay.swift) in the iOS simulator (a booted one, 60 s): a file that MacShack
 // would leave comes up on the device or the TV, takes no touches or keyboard, opens no window, leaves the game's picture where it is,
-// and goes. Then the launch option's two, and each corner, with and without the on-screen pad, whose controls a card at the bottom
-// leaves free. Steam and the network are not used. `-show standard|glass|blue|settings|desktop` after the launch's bundle id: only that,
+// and goes. Then the launch option's two, and each corner, without the on-screen pad, over it and under it. Steam and the network are not used. `-show standard|glass|blue|settings|desktop` after the launch's bundle id: only that,
 // for a picture (xcrun simctl io booted screenshot): a card over a made-up game, or its section in MacShack's Settings.
 //
 // S=$(xcrun --sdk iphonesimulator --show-sdk-path); T="-target arm64-apple-ios26.0-simulator"; A=/tmp/AchievementOverlay.app; mkdir -p $A
@@ -34,9 +33,9 @@ import notify
     }
 }
 private let shared = URL.temporaryDirectory.appendingPathComponent("Group")   // as the App Group
-@MainActor private func keep(_ place: AchievementLook.Place, _ style: AchievementLook.Style) {
+@MainActor private func keep(_ place: AchievementLook.Place, _ style: AchievementLook.Style, over: Bool = true) {
     var look = AchievementLook()
-    look.place = place; look.style = style
+    look.place = place; look.style = style; look.overControls = over
     look.write(shared)
 }
 @MainActor private func showOnly(_ style: String) async {
@@ -128,31 +127,34 @@ private final class Said: @unchecked Sendable { var lines: [String] = [] }   // 
     check(tv.subviews.isEmpty && waiting() == 0, "nothing left")
     TestScreen(nil)
 
-    // Each corner, from the next card on, without a pad and with it.
+    // Each corner of the screen, from the next card on: without a pad, over it, and under it where a Mac game has it (in the window)
+    // and where a Windows game does (in its view).
     game.resignFirstResponder()   // its caret blinks
     game.tintColor = .clear
     let pad = TouchControlsView(frame: window.bounds), one = AchievementCard(Data(#"{"name": "Name", "description": "Words", "achieved": true}"#.utf8))!
-    pad.isHidden = true
-    window.addSubview(pad)
-    for padShown in [false, true] {
-        pad.isHidden = !padShown
+    let inner = UIView(frame: window.bounds)
+    window.addSubview(inner)
+    let safe = window.safeAreaInsets, wide = window.bounds
+    for (what, home, over) in [("alone", nil, true), ("over the pad", window, true), ("under the pad", window, false), ("under the pad in the game", inner, false)] as [(String, UIView?, Bool)] {
+        pad.removeFromSuperview()
+        home?.addSubview(pad)
         await wait(0.3)
-        check(TouchControlsView.shownControls.isEmpty == !padShown, "the pad's controls: \(TouchControlsView.shownControls.count)")
-        let without = points(window), area = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 16, dy: 16)
+        check((TouchControlsView.shown === pad) == (home != nil), "the pad is seen, \(what)")
+        let without = points(window)
         for place in AchievementLook.Place.allCases {
-            keep(place, place == .topLeft ? .blue : .standard)
-            async let shown: Void = AchievementOverlay.show(one, nil, over: game, seconds: 1)
-            await wait(0.8)
-            let box = changed(without, points(window)), what = "\(place)\(padShown ? " with the pad" : ""): \(box)"
-            print(what)
-            check(abs(box.width - 330) <= 2 && abs(box.height - 80) <= 2, "a whole card, \(what)")
-            if !padShown || place.isTop {
-                check(abs((place.isLeft ? box.minX - area.minX : box.maxX - area.maxX)) <= 1 && abs((place.isTop ? box.minY - area.minY : box.maxY - area.maxY)) <= 1, "in its corner, \(what)")
-            } else {
-                check(!TouchControlsView.shownControls.contains { $0.intersects(box) }, "clear of the pad, \(what)")
-                check(window.bounds.contains(box), "on the screen, \(what)")
+            keep(place, place == .topLeft ? .blue : .standard, over: over)
+            async let shown: Void = AchievementOverlay.show(one, nil, over: game, seconds: 0.9)
+            await wait(0.7)
+            let box = changed(without, points(window)), its = "\(place), \(what): \(box)"
+            print(its)
+            let side = place.isLeft ? box.minX : wide.maxX - box.maxX, end = place.isTop ? box.minY - safe.top : wide.maxY - box.maxY
+            check(abs(box.width - 330) <= 2 && abs(box.height - 80) <= 2, "a whole card, \(its)")
+            check(abs(side - (safe.left > 0 ? 24 : 16)) <= 1 && abs(end - 16) <= 1, "in its corner, \(its)")
+            if let home {
+                let views = home.subviews, at = views.firstIndex(of: pad)!
+                check(over ? window.subviews.last !== pad && window.subviews.last?.layer.zPosition == 1000 : at > 0 && views[at - 1].layer.zPosition == 0 && views.last === pad && views.count == (home === window ? before + 3 : 2), "on its side of the pad, \(its)")
+                picture(window, "\(over ? "over" : home === window ? "under" : "inside")-\(place)")
             }
-            if padShown { picture(window, "pad-\(place)") }
             await shown
         }
     }

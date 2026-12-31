@@ -1,6 +1,6 @@
 // Mac check of the way from Steam's toast to MacShack Play's card: the file MacShack leaves (ShackSteamWebLeaveCard) and what Play
 // makes of it (play/AchievementCards.swift): order, several at once, leftovers, another game's, odd text, bad picture addresses
-// and servers; then Settings' corner and look, and where a card goes beside the on-screen pad. No network: a stand-in answers for Steam's.
+// and servers; then Settings' corner, look and side of the on-screen pad. No network: a stand-in answers for Steam's.
 //   clang -fobjc-arc -Ihost -c host/ShackSteamWeb.m -o /tmp/web.o && swiftc -parse-as-library -import-objc-header host/ShackSteamWeb.h \
 //     play/AchievementCards.swift host/probe/test_achievement_cards.swift /tmp/web.o -o /tmp/t && /tmp/t     (expect `achievement cards ok`)
 import AppKit
@@ -128,36 +128,19 @@ final class StandIn: URLProtocol {
         // Settings: nothing kept, each value there and back, and what is missing, unknown or torn is as MacShack has it, each by itself.
         let group = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString), kept = group.appendingPathComponent("achievement-card.json")
         try! fm.createDirectory(at: group, withIntermediateDirectories: true)
-        func look(_ json: String) -> String { try! Data(json.utf8).write(to: kept); let l = AchievementLook.read(group); return "\(l.place) \(l.style)" }
+        func look(_ json: String) -> String { try! Data(json.utf8).write(to: kept); let l = AchievementLook.read(group); return "\(l.place) \(l.style)\(l.overControls ? "" : " under")" }
         check(AchievementLook.read(nil) == AchievementLook() && AchievementLook.read(group) == AchievementLook(), "nothing kept")
         for place in AchievementLook.Place.allCases { for style in AchievementLook.Style.allCases {
             var one = AchievementLook()
-            one.place = place; one.style = style
+            one.place = place; one.style = style; one.overControls = style != .glass
             one.write(group)
             check(AchievementLook.read(group) == one, "\(place) \(style)")
         } }
         check(look("{}") == "topRight standard" && look("") == "topRight standard" && look("[1]") == "topRight standard" && look(#"{"place":"#) == "topRight standard", "missing or torn")
         check(look(#"{"place":"middle","style":"glass"}"#) == "topRight glass" && look(#"{"place":"bottomLeft","style":"neon","size":3}"#) == "bottomLeft standard", "unknown")
         check(look(#"{"place":7,"style":null}"#) == "topRight standard" && look(#"{"style":"blue"}"#) == "topRight blue", "odd")
+        check(look(#"{"overControls":false}"#) == "topRight standard under" && look(#"{"overControls":"no"}"#) == "topRight standard", "under the controls")
         try? fm.removeItem(at: group)
-
-        // Beside the pad: a corner stays one with nothing there; at the top always; at the bottom the edge, the side, then the top.
-        let size = AchievementLook.Place.card
-        func goes(_ place: AchievementLook.Place, _ area: CGRect, _ pad: [CGRect]) -> CGRect {
-            let m = AchievementLook.Place.margin, by = place.moved(in: area, clearOf: pad)
-            return CGRect(x: place.isLeft ? area.minX + m : area.maxX - m - size.width, y: place.isTop ? area.minY + m : area.maxY - m - size.height, width: size.width, height: size.height).offsetBy(dx: by.width, dy: by.height)
-        }
-        let wide = CGRect(x: 0, y: 0, width: 1000, height: 700), low = CGRect(x: 0, y: 560, width: 200, height: 140)
-        for place in AchievementLook.Place.allCases { check(place.moved(in: wide, clearOf: []) == .zero, "alone: \(place)") }
-        check(AchievementLook.Place.topLeft.moved(in: wide, clearOf: [wide]) == .zero && AchievementLook.Place.topRight.moved(in: wide, clearOf: [wide]) == .zero, "the top stays")
-        check(goes(.bottomLeft, wide, [low]).minX == 204 && goes(.bottomLeft, wide, [low]).maxY == 684, "inward along the edge: \(goes(.bottomLeft, wide, [low]))")
-        check(goes(.bottomRight, wide, [low]).maxX == 984, "the other side is free")
-        let edge = CGRect(x: 0, y: 500, width: 1000, height: 200)
-        check(goes(.bottomRight, wide, [edge]).maxX == 984 && goes(.bottomRight, wide, [edge]).maxY <= 496, "up its side: \(goes(.bottomRight, wide, [edge]))")
-        let sides = [edge, CGRect(x: 0, y: 0, width: 200, height: 700)], over = goes(.bottomLeft, wide, sides)
-        check(over.minX >= 204 && over.minY == 16, "then from the top: \(over)")
-        check(goes(.bottomLeft, wide, [wide]) == goes(.topLeft, wide, []), "nowhere: the corner above")
-        check(goes(.bottomLeft, CGRect(x: 0, y: 0, width: 200, height: 60), [wide]).width == size.width, "a tiny screen")
         print(failed ? "achievement cards FAILED" : "achievement cards ok")
         exit(failed ? 1 : 0)
     }
