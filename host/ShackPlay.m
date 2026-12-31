@@ -1,4 +1,5 @@
 #import "ShackPlay.h"
+#import "ShackPadLink.h"
 #import "ShackJITHelper.h"
 #import "ShackMask.h"
 #import "ShackSilence.h"
@@ -101,6 +102,7 @@ static void finish(int status) {
     g_running = NO;
     note(@"MacShack Play's program ended (%d)", status);
     dropCards();
+    ShackPadLinkEnd();
     stopSilence();
     if (g_ended) g_ended(status);
     g_ended = nil;
@@ -159,6 +161,11 @@ static void handle(const ShackPlayMessage *request, ShackPlayMessage *reply) {
             reply->port.name = ShackSteamClientIPCPort();
             reply->port.disposition = MACH_MSG_TYPE_MOVE_SEND;
             note(@"Steam's ipcserver port for Play: %@", MACH_PORT_VALID(reply->port.name) ? @"sent" : @"none (Steam not running?)");
+            break;
+        case ShackPlayPads:
+            reply->port.name = ShackPadLinkPort();
+            reply->port.disposition = MACH_MSG_TYPE_MOVE_SEND;
+            note(@"the game's pads for Steam Input: %@", MACH_PORT_VALID(reply->port.name) ? @"page sent" : @"none (Steam not running?)");
             break;
     }
 }

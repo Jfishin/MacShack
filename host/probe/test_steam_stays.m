@@ -18,6 +18,8 @@ void ShackSilenceStop(void) { gPlays = NO; }
 NSURL *ShackJITPairingFileURL(void) { abort(); }
 void ShackJITHelperStartForPID(pid_t pid, dispatch_queue_t queue, void (^done)(BOOL ok, NSString *log)) { abort(); }
 mach_port_t ShackSteamClientIPCPort(void) { abort(); }
+mach_port_t ShackPadLinkPort(void) { abort(); }
+void ShackPadLinkEnd(void) {}
 CGSize PlayDisplayPixels(void) { abort(); }
 static dispatch_queue_t gQueue;
 kern_return_t ShackPlayServe(const char *name, dispatch_queue_t queue, void (^handler)(const ShackPlayMessage *, ShackPlayMessage *), void (^gone)(void)) { gQueue = queue; return KERN_SUCCESS; }

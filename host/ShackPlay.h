@@ -24,8 +24,9 @@ typedef struct {
 // Ping replies carry ShackPlayQuit in `value` when Steam asked the game to stop (it wins), else ShackPlayJITFailed when
 // MacShack's JIT extension failed for this program's Play process; JIT's reply carries ShackPlayJITByHand when there is no
 // pairing file to start it with (the player starts JIT in StikDebug); Exited carries the exit status.
-// SteamIPC's reply carries a send right to MacShack's Steam ipcserver (com.valvesoftware.steam.ipctool), or null.
-enum { ShackPlayHello = 1, ShackPlayPing = 2, ShackPlayJIT = 3, ShackPlayExited = 4, ShackPlaySteamIPC = 5 };
+// SteamIPC's reply carries a send right to MacShack's Steam ipcserver (com.valvesoftware.steam.ipctool), or null; Pads's
+// one to the page of memory Play writes its pads' state to, for Steam Input (ShackPadLink.h), or null.
+enum { ShackPlayHello = 1, ShackPlayPing = 2, ShackPlayJIT = 3, ShackPlayExited = 4, ShackPlaySteamIPC = 5, ShackPlayPads = 6 };
 enum { ShackPlayQuit = 1, ShackPlayJITFailed = 2, ShackPlayJITByHand = 3 };
 // An Exited status: start this program once more, in a new Play (its address space came out short, MadeiraEngine.m). Not its end.
 enum { ShackPlayAgain = -3 };

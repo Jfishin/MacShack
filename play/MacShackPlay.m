@@ -4,6 +4,7 @@
 #import "PlayDrive.h"
 #import "PlayInput.h"
 #import "PlayOptions.h"
+#import "PlayPads.h"
 #import "PlaySetup.h"
 #import "PlaySteam.h"
 #import "PlaySteamMenu.h"
@@ -408,6 +409,13 @@ static NSString *stagePrefixSteam(NSString *prefix) {
     return [NSString stringWithFormat:@"prefix Steam folder: %@", staged.count ? [staged componentsJoinedByString:@", "] : @"up to date"];
 }
 
+// A game's Steam Input is Steam's work, in MacShack, which gets no pad input behind this app: it reads our pads' state.
+static void sharePads(void) {
+    ShackPlayMessage reply;
+    kern_return_t kr = ShackPlayCall(g_session, ShackPlayPads, 0, 5000, &reply);
+    note(@"%@", PlayPadsShare(kr == KERN_SUCCESS ? reply.port.name : MACH_PORT_NULL));
+}
+
 // MacShack's Steam for lsteamclient in this process (the Steam API in Windows games): Valve's steamclient set ready,
 // its folder for the unix half.
 static NSString *steamForWine(void) {   // g_queue, after the hello
@@ -806,7 +814,7 @@ static void runGame(NSDictionary<NSString *, NSString *> *query) {   // g_queue
         if (atomic_load(&g_background)) ShackExitProcess(0);   // MacShack is in front already (its Stop): just end
         backToMacShack();
     }); }
-    if (query[@"steam"].length) { note(@"%@", steamForWine()); startSteamMenu(); }
+    if (query[@"steam"].length) { note(@"%@", steamForWine()); sharePads(); startSteamMenu(); }
     if (met) showAchievements(query[@"appid"]);
     if (query[@"winedebug"].length) setenv("WINEDEBUG", query[@"winedebug"].UTF8String, 1);   // Wine's debug channels, for a diagnosis
     note(@"%@", ShackVAReport());
@@ -1121,6 +1129,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
     if ([launch[@"steam"] boolValue]) {   // a game Steam started: its own Steam API
         ShackPlayMessage reply;
         kern_return_t kr = met ? ShackPlayCall(g_session, ShackPlaySteamIPC, 0, 5000, &reply) : MACH_SEND_INVALID_DEST;
+        if (met) sharePads();
         startSteamMenu();
         g_steamForGame = YES;   // PlaySteamForGame below, once the game's hooks are in
         g_steamIPC = kr == KERN_SUCCESS ? reply.port.name : MACH_PORT_NULL;

@@ -3,6 +3,7 @@
 // here it runs in-process instead, on the UIKit main thread (CEF insists on the real main thread), under a fake pid that
 // kill/waitid/waitpid answer for. Chromium runs in one process with V8's interpreter (no JIT) and is told where its
 // framework and bundle are; the helper's images see the helper's own argv.
+#import "ShackPadLink.h"
 #import "ShackHome.h"
 #import "ShackSteamClient.h"
 #import "ShackLoader.h"
@@ -491,10 +492,14 @@ static id steamLaunchApplication(id self, SEL _cmd, NSURL *url, NSUInteger optio
 
 // Steam finds the focused window's process with CGWindowListCopyWindowInfo (the front window first, its owner pid) and
 // sends a pad's input to Big Picture only while that is its web helper. The windows on screen, front first, each owned by
-// the stand-in process that made it: Steam Helper's (made on the main thread) 1000001, else Steam.
+// the stand-in process that made it: Steam Helper's (made on the main thread) 1000001, else Steam. While a game is in
+// front (MacShack Play) its window comes first, as on a Mac: Steam then gives the pad to the game, with the game's layout.
 NSArray *ShackAppKitFrontWindows(void);   // libShackAppKit, NSWindow objects
 static int windowOwner(id w) {   // the AppKit shim's NSWindow: its own method, typed
     return ((BOOL (*)(id, SEL))objc_msgSend)(w, sel_registerName("shack_mainThreadWindow")) ? kHelperPid : getpid();
+}
+static pid_t gameInFront(void) {   // its stand-in process, or 0
+    return !ShackPadLinkGameInFront() ? 0 : gWindows.state == 1 ? kWindowsPid : gGame.state == 1 ? kGamePid : 0;
 }
 static CFArrayRef steamWindowList(uint32_t option, uint32_t relativeToWindow) {
     NSMutableArray *list = [NSMutableArray array];
@@ -510,6 +515,13 @@ static CFArrayRef steamWindowList(uint32_t option, uint32_t relativeToWindow) {
                           @"kCGWindowIsOnscreen": @YES, @"kCGWindowAlpha": @1.0, @"kCGWindowSharingState": @1,
                           @"kCGWindowStoreType": @2, @"kCGWindowMemoryUsage": @0}];
     }
+    pid_t game = gameInFront();
+    if (game && list.count) {   // over all of the screen, as Big Picture's window is
+        NSMutableDictionary *window = [list[0] mutableCopy];
+        [window addEntriesFromDictionary:@{@"kCGWindowNumber": @(game), @"kCGWindowOwnerPID": @(game), @"kCGWindowName": @"",
+                                           @"kCGWindowOwnerName": gGame.app.lastPathComponent.stringByDeletingPathExtension ?: @"Game"}];
+        [list insertObject:window atIndex:0];
+    }
     return (CFArrayRef)CFBridgingRetain(list);
 }
 
@@ -523,11 +535,22 @@ static CFArrayRef steamWindowList(uint32_t option, uint32_t relativeToWindow) {
 static id steamFrontmostApplication(id self, SEL _cmd) {
     ShackSteamFrontApp *app = [ShackSteamFrontApp new];
     id front = ShackAppKitFrontWindows().firstObject;
-    app.processIdentifier = front ? windowOwner(front) : getpid();
+    pid_t game = gameInFront();
+    app.processIdentifier = game ?: (front ? windowOwner(front) : getpid());
+    ShackPadLinkSteamKnows(game != 0);
     static _Atomic pid_t last;   // diagnostic: Steam Input uses Big Picture's pad config only while this is the helper
     if (atomic_exchange(&last, app.processIdentifier) != app.processIdentifier)
-        say([NSString stringWithFormat:@"front app for Steam Input: pid %d (%@)", app.processIdentifier, front ? [front valueForKey:@"title"] : @"no window"]);
+        say([NSString stringWithFormat:@"front app for Steam Input: pid %d (%@)", app.processIdentifier, game ? @"the game" : front ? [front valueForKey:@"title"] : @"no window"]);
     return app;
+}
+
+// A layout that turns the pad into keys posts them for the app in front (CGEventPost). While that is the game they are not
+// Big Picture's. ponytail: dropped; sent on to MacShack Play when a game needs such a layout.
+static void steamEventPost(uint32_t tap, CFTypeRef event) {
+    void (*post)(uint32_t, CFTypeRef) = (void (*)(uint32_t, CFTypeRef))dlsym(RTLD_DEFAULT, "CGEventPost");   // libShackCG's
+    if (!gameInFront()) { if (post) post(tap, event); return; }
+    static atomic_bool said;
+    if (!atomic_exchange(&said, true)) say(@"the game's layout sends keys: not passed on");
 }
 
 // Steam watches a game's pid with kevent(EVFILT_PROC). The stand-in pid becomes an EVFILT_USER event of the same ident on
@@ -574,6 +597,7 @@ void ShackSteamClientInstall(NSString *bundle, NSString *code) {
         {"posix_spawn", steamPosixSpawn, NULL},
         {"kevent", steamKevent, NULL},
         {"CGWindowListCopyWindowInfo", steamWindowList, NULL},
+        {"CGEventPost", steamEventPost, NULL},
     };
     origKevent = dlsym(RTLD_DEFAULT, "kevent");   // libsystem's: fishhook fills an original only from images loaded now
     rebind_symbols(r, sizeof r / sizeof *r);   // every image, and those loaded later (Steam's own)
@@ -589,7 +613,7 @@ void ShackSteamClientInstall(NSString *bundle, NSString *code) {
     dispatch_source_set_timer(focus, DISPATCH_TIME_NOW, NSEC_PER_SEC / 2, NSEC_PER_SEC / 10);
     dispatch_source_set_event_handler(focus, ^{
         id window = ShackAppKitFrontWindows().firstObject;
-        pid_t owner = window ? windowOwner(window) : getpid();
+        pid_t owner = gameInFront() ?: (window ? windowOwner(window) : getpid());
         if (owner == announced) return;
         announced = owner;
         [NSNotificationCenter.defaultCenter postNotificationName:@"NSWorkspaceDidActivateApplicationNotification" object:nil];

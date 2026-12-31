@@ -27,6 +27,7 @@
 #import <Foundation/Foundation.h>
 #import <GameController/GameController.h>
 #import <dlfcn.h>
+#import "ShackPadState.h"
 #import <objc/runtime.h>
 #import <mach/mach_time.h>
 #import <math.h>
@@ -77,8 +78,6 @@ static const uint8_t kButtons2016[] = {   // buttons 1-17 (16 Guide, 17 View), 1
 };
 
 // ---- pad state -> report -------------------------------------------------------------------------------------
-typedef struct { float lx, ly, rx, ry, lt, rt; BOOL up, down, left, right; uint32_t buttons; } PadInput;   // buttons: report bits
-enum { kA = 1 << 0, kB = 1 << 1, kX = 1 << 3, kY = 1 << 4, kLB = 1 << 6, kRB = 1 << 7, kMenu = 1 << 11, kGuide = 1 << 12, kLS = 1 << 13, kRS = 1 << 14, kView = 1 << 16 };
 enum { kPad2019, kPad2016, kPad360 };
 static int gPad;   // SHACK_HID_PAD (header): the identity every pad gets
 static int PadNamed(const char *pad) { return !pad ? kPad2019 : !strcmp(pad, "xbox2016") ? kPad2016 : !strcmp(pad, "xbox360") ? kPad360 : kPad2019; }
@@ -389,38 +388,36 @@ static void ResendReport(SHDevice *d) {
 }
 
 // ---- GameController source ---------------------------------------------------------------------------------------
-static BOOL Pressed(GCControllerButtonInput *b) { return b.isPressed; }
 static void Read(GCExtendedGamepad *g, PadInput *in) {
-    *in = (PadInput){ g.leftThumbstick.xAxis.value, g.leftThumbstick.yAxis.value, g.rightThumbstick.xAxis.value, g.rightThumbstick.yAxis.value,
-        g.leftTrigger.value, g.rightTrigger.value, Pressed(g.dpad.up), Pressed(g.dpad.down), Pressed(g.dpad.left), Pressed(g.dpad.right), 0 };
-    in->buttons = (Pressed(g.buttonA) ? kA : 0) | (Pressed(g.buttonB) ? kB : 0) | (Pressed(g.buttonX) ? kX : 0) | (Pressed(g.buttonY) ? kY : 0)
-        | (Pressed(g.leftShoulder) ? kLB : 0) | (Pressed(g.rightShoulder) ? kRB : 0) | (Pressed(g.buttonMenu) ? kMenu : 0)
-        | (Pressed(g.leftThumbstickButton) ? kLS : 0) | (Pressed(g.rightThumbstickButton) ? kRS : 0) | (Pressed(g.buttonOptions) ? kView : 0);
+    ShackPadRead(g, in);
     // The on-screen pad's, for Steam. A real pad's is iOS's or MacShack's own; the other two identities have it elsewhere.
-    if (gPad == kPad2019 && Pressed(g.buttonHome) && !strcmp(object_getClassName(g.controller), "ShackTouchPadController")) in->buttons |= kGuide;
+    if (gPad == kPad2019 && g.buttonHome.isPressed && !strcmp(object_getClassName(g.controller), "ShackTouchPadController")) in->buttons |= kGuide;
 }
+// MacShack, with a Steam game out: the pads of MacShack Play in front, and whether Steam knows that a game is there.
+static const ShackPadLink *gLink; static BOOL (^gLinkReady)(void);
 // The pads' 125 Hz poll (Start) runs only while there is a pad to read: no wakeups otherwise. With gLock held.
 static dispatch_source_t gPoll; static BOOL gPolling;
 static void PollWhilePads(void) {
-    BOOL want = gDevices.count > 0;
+    BOOL want = gDevices.count > 0 || gLink;
     if (!gPoll || want == gPolling) return;
     gPolling = want;
     if (want) dispatch_resume(gPoll); else dispatch_suspend(gPoll);
 }
+static void Appear(GCController *gc) {   // gLock held; no gc: a pad only the game in front has (its touch controls)
+    static uint32_t n; SHDevice *d = NewDevice(gc, ++n); [gDevices addObject:d];
+    fprintf(stderr, "[ShackHID] %s (%s) -> virtual %s #%u\n", gc ? gc.vendorName.UTF8String ?: "pad" : "MacShack Play's pad", gc.productCategory.UTF8String ?: "",
+            gPad == kPad360 ? "Xbox 360 Wired Controller (045e:028e)" : gPad == kPad2016 ? "Xbox Wireless Controller (045e:02e0)" : "Xbox Wireless Controller (045e:02fd)", n);
+    fprintf(stderr, "[ShackHID] %lu manager(s)\n", (unsigned long)gManagers.allObjects.count);
+    for (SHManager *m in gManagers) {
+        fprintf(stderr, "[ShackHID]   manager %p open=%d callback=%d loop=%s matches=%d\n", m, m->open, m->matchCB != NULL, LoopName(m->rl), Matches(d, m->matching));
+        Announce(m);
+    }
+    NotifyWatchers(d, NO);
+}
 static void Attach(GCController *gc) {
     [gLock lock];
     BOOL known = NO; for (SHDevice *d in gDevices) known |= d->gc == gc;
-    if (!known && gc.extendedGamepad) {
-        static uint32_t n; SHDevice *d = NewDevice(gc, ++n); [gDevices addObject:d];
-        fprintf(stderr, "[ShackHID] %s (%s) -> virtual %s #%u\n", gc.vendorName.UTF8String ?: "pad", gc.productCategory.UTF8String ?: "",
-                gPad == kPad360 ? "Xbox 360 Wired Controller (045e:028e)" : gPad == kPad2016 ? "Xbox Wireless Controller (045e:02e0)" : "Xbox Wireless Controller (045e:02fd)", n);
-        fprintf(stderr, "[ShackHID] %lu manager(s)\n", (unsigned long)gManagers.allObjects.count);
-        for (SHManager *m in gManagers) {
-            fprintf(stderr, "[ShackHID]   manager %p open=%d callback=%d loop=%s matches=%d\n", m, m->open, m->matchCB != NULL, LoopName(m->rl), Matches(d, m->matching));
-            Announce(m);
-        }
-        NotifyWatchers(d, NO);
-    }
+    if (!known && gc.extendedGamepad) Appear(gc);
     PollWhilePads();
     [gLock unlock];
 }
@@ -441,6 +438,33 @@ static void Detach(GCController *gc) {
     }
     PollWhilePads();
     [gLock unlock];
+}
+// One look at every pad. While a game is in front they are its pads, first to first: iOS tells this app nothing of them
+// then. Until Steam knows that the game is there they rest, or they would steer the Big Picture behind it.
+static void Poll(void) {
+    [gLock lock];
+    PadInput far[kPadLinkPads]; int n = gLink ? ShackPadLinkRead(gLink, far, ShackPadLinkNow()) : kPadLinkOff;
+    if (n == kPadLinkBusy) { [gLock unlock]; return; }
+    BOOL ready = n != kPadLinkOff && gLinkReady();
+    if (n > 0 && !ready) n = 0;
+    static int was; int is = n == kPadLinkOff ? 0 : ready ? 2 : 1;
+    if (is != was) { was = is; TRACE("pads: %s", is == 0 ? "this app's own" : is == 1 ? "a game is in front, Steam not told yet: at rest" : "the game's, for Steam Input"); }
+    while (n > (int)gDevices.count) Appear(nil);
+    int i = 0;
+    for (SHDevice *d in gDevices) {
+        PadInput in = {0};
+        if (n != kPadLinkOff) { if (i < n) in = far[i]; i++; } else if (d->gc) Read(d->gc.extendedGamepad, &in);
+        uint8_t r[REPORT_LEN]; Encode(&in, r);
+        if (memcmp(r, d->report, REPORT_LEN)) Deliver(d, r);
+    }
+    [gLock unlock];
+}
+// MacShack: the game's pads from `link` (ShackPadLink.m), used once `ready` says so; NULL: the game is over.
+static void Start(void);
+void ShackHIDSetLink(const ShackPadLink *link, BOOL (^ready)(void)) {
+    Start();
+    [gLock lock]; gLink = link; gLinkReady = ready; PollWhilePads(); [gLock unlock];
+    if (!link) Detach(nil);   // the pads only the game had
 }
 static BOOL gPadsOff;   // SHACK_HID_GAMEPAD=0 (Unreal reads GameController itself)
 static void Start(void) {
@@ -481,15 +505,7 @@ static void Start(void) {
         // GameController would replace (or have replaced) a handler on the same GCController object.
         dispatch_source_t timer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, dispatch_queue_create("shack.hid", DISPATCH_QUEUE_SERIAL));
         dispatch_source_set_timer(timer, DISPATCH_TIME_NOW, 8 * NSEC_PER_MSEC, NSEC_PER_MSEC);
-        dispatch_source_set_event_handler(timer, ^{
-            [gLock lock];
-            for (SHDevice *d in gDevices) {
-                PadInput in; Read(d->gc.extendedGamepad, &in);
-                uint8_t r[REPORT_LEN]; Encode(&in, r);
-                if (memcmp(r, d->report, REPORT_LEN)) Deliver(d, r);
-            }
-            [gLock unlock];
-        });
+        dispatch_source_set_event_handler(timer, ^{ Poll(); });
         [gLock lock]; gPoll = timer; PollWhilePads(); [gLock unlock];   // created suspended
     });
 }
@@ -823,6 +839,7 @@ void ShackHIDPrewarm(void) {
     for (GCController *c in GCController.controllers) Attach(c);
     fprintf(stderr, "[ShackHID] prewarm: %lu pad(s) before the game starts\n", (unsigned long)gDevices.count);
 }
+void ShackHIDTestPoll(void) { Poll(); }
 // Test hooks (host/probe/test_shack_hid.m): a pad without GameController, and a way to move its sticks and buttons.
 void *ShackHIDTestAddPad(void) { Start(); [gLock lock]; SHDevice *d = NewDevice(nil, 99); [gDevices addObject:d]; for (SHManager *m in gManagers) Announce(m); NotifyWatchers(d, NO); PollWhilePads(); [gLock unlock]; return (__bridge void *)d; }
 void ShackHIDTestRemovePads(void) { Detach(nil); }   // every test pad (they have no GCController)
