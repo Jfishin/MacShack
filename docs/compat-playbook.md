@@ -192,7 +192,8 @@ Recurring causes, in the order they appeared:
   identity as unknown before 2019: the loader gives Rewired games the 2016 Xbox identity (`SHACK_HID_PAD=xbox2016`). It
   also stops, releases and then polls a queue once more; the shim's queues must outlive their release. A
   Rewired_MacOS plugin that uses GameController reads the pad there, and MacShack turns its virtual pad off for that game
-  (`SHACK_HID_GAMEPAD=0`).
+  (`SHACK_HID_GAMEPAD=0`). Unity's own joystick reads the pad beside Rewired, with its triggers at -1 at rest: a menu on
+  Unity's default axes then moves by itself (Maniac), so Unity gets the triggers centered while Rewired reads the pad.
 - **Translated code is CPU-bound.** SSE integer ops left to the interpreter held Hades' video decoder to about 1 fps;
   emitting them inline gave a locked 60. `OCERZ_PERFSTAT=1` names the ops. A pool that fills logs
   "JIT code arena full": raise `--shack-jit-mb`.
@@ -270,7 +271,7 @@ steamclient resolve, no stubs. The calls that cross to the host in a session: `b
 (com.valvesoftware.steam.ipctool), `semget`/`semctl`, `mach_msg`, `kevent`, `kill(pid, 0)`, `sysctl`, `getpid`, `getenv`
 (SteamAppId and friends), one loopback `connect`.
 
-On iOS they get the answers Steam's own images get (libShackSteamClient's in-process IPC, the game's pid and launch
+On iOS they get the answers Steam's own images get (libShackSteamClient's IPC, the game's pid and launch
 environment): AArchX resolves an ordinary bridged call through `ShackHookForGuestSymbol` (dlsym, which fishhook never
 changes), which asks `translatedSymbol` in `play/PlaySteam.m`; its own handlers (`sem_open`, `shm_open`, `semctl`, `popen`)
 call libOcerz's imports, rebound before the game starts (`play/ShackTranslated.m`). The log

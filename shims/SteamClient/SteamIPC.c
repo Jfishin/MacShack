@@ -1,19 +1,23 @@
-// libShackSteamClient: in-process System V semaphores, POSIX named semaphores and POSIX shared memory for the Steam
-// client. On iOS semget is a killed system call (SIGSYS: chromehtml's initializer died in tier0's CThreadSemaphore) and
-// sem_open/shm_open are confined by the sandbox. Every Steam "process" (steam_osx, its helper, ipcserver, a game) lives
-// in this one process, so a table here is all they need. Only Steam's images bind to these: their libSystem imports go
+// libShackSteamClient: System V semaphores, POSIX named semaphores and POSIX shared memory for the Steam client. On iOS
+// semget is a killed system call (SIGSYS: chromehtml's initializer died in tier0's CThreadSemaphore) and
+// sem_open/shm_open are confined by the sandbox. steam_osx, its helper and ipcserver live in MacShack's one process, a
+// game's steamclient in MacShack Play's: the POSIX kinds are files in a folder both apps reach (SHACK_STEAM_IPC, in the
+// App Group; MacShack empties it before Steam starts), as every process shares them on a Mac. Steam Input's state reaches
+// a game that way: with a copy per app, Oxygen Not Included never saw a button (12-30). The System V ones are tier0's own
+// thread semaphores, so a table here is all they need. Only Steam's images bind to these: their libSystem imports go
 // through libShackSteamClient (ShackPrep's Steam link map), whose own definitions come before its re-exports.
-#include <dirent.h>
 #include <dlfcn.h>
-#include <dispatch/dispatch.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <os/os_sync_wait_on_address.h>
 #include <pthread.h>
 #include <semaphore.h>
+#include <stdatomic.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/sem.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -107,11 +111,72 @@ int semctl(int id, int num, int cmd, ...) {
     return result;
 }
 
-// --- POSIX named semaphores: steamclient, steamui, chromehtml, Steam Helper, ipcserver ---
+// --- POSIX shared memory and named semaphores: files in $SHACK_STEAM_IPC (without it, this process' $TMPDIR) ---
 
-typedef struct named { char name[256]; dispatch_semaphore_t sem; struct named *next; } named_t;
+static void ipcPath(char *out, size_t size, const char *kind, const char *name) {
+    const char *shared = getenv("SHACK_STEAM_IPC"), *tmp = getenv("TMPDIR");
+    char dir[1024];
+    if (shared && *shared) strlcpy(dir, shared, sizeof dir);
+    else snprintf(dir, sizeof dir, "%s/onehost-shm", tmp && *tmp ? tmp : "/tmp");
+    mkdir(dir, 0700);
+    size_t len = (size_t)snprintf(out, size, "%s/%s", dir, kind);
+    for (const char *p = name; *p && len + 1 < size; p++) out[len++] = *p == '/' ? '_' : *p;
+    out[len < size ? len : size - 1] = 0;
+}
+int shm_open(const char *name, int oflag, ...) {
+    int mode = 0600;
+    if (oflag & O_CREAT) { va_list ap; va_start(ap, oflag); mode = va_arg(ap, int); va_end(ap); }
+    char path[1280];
+    ipcPath(path, sizeof path, "shm", name);
+    int fd = open(path, oflag, mode), e = errno;
+    if (fd < 0 || traceBudget-- > 0)
+        fprintf(stderr, "[SteamClient] shm_open %s (oflag 0x%x) by %s: %s\n", name, oflag, caller(__builtin_return_address(0)), fd < 0 ? strerror(e) : "ok");
+    errno = e;
+    return fd;
+}
+int shm_unlink(const char *name) {
+    char path[1280];
+    ipcPath(path, sizeof path, "shm", name);
+    return unlink(path);
+}
+
+// A semaphore is its count in a mapped file; waiters sleep on that address, which the kernel matches across processes.
+// One handle per file (the same name gives the same pointer), never unmapped: closing it under another thread's wait
+// would crash where a Mac returns EBADF, and Steam makes a few dozen.
+typedef struct named { ino_t ino; _Atomic(uint32_t) *count; struct named *next; } named_t;
 static named_t *namedList;
 static pthread_mutex_t namedLock = PTHREAD_MUTEX_INITIALIZER;
+static named_t *semHandle(int fd) {   // takes fd
+    struct stat st;
+    named_t *n = NULL;
+    pthread_mutex_lock(&namedLock);
+    if (!fstat(fd, &st)) {
+        for (n = namedList; n && n->ino != st.st_ino; n = n->next) {}   // a mapped file keeps its number, unlinked or not
+        void *map = n ? NULL : mmap(NULL, sizeof(uint32_t), PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (map && map != MAP_FAILED) {
+            n = calloc(1, sizeof *n);
+            *n = (named_t){ st.st_ino, map, namedList };
+            namedList = n;
+        }
+    }
+    int e = errno;
+    pthread_mutex_unlock(&namedLock);
+    close(fd);
+    errno = e;
+    return n;
+}
+static int semCreate(const char *path, uint32_t value) {   // appears under its name with its count already in it
+    char fresh[1300];
+    snprintf(fresh, sizeof fresh, "%s.XXXXXX", path);
+    int fd = mkstemp(fresh);
+    if (fd < 0) return -1;
+    if (write(fd, &value, sizeof value) == sizeof value && !renamex_np(fresh, path, RENAME_EXCL)) return fd;
+    int e = errno;
+    unlink(fresh);
+    close(fd);
+    errno = e;
+    return -1;
+}
 sem_t *sem_open(const char *name, int oflag, ...) {
     unsigned value = 0;
     if (oflag & O_CREAT) {
@@ -121,82 +186,39 @@ sem_t *sem_open(const char *name, int oflag, ...) {
         value = va_arg(ap, unsigned);
         va_end(ap);
     }
-    pthread_mutex_lock(&namedLock);
-    named_t *n = namedList;
-    while (n && strcmp(n->name, name)) n = n->next;
-    int err = 0;
-    if (n && (oflag & O_CREAT) && (oflag & O_EXCL)) err = EEXIST;
-    else if (!n && !(oflag & O_CREAT)) err = ENOENT;
-    else if (!n) {   // never freed: a dispatch semaphore must not die below its initial value, and handles outlive unlink
-        n = calloc(1, sizeof *n);
-        strlcpy(n->name, name, sizeof n->name);
-        n->sem = dispatch_semaphore_create(value);
-        n->next = namedList;
-        namedList = n;
-    }
-    pthread_mutex_unlock(&namedLock);
+    char path[1280];
+    ipcPath(path, sizeof path, "sem", name);
+    int fd;
+    do {   // another process may create or unlink the name between the two calls
+        fd = (oflag & O_CREAT) && (oflag & O_EXCL) ? -1 : open(path, O_RDWR);
+        if (fd < 0 && (oflag & O_CREAT)) fd = semCreate(path, value);
+    } while (fd < 0 && errno == EEXIST && !(oflag & O_EXCL));
+    named_t *n = fd < 0 ? NULL : semHandle(fd);
+    int err = n ? 0 : errno;
     if (err || traceBudget-- > 0)
         fprintf(stderr, "[SteamClient] sem_open %s (oflag 0x%x value %u) by %s: %s\n", name, oflag, value, caller(__builtin_return_address(0)), err ? strerror(err) : "ok");
     if (err) { errno = err; return SEM_FAILED; }
     return (sem_t *)n;
 }
 int sem_close(sem_t *sem) { (void)sem; return 0; }
-int sem_unlink(const char *name) {
-    pthread_mutex_lock(&namedLock);
-    named_t **link = &namedList;
-    while (*link && strcmp((*link)->name, name)) link = &(*link)->next;
-    int found = *link != NULL;
-    if (found) *link = (*link)->next;   // open handles stay valid, as after a real unlink
-    pthread_mutex_unlock(&namedLock);
-    if (!found) { errno = ENOENT; return -1; }
-    return 0;
-}
-int sem_wait(sem_t *sem) { dispatch_semaphore_wait(((named_t *)sem)->sem, DISPATCH_TIME_FOREVER); return 0; }
-int sem_trywait(sem_t *sem) {
-    if (dispatch_semaphore_wait(((named_t *)sem)->sem, DISPATCH_TIME_NOW)) { errno = EAGAIN; return -1; }
-    return 0;
-}
-int sem_post(sem_t *sem) { dispatch_semaphore_signal(((named_t *)sem)->sem); return 0; }
-
-// --- POSIX shared memory: files under $TMPDIR/onehost-shm, emptied when this library loads (no other process shares them) ---
-
-static const char *shmDir(void) {
-    static char dir[1024];
-    if (!*dir) {
-        const char *tmp = getenv("TMPDIR");
-        snprintf(dir, sizeof dir, "%s/onehost-shm", tmp && *tmp ? tmp : "/tmp");
-        mkdir(dir, 0700);
-    }
-    return dir;
-}
-static void shmPath(char *out, size_t size, const char *name) {
-    size_t len = (size_t)snprintf(out, size, "%s/", shmDir());
-    for (const char *p = name; *p && len + 1 < size; p++) out[len++] = *p == '/' ? '_' : *p;
-    out[len] = 0;
-}
-int shm_open(const char *name, int oflag, ...) {
-    int mode = 0600;
-    if (oflag & O_CREAT) { va_list ap; va_start(ap, oflag); mode = va_arg(ap, int); va_end(ap); }
-    char path[1024];
-    shmPath(path, sizeof path, name);
-    int fd = open(path, oflag, mode), e = errno;
-    if (fd < 0 || traceBudget-- > 0)
-        fprintf(stderr, "[SteamClient] shm_open %s (oflag 0x%x) by %s: %s\n", name, oflag, caller(__builtin_return_address(0)), fd < 0 ? strerror(e) : "ok");
-    errno = e;
-    return fd;
-}
-int shm_unlink(const char *name) {
-    char path[1024];
-    shmPath(path, sizeof path, name);
+int sem_unlink(const char *name) {   // open handles stay valid
+    char path[1280];
+    ipcPath(path, sizeof path, "sem", name);
     return unlink(path);
 }
-__attribute__((constructor)) static void clearStaleShm(void) {
-    DIR *d = opendir(shmDir());
-    for (struct dirent *e; d && (e = readdir(d));) {
-        if (e->d_name[0] == '.') continue;
-        char path[1280];
-        snprintf(path, sizeof path, "%s/%s", shmDir(), e->d_name);
-        unlink(path);
-    }
-    if (d) closedir(d);
+int sem_trywait(sem_t *sem) {
+    _Atomic(uint32_t) *count = ((named_t *)sem)->count;
+    for (uint32_t v = atomic_load(count); v;) if (atomic_compare_exchange_weak(count, &v, v - 1)) return 0;
+    errno = EAGAIN;
+    return -1;
+}
+int sem_wait(sem_t *sem) {
+    while (sem_trywait(sem)) os_sync_wait_on_address(((named_t *)sem)->count, 0, sizeof(uint32_t), OS_SYNC_WAIT_ON_ADDRESS_SHARED);
+    return 0;
+}
+int sem_post(sem_t *sem) {
+    _Atomic(uint32_t) *count = ((named_t *)sem)->count;
+    atomic_fetch_add(count, 1);
+    os_sync_wake_by_address_any(count, sizeof(uint32_t), OS_SYNC_WAKE_BY_ADDRESS_SHARED);   // ENOENT: nobody waits
+    return 0;
 }

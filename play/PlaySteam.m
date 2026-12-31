@@ -26,9 +26,15 @@ static void rebindSteamImage(const struct mach_header *h, intptr_t slide) {   //
             rebind_symbols_image((void *)h, slide, (struct rebinding[]){{"getpid", steamPid, NULL}, {"ThreadGetCurrentProcessId", steamPid, NULL}}, 2);
 }
 
+// Steam's shared memory and named semaphores are files both apps reach (SteamIPC.c; MacShack's side: ShackLoader.m).
+static void *steamShim(NSURL *group) {
+    if (group) setenv("SHACK_STEAM_IPC", [group.path stringByAppendingPathComponent:@"SteamIPC"].fileSystemRepresentation, 1);
+    return dlopen("@rpath/libShackSteamClient.dylib", RTLD_NOW | RTLD_GLOBAL);
+}
+
 NSString *PlaySteamPrepare(NSURL *group, mach_port_t ipc, NSString **error) {
     // libShackSteamClient (embedded in Play) has the port before steamclient's first look-up, so no ipcserver starts here.
-    void *shim = dlopen("@rpath/libShackSteamClient.dylib", RTLD_NOW | RTLD_GLOBAL);
+    void *shim = steamShim(group);
     void (*provide)(const char *, mach_port_t) = shim ? dlsym(shim, "ShackSteamClientProvideService") : NULL;
     if (!provide) { *error = [NSString stringWithFormat:@"libShackSteamClient: %s", shim ? "no ShackSteamClientProvideService" : dlerror()]; return nil; }
     if (!MACH_PORT_VALID(ipc)) { *error = @"no ipcserver port from MacShack (is Steam running there?)"; return nil; }
@@ -108,7 +114,7 @@ static void rebindGameImage(const struct mach_header *h, intptr_t slide) {
 
 NSString *PlaySteamForGame(NSURL *group, mach_port_t ipc, NSString *codeRoot, pid_t pid) {
     NSString *error = nil, *macos = PlaySteamPrepare(group, ipc, &error);
-    void *shim = macos ? dlopen("@rpath/libShackSteamClient.dylib", RTLD_NOW | RTLD_GLOBAL) : NULL;
+    void *shim = macos ? steamShim(group) : NULL;
     gShimLookUp = shim ? dlsym(shim, "bootstrap_look_up") : NULL;
     if (!realpath(codeRoot.fileSystemRepresentation, gGameCode)) return @"Steam for the game: FAILED: no code root";
     gPid = pid;
@@ -121,7 +127,7 @@ NSString *PlaySteamForGame(NSURL *group, mach_port_t ipc, NSString *codeRoot, pi
 
 // An Intel game's own Steam API (AArchX): its x86 libsteam_api loads Valve's x86 steamclient from Steam's folder (the
 // path MacShack's Steam gives, reached through the hooks' moved-container rule), translated like the game; it gets the
-// stand-in pid, Steam alive while MacShack's ipcserver port is, and libShackSteamClient's in-process IPC (the port from
+// stand-in pid, Steam alive while MacShack's ipcserver port is, and libShackSteamClient's IPC (the port from
 // MacShack). Call before the game's main.
 static void *gTranslatedShim;
 static void *translatedSymbol(const char *name) {
@@ -129,8 +135,8 @@ static void *translatedSymbol(const char *name) {
     if (!strcmp(name, "kill")) return (void *)gameKill;
     return ShackTranslatedSteamSymbol(gTranslatedShim, name);
 }
-NSString *PlaySteamForTranslatedGame(mach_port_t ipc, pid_t pid) {
-    gTranslatedShim = dlopen("@rpath/libShackSteamClient.dylib", RTLD_NOW | RTLD_GLOBAL);
+NSString *PlaySteamForTranslatedGame(NSURL *group, mach_port_t ipc, pid_t pid) {
+    gTranslatedShim = steamShim(group);
     void (*provide)(const char *, mach_port_t) = gTranslatedShim ? dlsym(gTranslatedShim, "ShackSteamClientProvideService") : NULL;
     if (!provide || !MACH_PORT_VALID(ipc) || !ShackTranslatedSteamUse(gTranslatedShim))
         return @"Steam for the Intel game: FAILED (no libShackSteamClient or no ipcserver port): it runs without Steam";

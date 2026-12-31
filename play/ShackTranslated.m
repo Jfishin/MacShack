@@ -197,7 +197,7 @@ BOOL ShackStartTranslated(NSString *exePath, NSArray<NSString *> *args, NSError 
 }
 
 // A translated game's Steam API (Valve's x86 steamclient, translated like the game): AArchX's own handlers of a few
-// calls (variadic, or taking a command line) call libOcerz's imports, rebound here to libShackSteamClient's in-process
+// calls (variadic, or taking a command line) call libOcerz's imports, rebound here to libShackSteamClient's
 // IPC; the game's code reaches the host through AArchX's symbol lookup, answered by ShackTranslatedSteamSymbol.
 static const void *gShimBase;
 BOOL ShackTranslatedSteamUse(void *shim) {

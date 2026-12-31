@@ -1158,7 +1158,7 @@ static void runMacGame(NSDictionary<NSString *, NSString *> *query) {   // g_que
         backToMacShack();
         return;
     }
-    if (g_steamForGame) note(@"%@", translate ? PlaySteamForTranslatedGame(g_steamIPC, [launch[@"steamPid"] intValue])
+    if (g_steamForGame) note(@"%@", translate ? PlaySteamForTranslatedGame(g_group, g_steamIPC, [launch[@"steamPid"] intValue])
                                               : PlaySteamForGame(g_group, g_steamIPC, launch[@"code"], [launch[@"steamPid"] intValue]));
     // A Unity Mono game runs its compiled code from a pool the debugger prepares (ShackJIT.m, ShackTrapJIT.c);
     // the debugger stops this process meanwhile, not MacShack (Big Picture's sound plays on).

@@ -118,6 +118,11 @@ static void *fileCall(const char *name) { return !strcmp(name, "open") ? ShackHo
     // files on exit.
     NSString *steamRoot = [home stringByAppendingPathComponent:@"Library/Application Support/Steam"];
     NSURL *group = [NSFileManager.defaultManager containerURLForSecurityApplicationGroupIdentifier:ShackPlayGroup(ShackPlayHostBundleID())];
+    // Steam's shared memory and named semaphores (libShackSteamClient), where a game's steamclient in MacShack Play
+    // finds them (PlaySteam.m); what an earlier Steam left goes, as at a Mac's restart.
+    NSString *ipc = [group.path ?: NSTemporaryDirectory() stringByAppendingPathComponent:@"SteamIPC"];
+    [NSFileManager.defaultManager removeItemAtPath:ipc error:nil];
+    setenv("SHACK_STEAM_IPC", ipc.fileSystemRepresentation, 1);
     BOOL steamPlay = ShackWindowsGamesOn();
     ShackSteamWebInstall(steamPlay);   // Resume in the game menu; with Steam Play also Properties > Compatibility
     if (steamPlay) ShackSteamPlaySetup(steamRoot, group);   // D3DMetal too, when set up
