@@ -152,17 +152,23 @@ typedef struct {
     NSUInteger reportGen;   // bumped by every (un)registration and close: queued reports for an old one are dropped
     ValueCB valueCB; void *valueCtx; CallbackCB removalCB; void *removalCtx;
 } SHClient;
+// A pad (gDevices), and what its readers hold: as on a Mac, every manager and every IOHIDDeviceCreate gets a device object
+// of its own, with its own properties and callbacks. Shared, two readers in one game meet: Unity and Rewired both keep
+// their queue as the device's "DeviceQueueRef", so Unity read Rewired's queue and each pad event reached only one of them
+// (Maniac, 12-31: a stick's return to center or RT lost, menus running on by themselves).
 @interface SHDevice : NSObject {
 @public
     GCController *gc; NSMutableDictionary *props; NSArray<SHElement *> *elements; uint8_t report[REPORT_LEN];
-    SHClient c;
+    SHClient c; uint32_t index;
+    SHDevice *pad; NSHashTable<SHDevice *> *readers;   // a reader's pad; a pad's readers (weak: they live as long as their owner)
 }
 @end
 @implementation SHDevice TYPEID("IOHIDDeviceGetTypeID") @end
+static SHDevice *PadOf(SHDevice *d) { return d->pad ?: d; }
 
 @interface SHManager : NSObject {
 @public
-    NSArray<NSDictionary *> *matching; BOOL open; CFRunLoopRef rl; CFStringRef mode; NSMutableSet *announced;
+    NSArray<NSDictionary *> *matching; BOOL open; CFRunLoopRef rl; CFStringRef mode; NSMutableSet *announced; NSMapTable<SHDevice *, SHDevice *> *devices;   // by pad
     DeviceCB matchCB, removeCB; void *matchCtx, *removeCtx; ValueCB valueCB; void *valueCtx; ReportCB reportCB; void *reportCtx;
     NSMutableDictionary *props;
 }
@@ -219,6 +225,7 @@ static void SetLoop(CFRunLoopRef *rl, CFStringRef *mode, CFRunLoopRef newRL, CFS
 }
 static SHManager *OwnerOf(SHDevice *d) {   // a device inherits the run loop of the scheduled manager that announced it
     for (SHManager *m in gManagers) if (m->rl && [m->announced containsObject:d]) return m;
+    for (SHManager *m in gManagers) if (m->rl && [m->devices objectForKey:PadOf(d)]) return m;   // IOHIDDeviceCreate's, not scheduled
     return nil;
 }
 static void DeviceLoop(SHDevice *d, CFRunLoopRef *rl, CFStringRef *mode) {
@@ -231,7 +238,7 @@ static void DeviceLoop(SHDevice *d, CFRunLoopRef *rl, CFStringRef *mode) {
 // (it lives only inside DeviceUsagePairs), so on a Mac the overflow never happens. Exposing it here clobbered a saved
 // register and crashed the first joystick button press.
 static SHDevice *NewDevice(GCController *gc, uint32_t index) {
-    SHDevice *d = [SHDevice new]; d->gc = gc;
+    SHDevice *d = [SHDevice new]; d->gc = gc; d->index = index; d->readers = [NSHashTable weakObjectsHashTable];
     PadInput idle = {0}; Encode(&idle, d->report);
     NSString *serial = [NSString stringWithFormat:@"shack-%u", index];
     NSMutableData *descriptor = [NSMutableData dataWithBytes:kDescriptor length:sizeof kDescriptor];
@@ -266,6 +273,16 @@ static SHDevice *NewDevice(GCController *gc, uint32_t index) {
     app->children = kids; d->elements = all;
     return d;
 }
+static SHDevice *NewReader(SHDevice *pad) {
+    SHDevice *d = NewDevice(nil, pad->index); d->pad = pad; memcpy(d->report, pad->report, REPORT_LEN);
+    [pad->readers addObject:d];
+    return d;
+}
+static SHDevice *DeviceFor(SHManager *m, SHDevice *pad) {   // gLock held; a manager hands out the same one every time
+    SHDevice *d = [m->devices objectForKey:pad];
+    if (!d) [m->devices setObject:d = NewReader(pad) forKey:pad];
+    return d;
+}
 // IOKit matching: every key equals the device property, except DeviceUsagePage/DeviceUsage, which match any entry of
 // DeviceUsagePairs (a usage page alone matches any pair on that page).
 static BOOL Matches(SHDevice *d, NSArray<NSDictionary *> *matching) {
@@ -288,8 +305,10 @@ static BOOL Matches(SHDevice *d, NSArray<NSDictionary *> *matching) {
 }
 static void Announce(SHManager *m) {
     if (!m->open || !m->matchCB || !m->rl) return;   // like IOKit: matching callbacks need an open, scheduled manager
-    for (SHDevice *d in gDevices) {
-        if ([m->announced containsObject:d] || !Matches(d, m->matching)) continue;
+    for (SHDevice *pad in gDevices) {
+        if (!Matches(pad, m->matching)) continue;
+        SHDevice *d = DeviceFor(m, pad);
+        if ([m->announced containsObject:d]) continue;
         [m->announced addObject:d];
         DeviceCB cb = m->matchCB; void *ctx = m->matchCtx;
         TRACE("announce device %p to manager %p on %s loop", d, m, LoopName(m->rl));
@@ -342,13 +361,12 @@ static void DropSuperseded(SHQueue *q, SHValue *next) {
 // press. Narrow on purpose: without Rewired, Unity's -1...1 is what the game was made for.
 // ponytail: UnityPlayer.dylib's queue only (Unity 2019 on, Apple Silicon); older or Intel players keep the raw triggers.
 static BOOL IsTrigger(SHElement *e) { return e->spec && e->spec->page == 2; }
-static BOOL ReadBesideUnity(SHDevice *d) { for (SHQueue *q in gQueues) if (q->device == d && q->started && !q->unity) return YES; return NO; }
+static BOOL ReadBesideUnity(SHDevice *d) { for (SHQueue *q in gQueues) if (PadOf(q->device) == PadOf(d) && q->started && !q->unity) return YES; return NO; }
 static BOOL FromUnity(const void *caller) { Dl_info i; return dladdr(caller, &i) && i.dli_fname && strstr(i.dli_fname, "/UnityPlayer.dylib"); }
 
-// A new report: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
-static void Deliver(SHDevice *d, const uint8_t *next) {
+// A new report to one reader: raw report callbacks, per-element value callbacks, queues. Called with gLock held.
+static void DeliverTo(SHDevice *d, const uint8_t *next, uint64_t now) {
     uint8_t old[REPORT_LEN]; memcpy(old, d->report, REPORT_LEN); memcpy(d->report, next, REPORT_LEN);
-    uint64_t now = GuestTime();
     SHClient *c = &d->c;
     if ((c->reportCB || c->reportTimeCB) && c->reportBuf) {
         CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
@@ -382,6 +400,11 @@ static void Deliver(SHDevice *d, const uint8_t *next) {
             if (q->availCB) { CallbackCB cb = q->availCB; void *ctx = q->availCtx; Post(q->rl, q->mode, ^{ cb(ctx, kSuccess, (__bridge void *)q); }); }
         }
     }
+}
+
+static void Deliver(SHDevice *pad, const uint8_t *next) {
+    uint64_t now = GuestTime(); memcpy(pad->report, next, REPORT_LEN);
+    for (SHDevice *d in pad->readers.allObjects) DeliverTo(d, next, now);
 }
 
 // The current report once to a newly registered report callback (a real pad reports continuously).
@@ -434,18 +457,21 @@ static void Attach(GCController *gc) {
 }
 static void Detach(GCController *gc) {
     [gLock lock];
-    for (SHDevice *d in [gDevices copy]) {
-        if (d->gc != gc) continue;
-        if (d->c.removalCB) {
+    for (SHDevice *pad in [gDevices copy]) {
+        if (pad->gc != gc) continue;
+        for (SHDevice *d in pad->readers.allObjects) if (d->c.removalCB) {
             CFRunLoopRef rl; CFStringRef mode; DeviceLoop(d, &rl, &mode);
             CallbackCB cb = d->c.removalCB; void *ctx = d->c.removalCtx; Post(rl, mode, ^{ cb(ctx, kSuccess, (__bridge void *)d); });
         }
-        for (SHManager *m in gManagers) if ([m->announced containsObject:d]) {
+        for (SHManager *m in gManagers) {
+            SHDevice *d = [m->devices objectForKey:pad]; if (!d) continue;
+            [m->devices removeObjectForKey:pad];
+            if (![m->announced containsObject:d]) continue;
             [m->announced removeObject:d];
             if (m->removeCB) { DeviceCB cb = m->removeCB; void *ctx = m->removeCtx; Post(m->rl, m->mode, ^{ cb(ctx, kSuccess, (__bridge void *)m, (__bridge void *)d); }); }
         }
-        [gDevices removeObject:d];
-        NotifyWatchers(d, YES);
+        [gDevices removeObject:pad];
+        NotifyWatchers(pad, YES);
     }
     PollWhilePads();
     [gLock unlock];
@@ -528,7 +554,7 @@ static void Start(void) {
 CFTypeID IOHIDManagerGetTypeID(void) { return RealTypeID("IOHIDManagerGetTypeID"); }
 void *IOHIDManagerCreate(CFAllocatorRef a, uint32_t options) {
     Start();
-    SHManager *m = [SHManager new]; m->announced = [NSMutableSet set]; m->props = [NSMutableDictionary dictionary];
+    SHManager *m = [SHManager new]; m->announced = [NSMutableSet set]; m->devices = [NSMapTable strongToStrongObjectsMapTable]; m->props = [NSMutableDictionary dictionary];
     TRACE("IOHIDManagerCreate -> %p (thread %s)", m, NSThread.isMainThread ? "main" : "other");
     [gLock lock]; [gManagers addObject:m]; [gLock unlock];
     return (void *)CFBridgingRetain(m);
@@ -547,7 +573,7 @@ void IOHIDManagerSetDeviceMatchingMultiple(void *mgr, CFArrayRef a) {
 }
 CFSetRef IOHIDManagerCopyDevices(void *mgr) {
     SHManager *m = OBJ(SHManager, mgr); NSMutableSet *s = [NSMutableSet set];
-    [gLock lock]; for (SHDevice *d in gDevices) if (Matches(d, m->matching)) [s addObject:d]; [gLock unlock];
+    [gLock lock]; for (SHDevice *d in gDevices) if (Matches(d, m->matching)) [s addObject:DeviceFor(m, d)]; [gLock unlock];
     TRACE("CopyDevices %p -> %lu", m, (unsigned long)s.count);
     return s.count ? (CFSetRef)CFBridgingRetain(s) : NULL;
 }
@@ -684,7 +710,7 @@ uint32_t IOServiceGetMatchingService(uint32_t port, CFDictionaryRef matching) {
 // ---- IOHIDDevice ---------------------------------------------------------------------------------------------------
 CFTypeID IOHIDDeviceGetTypeID(void) { return RealTypeID("IOHIDDeviceGetTypeID"); }
 void *IOHIDDeviceCreate(CFAllocatorRef a, uint32_t service) {   // only a pad's service (IORegistry view above) backs one
-    [gLock lock]; SHDevice *d = PadForService(service); [gLock unlock];
+    [gLock lock]; SHDevice *pad = PadForService(service), *d = pad ? NewReader(pad) : nil; [gLock unlock];
     return d ? (void *)CFBridgingRetain(d) : NULL;
 }
 uint32_t IOHIDDeviceGetService(void *dev) { return [LOCKED(OBJ(SHDevice, dev)->props[@"LocationID"]) unsignedIntValue]; }
@@ -826,7 +852,7 @@ void IOHIDQueueStart(void *q) {
     SHQueue *x = Q(q); [gLock lock];
     if (!x->started) for (SHElement *e in x->device->elements) if (e->spec && [x->elements containsObject:e]) [x->pending addObject:CurrentValue(e)];
     x->started = YES;
-    if (ReadBesideUnity(x->device)) for (SHQueue *u in gQueues) if (u->unity && u->device == x->device)
+    if (ReadBesideUnity(x->device)) for (SHQueue *u in gQueues) if (u->unity && PadOf(u->device) == PadOf(x->device))
         for (SHElement *e in u->device->elements) if (IsTrigger(e) && [u->elements containsObject:e]) [u->pending addObject:NewValue(e, (e->spec->min + e->spec->max + 1) / 2, GuestTime())];
     [gLock unlock];
 }
@@ -860,6 +886,6 @@ void ShackHIDTestUnityQueue(void *q) { Q(q)->unity = YES; }
 void ShackHIDTestRemovePads(void) { Detach(nil); }   // every test pad (they have no GCController)
 void ShackHIDTestSet(void *dev, float lx, float ly, float lt, BOOL up, BOOL right, uint32_t buttons) {
     PadInput in = { lx, ly, 0, 0, lt, 0, up, NO, NO, right, buttons }; uint8_t r[REPORT_LEN]; Encode(&in, r);
-    [gLock lock]; Deliver(OBJ(SHDevice, dev), r); [gLock unlock];
+    [gLock lock]; Deliver(PadOf(OBJ(SHDevice, dev)), r); [gLock unlock];
 }
 #endif

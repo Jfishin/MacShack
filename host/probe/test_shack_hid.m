@@ -14,6 +14,7 @@ void IOHIDManagerScheduleWithRunLoop(void *, CFRunLoopRef, CFStringRef);
 int32_t IOHIDManagerOpen(void *, uint32_t);
 CFSetRef IOHIDManagerCopyDevices(void *);
 CFTypeRef IOHIDDeviceGetProperty(void *, CFStringRef);
+Boolean IOHIDDeviceSetProperty(void *, CFStringRef, CFTypeRef);
 void IOHIDDeviceRegisterInputReportCallback(void *, uint8_t *, CFIndex, void (*)(void *, int32_t, void *, uint32_t, uint32_t, uint8_t *, CFIndex), void *);
 CFArrayRef IOHIDDeviceCopyMatchingElements(void *, CFDictionaryRef, uint32_t);
 int32_t IOHIDDeviceGetValue(void *, void *, void **);
@@ -89,8 +90,8 @@ static void check360(void) {
     IOHIDManagerRegisterInputValueCallback(mgr, valueArrived, NULL);
     IOHIDManagerScheduleWithRunLoop(mgr, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
     assert(IOHIDManagerOpen(mgr, 0) == 0);
-    void *dev = ShackHIDTestAddPad(); spin();
-    assert(gMatched == dev);
+    void *pad = ShackHIDTestAddPad(); spin();
+    void *dev = gMatched; assert(dev && dev != pad);   // the manager's own device object for the pad
     assert([(__bridge id)IOHIDDeviceGetProperty(dev, CFSTR("VendorID")) intValue] == 0x45E);
     assert([(__bridge id)IOHIDDeviceGetProperty(dev, CFSTR("ProductID")) intValue] == 0x28E);
     CFArrayRef buttons = IOHIDDeviceCopyMatchingElements(dev, (__bridge CFDictionaryRef)@{@"Type": @2}, 0);
@@ -144,8 +145,8 @@ int main(void) { @autoreleasepool {
     assert(IOServiceAddMatchingNotification(port, "IOServiceTerminate", CFBridgingRetain(@{@"IOProviderClass": @"IOHIDDevice"}), hidChanged, &gRemovals, &ignored) == 0);
     assert(IOServiceAddMatchingNotification(port, "IOServiceFirstMatch", CFBridgingRetain(@{@"IOProviderClass": @"IOHIDDevice", @"PrimaryUsage": @6}), hidChanged, &gKeyboardArrivals, &ignored) == 0);
 
-    void *dev = ShackHIDTestAddPad(); spin();
-    assert(gMatched == dev);
+    void *pad = ShackHIDTestAddPad(); spin();
+    void *dev = gMatched; assert(dev && dev != pad);   // the manager's own device object for the pad
     assert(gArrivals == 1 && gRemovals == 0 && gKeyboardArrivals == 0);
     assert(IOHIDManagerCopyDevices(keyboards) == NULL);
     CFSetRef paged = IOHIDManagerCopyDevices(byPage); assert(paged && CFSetGetCount(paged) == 1); CFRelease(paged);
@@ -171,7 +172,20 @@ int main(void) { @autoreleasepool {
     assert(IORegistryEntryGetRegistryEntryID(service, &entryID) == 0 && entryID);
     assert(IOServiceGetMatchingService(0, CFBridgingRetain(@{@"IORegistryEntryID": @(entryID)})) == service);
     void *made = IOHIDDeviceCreate(NULL, service);
-    assert(made == dev && IOHIDDeviceGetService(dev) == service); CFRelease(made);
+    assert(made && made != dev && IOHIDDeviceGetService(made) == service && IOHIDDeviceGetService(dev) == service);
+    // Every reader has a device of its own, as on a Mac. Unity and Rewired both keep their queue as its "DeviceQueueRef":
+    // on a shared one Unity read Rewired's queue, and each event reached only one of them (Maniac, 12-31)
+    CFSetRef again = IOHIDManagerCopyDevices(mgr), other = IOHIDManagerCopyDevices(byPage); const void *same, *others;
+    CFSetGetValues(again, &same); CFSetGetValues(other, &others);
+    assert(same == dev && others != dev && others != made); CFRelease(again); CFRelease(other);
+    void *q1 = IOHIDQueueCreate(NULL, dev, 10, 0), *q2 = IOHIDQueueCreate(NULL, made, 10, 0);
+    IOHIDDeviceSetProperty(dev, CFSTR("DeviceQueueRef"), q1); IOHIDDeviceSetProperty(made, CFSTR("DeviceQueueRef"), q2);
+    assert(IOHIDDeviceGetProperty(dev, CFSTR("DeviceQueueRef")) == q1 && IOHIDDeviceGetProperty(made, CFSTR("DeviceQueueRef")) == q2);
+    void *x1 = element(dev, 1, 0x30), *x2 = element(made, 1, 0x30); IOHIDQueueAddElement(q1, x1); IOHIDQueueAddElement(q2, x2);
+    IOHIDQueueStart(q1); IOHIDQueueStart(q2);
+    ShackHIDTestSet(dev, 1, 0, 0, NO, NO, 0); spin(); assert(lastOf(q1, x1) == 65535 && lastOf(q2, x2) == 65535);
+    ShackHIDTestSet(dev, 0, 0, 0, NO, NO, 0); spin(); assert(lastOf(q1, x1) == 32768 && lastOf(q2, x2) == 32768);
+    IOHIDQueueStop(q1); IOHIDQueueStop(q2); CFRelease(made);
     // Feral's IndirectX (BioShock) matches by PrimaryUsage and reads the service's properties; it has no path for a failed read
     assert(IOServiceGetMatchingServices(0, CFBridgingRetain(@{@"IOProviderClass": @"IOHIDDevice", @"PrimaryUsagePage": @1, @"PrimaryUsage": @5}), &it) == 0);
     assert(IOIteratorNext(it) == service && IOIteratorNext(it) == 0); IOObjectRelease(it);

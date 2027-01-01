@@ -194,6 +194,8 @@ Recurring causes, in the order they appeared:
   Rewired_MacOS plugin that uses GameController reads the pad there, and MacShack turns its virtual pad off for that game
   (`SHACK_HID_GAMEPAD=0`). Unity's own joystick reads the pad beside Rewired, with its triggers at -1 at rest: a menu on
   Unity's default axes then moves by itself (Maniac), so Unity gets the triggers centered while Rewired reads the pad.
+  Inputs that get lost or stick at random mean two readers on one queue: every `IOHIDManager` and `IOHIDDeviceCreate`
+  gets a device object of its own (Unity and Rewired both keep their queue as its "DeviceQueueRef").
 - **Translated code is CPU-bound.** SSE integer ops left to the interpreter held Hades' video decoder to about 1 fps;
   emitting them inline gave a locked 60. `OCERZ_PERFSTAT=1` names the ops. A pool that fills logs
   "JIT code arena full": raise `--shack-jit-mb`.
