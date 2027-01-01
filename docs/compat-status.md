@@ -51,7 +51,7 @@ They start but are not right yet; the [notes](compat-notes.md) say what was seen
 
 ## Open across games
 
-Unity black boot until rotation; Steam Input outside the Steam client; audio interruption restart after a call or
+Unity black boot until rotation; Steam Input layouts that turn a controller into keys or a mouse; audio interruption restart after a call or
 Siri; native-resolution selection needs the game's own menu; touch mapping for mouse-first games; going back from Steam's menu to the game sometimes hangs until iOS ends the game (seen
 12-27, mostly with AirPlay; the cause is open, and MacShack Play's `Documents/Logs/play-input.txt` has each step of a switch).
 
